@@ -481,7 +481,9 @@
     "gedcom": {
       "paths": [
         "server/gedcom*.js",
-        "server/test/gedcom*.test.js"
+        "server/test/gedcom*.test.js",
+        "server/test/fixtures/gedcom-rich*",
+        "web/js/gedcom-vi.js"
       ],
       "e2e": [
         "test/e2e/gedcom*.test.js",

@@ -58,6 +58,7 @@ import { ALTCAL_KEY, altCalPref } from './calendars.js';
 import { dateFieldHtml, wireDateField, paintDateField } from './date-field.js';
 import { personDateRead, personDateText, personDateStored } from './person-date.js';
 import { PDATE_VI } from './pdate-vi.js';
+import { GEDCOM_VI } from './gedcom-vi.js';
 import { addSearch, addBasic } from './addflow.js';
 import * as VR from './variants.js';
 import { KIN_REGION_KEY, resolveRegion } from './kin/index.js';
@@ -3475,7 +3476,8 @@ function famSettings() {
   const defLabel = defRec ? defRec.name : S.defaultFamily() === S.ALL_FAMS ? 'Tất cả dòng họ' : 'Họ Dương';
   // Dữ liệu: GEDCOM export for members, import for owners and admins (same rows, same sheet).
   const gxCard = (mem || admin) ? section('Dữ liệu', `
-      ${mem ? calmRow({ attrs: 'id="gx-export"', title: 'Xuất GEDCOM', subtitle: 'Tệp .ged cho MyHeritage, Ancestry', dense: true, trailing: 'none' }) : ''}
+      ${mem ? calmRow({ attrs: 'id="gx-export"', title: GEDCOM_VI.export_title, subtitle: GEDCOM_VI.export_sub, dense: true, trailing: 'none' }) : ''}
+      ${mem ? calmRow({ attrs: 'id="gx-export-551"', title: GEDCOM_VI.export_551_title, subtitle: GEDCOM_VI.export_551_sub, dense: true, trailing: 'none' }) : ''}
       ${admin ? calmRow({ attrs: 'id="gx-import"', title: 'Nhập GEDCOM', subtitle: 'Xem trước rồi mới nhập', dense: true, trailing: 'none' }) : ''}`, { variant: 'card', attrs: 'id="gx"' }) : '';
   main.innerHTML = `<h1>Cài đặt dòng họ</h1>
     ${section('Thông tin', `
@@ -3532,14 +3534,15 @@ function famSettings() {
   $('#follow')?.addEventListener('click', () => { S.followFamily(f.id); render(); });
   $('#leave')?.addEventListener('click', () => confirmDanger({ title: 'Rời dòng họ?', lose: 'Bạn sẽ không còn là thành viên của dòng họ này.', restore: 'Muốn tham gia lại, xin tham gia lần nữa.', confirm: 'Rời dòng họ', onConfirm: async () => { await S.leaveFamily(slug); S.unfollowFamily(f.id); render(); } }));
   $('#gx-export')?.addEventListener('click', () => gedExport(slug));
+  $('#gx-export-551')?.addEventListener('click', () => gedExport(slug, '5.5.1'));
   $('#gx-import')?.addEventListener('click', () => gedChoose(slug));
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
 // asks the server for the plan (dry run) and shows it in the shared dialog. Apply sends the same text again.
 const GED_MAX = 8 * 1024 * 1024;
-async function gedExport(slug) {
+async function gedExport(slug, v = '') {
   try {
-    const r = await fetch(`/api/gedcom?family=${encodeURIComponent(slug)}`, { cache: 'no-store' });
+    const r = await fetch(`/api/gedcom?family=${encodeURIComponent(slug)}${v ? '&v=' + v : ''}`, { cache: 'no-store' });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Không tải được tệp.'); }
     const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${slug}.ged`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);

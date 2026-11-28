@@ -121,13 +121,15 @@ module.exports = function mountGedcom(app, deps) {
     return { persons: pick(persons, 'id'), events: pick(events, 'person_id'), stories: pick(stories, 'person_id'), sources, rel };
   }
 
+  // ?v=5.5.1 gives the old GEDCOM 5.5.1 file (for programs that read only that); anything else is GEDCOM 7.0.
+  const gedVersion = (req) => (req.query.v === '5.5.1' ? '5.5.1' : '7.0');
   app.get('/api/gedcom', need('member'), async (req, res, next) => {
     try {
       const f = req.fam;
       const living = req.query.living === 'hide' ? 'hide' : 'show';
       const R = await EV.rules();
       const { persons, events, stories, sources, rel } = await exportRows(f);
-      const text = G.buildExport({ R, family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living });
+      const text = G.writeGedcom(R, { family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living }, { version: gedVersion(req) });
       res.set('Cache-Control', 'no-store');
       res.set('Content-Type', 'text/plain; charset=utf-8');
       res.set('Content-Disposition', `attachment; filename="${String(f.slug || f.id).replace(/[^a-z0-9-]/g, '')}.ged"`);
@@ -148,7 +150,7 @@ module.exports = function mountGedcom(app, deps) {
       if (!root) return res.status(404).json({ error: 'Không tìm thấy người này.' });
       const set = G.branchIds(id, rel.pc, rel.cp);
       const persons = all.filter((p) => set.has(p.id));
-      const text = G.buildExport({ R, family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living });
+      const text = G.writeGedcom(R, { family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living }, { version: gedVersion(req) });
       res.set('Cache-Control', 'no-store');
       res.set('Content-Type', 'text/plain; charset=utf-8');
       res.set('Content-Disposition', `attachment; filename="${G.asciiBase(root.data?.name)}-nhanh.ged"`);

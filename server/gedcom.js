@@ -1,4 +1,5 @@
-// GEDCOM 5.5.1 for giapha: read (5.5.1 and 7.0), write, and the import plan. Pure: no database, no HTTP.
+// GEDCOM for giapha: read (5.5.1 and 7.0), write (writeGedcom: 7.0 by default, 5.5.1 for old programs), and the import plan.
+// Pure: no database, no HTTP. 7.0 output: dates with a calendar as PHRASE (phraseOf), '@' doubling, SCHMA for the _ tags.
 // Database side (export query, preview and apply in one transaction, suggestions) is in gedcom-routes.js.
 // Event types and their GEDCOM tags come from web/js/events.js (EVENT_TYPES.gedcom); the date and event helpers are
 // passed in as R; isDead comes from core.js.
@@ -31,6 +32,14 @@ const STORY_PREFIX = { chuyen: 'Câu chuyện: ', tom_tat: 'Câu chuyện đời
 const STORY_NOTE = /^Câu chuyện( đời)?:/;
 const PC_KINDS = ['ruot', 'nuoi', 'ke', 'khac'];
 const CHUNK = 180; // characters per line piece (5.5.1 allows 255)
+// GEDCOM 7.0 (export default): extension tags are declared in SCHMA with this URI + "/" + tag (a neutral URN: the public mirror blocks the private domain); a date as typed in a
+// lunar, Japanese, Islamic or Hebrew calendar is a PHRASE under the DATE, its calendar label at the end (see phraseOf).
+const SCHEMA_URL = 'urn:genealogia:gedcom-ext';
+const CAL_LABEL = { 'vn-lunar': 'ÂL', 'cn-lunar': 'ÂL TQ', 'islamic-umalqura': 'AH', hebrew: 'DT' };
+const POINTER_TAGS = new Set(['HUSB', 'WIFE', 'CHIL', 'FAMC', 'FAMS', 'SUBM', 'SOUR', 'NOTE', 'OBJE', 'SNOTE']);
+// The version being written. Set by buildExport (and reset when it ends): 7.0 writes no CONC, no CHAR, no FORM, doubles
+// a leading '@' of a text value, and declares the extension tags in SCHMA. 5.5.1 output is unchanged.
+let V7 = false;
 const NUM = /^-?\d+(\.\d+)?$/;
 
 // ---------- dates ----------
@@ -63,6 +72,26 @@ function parseGedDate(R, raw) {
   if ((m = /^AFT (.+)$/i.exec(s))) return one('after', m[1]);
   return one('exact', s);
 }
+// The date as typed and its calendar, from a PHRASE (7.0): the label at its end says the calendar (phraseOf). A phrase with
+// no label is kept as typed in calendar 'text'.
+function calOfPhrase(s) {
+  const t = String(s || '').trim();
+  if (/^(Meiji|Taisho|Showa|Heisei|Reiwa)\s/i.test(t)) return { cal: 'japanese', text: t };
+  if (/\sAH$/.test(t)) return { cal: 'islamic-umalqura', text: t };
+  let m;
+  if ((m = /^(.*\S)\s+ÂL TQ$/.exec(t))) return { cal: 'cn-lunar', text: m[1] };
+  if ((m = /^(.*\S)\s+ÂL$/.exec(t))) return { cal: 'vn-lunar', text: m[1] };
+  if ((m = /^(.*\S)\s+DT$/.exec(t))) return { cal: 'hebrew', text: m[1] };
+  return { cal: 'text', text: t };
+}
+// A date as typed in its calendar -> the PHRASE value: the text with the calendar label (added when it is not there).
+function phraseOf(cal, text) {
+  const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const lab = CAL_LABEL[cal];
+  if (!t) return '';
+  if (!lab || t === lab || t.endsWith(' ' + lab)) return t;
+  return `${t} ${lab}`;
+}
 // { kind, from, to } -> GEDCOM DATE value.
 function gedDateOut(R, kind, from, to) {
   const one = (iso) => {
@@ -76,6 +105,16 @@ function gedDateOut(R, kind, from, to) {
   if (kind === 'after') return `AFT ${one(from)}`;
   if (kind === 'between') return `BET ${one(from)} AND ${one(to)}`;
   return '';
+}
+// The DATE line at level lvl. 5.5.1: the value only. 7.0: the Gregorian value, then the date as typed under PHRASE when the
+// date has a calendar (cal) or is text only (cal 'text'): a DATE with no value keeps just the PHRASE.
+function dateLines(lines, R, lvl, kind, from, to, cal, text) {
+  const value = gedDateOut(R, kind, from, to);
+  if (!V7) { lines.push(`${lvl} DATE ${value}`); return; }
+  const phrase = phraseOf(cal, text);
+  if (!value && !phrase) return;
+  lines.push(value ? `${lvl} DATE ${value}` : `${lvl} DATE`);
+  if (phrase) lines.push(`${lvl + 1} PHRASE ${phrase}`);
 }
 // Stored person date ("5/3/1963", "khoảng 1980", a year) -> { kind, from, to }.
 function dateFromText(R, text) {
@@ -98,6 +137,8 @@ const LINE_RE = /^\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?([A-Za-z0-9_]+)(?: ?(.*))?$/;
 function parseTree(text) {
   const warnings = [];
   const roots = []; const stack = [];
+  // 7.0: a text value that starts with "@@" was written with its leading "@" doubled (see buildExport)
+  const un = /^7\./.test(headVers(text)) ? (v) => (v.startsWith('@@') ? v.slice(1) : v) : (v) => v;
   String(text || '').replace(/^﻿/, '').split(/\r\n|\r|\n/).forEach((raw, i) => {
     if (!raw.trim()) return;
     const m = LINE_RE.exec(raw);
@@ -106,10 +147,10 @@ function parseTree(text) {
     if (tag === 'CONT' || tag === 'CONC') {
       const target = stack[level - 1];
       if (!target) { warnings.push(`Dòng ${i + 1}: ${tag} không có dòng cha, bỏ qua.`); return; }
-      target.value = tag === 'CONT' ? `${target.value}\n${value}` : `${target.value}${value}`;
+      target.value = tag === 'CONT' ? `${target.value}\n${un(value)}` : `${target.value}${value}`;
       return;
     }
-    const node = { level, xref, tag, value, children: [] };
+    const node = { level, xref, tag, value: un(value), children: [], isPtr: /^@[^@]+@$/.test(value.trim()) };
     if (level === 0) { roots.push(node); stack.length = 0; stack[0] = node; return; }
     const parent = stack[level - 1];
     if (!parent) { warnings.push(`Dòng ${i + 1}: mức ${level} không có dòng cha, bỏ qua.`); return; }
@@ -118,6 +159,8 @@ function parseTree(text) {
   });
   return { roots, warnings };
 }
+// The GEDC VERS of a file's header ('' when none): "7.0", "5.5.1".
+function headVers(text) { const m = /^\s*1 GEDC\s*\r?\n\s*2 VERS (\S+)/m.exec(String(text || '')); return m ? m[1] : ''; }
 const subOf = (n, tag) => n.children.find((c) => c.tag === tag) || null;
 const subsOf = (n, tag) => n.children.filter((c) => c.tag === tag);
 const textOf = (n) => (n ? String(n.value || '').trim() : '');
@@ -185,8 +228,7 @@ function readGedcom(R, text) {
   }
   let unknownTags = 0;
   const noteText = (n) => {
-    const v = String(n.value || '').trim();
-    return /^@[^@]+@$/.test(v) ? (notes.get(ptr(v)) || '') : String(n.value || '');
+    return n.isPtr ? (notes.get(ptr(n.value)) || '') : String(n.value || '');
   };
   // A citation: title and url of its source record, quality (QUAY), the page (PAGE) and the record's xref (ref).
   const citation = (n) => {
@@ -209,8 +251,10 @@ function readGedcom(R, text) {
       else if (t.startsWith(GIO_PREFIX)) gio = t.slice(GIO_PREFIX.length).trim();
       else if (t.trim()) plain.push(t.trim());
     }
+    const ph = dn ? calOfPhrase(textOf(subOf(dn, 'PHRASE'))) : null;
     return {
       tag: n.tag, value: String(n.value || '').trim(), date: dn ? parseGedDate(R, dn.value) : null, dateRaw: dn ? dn.value.trim() : '',
+      dateCal: ph && textOf(subOf(dn, 'PHRASE')) ? ph.cal : '', dateText: ph && textOf(subOf(dn, 'PHRASE')) ? ph.text : '',
       place: textOf(subOf(n, 'PLAC')), type: textOf(subOf(n, 'TYPE')), lunar, gio, notes: plain, sources: subsOf(n, 'SOUR').map(citation),
     };
   };
@@ -291,7 +335,7 @@ function chunk(s) {
 function emit(lines, level, tag, text, xref = '') {
   String(text ?? '').replace(/\r/g, '').split('\n').forEach((part, i) => {
     const lvl = i === 0 ? level : level + 1;
-    const pieces = chunk(part);
+    const pieces = V7 ? [part] : chunk(part);
     const head = i === 0 ? `${level} ${xref ? xref + ' ' : ''}${tag}` : `${lvl} CONT`;
     lines.push(pieces[0] ? `${head} ${pieces[0]}` : head);
     for (let j = 1; j < pieces.length; j++) lines.push(`${lvl + 1} CONC ${pieces[j]}`);
@@ -345,7 +389,12 @@ function groupFamilies(pcRows, cpRows) {
 // buildExport({ R, family, persons, events, pc, cp, living, now }) -> GEDCOM text (UTF-8).
 // persons: [{ id, data }] (not deleted). events: rows of the events table. pc / cp: relation rows (table or legacy).
 // living: 'show' (default) or 'hide' (people who are alive are left out, with their events and relations).
-function buildExport({ R, family, persons, events = [], pc = [], cp = [], stories = [], sources = [], living = 'show', now = new Date() }) {
+// version: '5.5.1' (default, as before) or '7.0' (writeGedcom passes 7.0 unless asked otherwise).
+function buildExport(opts) {
+  V7 = opts.version === '7.0';
+  try { return buildExportBody(opts); } finally { V7 = false; }
+}
+function buildExportBody({ R, family, persons, events = [], pc = [], cp = [], stories = [], sources = [], living = 'show', now = new Date() }) {
   const keep = (d) => living !== 'hide' || isDead(d || {});
   const people = persons.filter((p) => keep(p.data)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const ids = new Set(people.map((p) => p.id));
@@ -376,8 +425,10 @@ function buildExport({ R, family, persons, events = [], pc = [], cp = [], storie
 
   const lines = [];
   const vn = new Date(now.getTime() + 7 * 3600e3);
-  lines.push('0 HEAD', '1 SOUR GENEALOGIA', '2 VERS 1.0', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8');
+  if (V7) lines.push('0 HEAD', '1 SOUR GENEALOGIA', '2 VERS 1.0', '1 GEDC', '2 VERS 7.0');
+  else lines.push('0 HEAD', '1 SOUR GENEALOGIA', '2 VERS 1.0', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8');
   lines.push(`1 DATE ${vn.getUTCDate()} ${MON[vn.getUTCMonth()]} ${vn.getUTCFullYear()}`, '1 SUBM @SUBM@');
+  const hdrEnd = lines.length; // SCHMA (7.0) goes here, at the end of the header
   lines.push('0 @SUBM@ SUBM'); tagLine(lines, 1, 'NAME', family?.name || 'Gia phả');
 
   for (const p of people) {
@@ -392,9 +443,10 @@ function buildExport({ R, family, persons, events = [], pc = [], cp = [], storie
     if (!has('sinh')) {
       const bd = dateFromText(R, d.birth_date);
       const date = bd.kind ? bd : /^\d{4}$/.test(String(d.born || '').trim()) ? { kind: 'exact', from: String(d.born).trim(), to: null } : null;
-      if (date || d.birth_place || d.birth_lunar) {
+      const bcal = V7 ? String(d.birth_cal || '') : ''; // 7.0: the calendar of the date as typed (birth_text)
+      if (date || d.birth_place || d.birth_lunar || bcal) {
         lines.push('1 BIRT');
-        if (date) lines.push(`2 DATE ${gedDateOut(R, date.kind, date.from, date.to)}`);
+        if (date || bcal) dateLines(lines, R, 2, date?.kind, date?.from, date?.to, bcal, d.birth_text);
         if (d.birth_place) tagLine(lines, 2, 'PLAC', d.birth_place);
         if (d.birth_lunar) emit(lines, 2, 'NOTE', LUNAR_PREFIX + d.birth_lunar);
       }
@@ -403,9 +455,10 @@ function buildExport({ R, family, persons, events = [], pc = [], cp = [], storie
       const dd = dateFromText(R, d.death_date);
       const date = dd.kind ? dd : /^\d{4}$/.test(String(d.died || '').trim()) ? { kind: 'exact', from: String(d.died).trim(), to: null } : dateFromText(R, d.died);
       const hasGio = !!d.gio_lunar; const hasLunar = !!d.death_lunar;
-      if (date.kind || hasLunar || hasGio || d.living === 'dead') {
-        lines.push(date.kind || hasLunar || hasGio ? '1 DEAT' : '1 DEAT Y');
-        if (date.kind) lines.push(`2 DATE ${gedDateOut(R, date.kind, date.from, date.to)}`);
+      const dcal = V7 ? String(d.death_cal || '') : '';
+      if (date.kind || hasLunar || hasGio || d.living === 'dead' || dcal) {
+        lines.push(date.kind || hasLunar || hasGio || dcal ? '1 DEAT' : '1 DEAT Y');
+        if (date.kind || dcal) dateLines(lines, R, 2, date.kind, date.from, date.to, dcal, d.death_text);
         if (hasLunar) emit(lines, 2, 'NOTE', LUNAR_PREFIX + d.death_lunar);
         if (hasGio) emit(lines, 2, 'NOTE', GIO_PREFIX + d.gio_lunar);
       }
@@ -421,7 +474,10 @@ function buildExport({ R, family, persons, events = [], pc = [], cp = [], storie
     if (d.title_name) tagLine(lines, 1, 'TITL', d.title_name);
     if (d.thu) tagLine(lines, 1, '_THU', d.thu);
     if (/^\d+$/.test(String(d.order ?? ''))) lines.push(`1 _ORDER ${d.order}`);
-    if (/^https?:\/\//i.test(String(d.photo || ''))) { lines.push('1 OBJE'); tagLine(lines, 2, 'FILE', d.photo); }
+    if (/^https?:\/\//i.test(String(d.photo || ''))) {
+      lines.push('1 OBJE'); tagLine(lines, 2, 'FILE', d.photo);
+      if (V7) lines.push(`3 FORM ${mediaTypeOf(d.photo)}`); // 7.0: FILE needs its FORM (media type)
+    }
     if (NUM.test(String(d.lat ?? '')) && NUM.test(String(d.lon ?? ''))) {
       lines.push('1 MAP'); lines.push(`2 LATI ${String(d.lat).startsWith('-') ? 'S' + String(d.lat).slice(1) : 'N' + d.lat}`);
       lines.push(`2 LONG ${String(d.lon).startsWith('-') ? 'W' + String(d.lon).slice(1) : 'E' + d.lon}`);
@@ -471,7 +527,30 @@ function buildExport({ R, family, persons, events = [], pc = [], cp = [], storie
     if (s.note) emit(lines, 1, 'NOTE', s.note);
   }
   lines.push('0 TRLR');
+  if (V7) {
+    const tags = new Set();
+    for (const l of lines) { const m = /^\d+ (?:@[^@\s]+@ )?(_[A-Za-z0-9_]+)/.exec(l); if (m) tags.add(m[1]); }
+    if (tags.size) lines.splice(hdrEnd, 0, '1 SCHMA', ...[...tags].sort().map((t) => `2 TAG ${t} ${SCHEMA_URL}/${t}`));
+    return lines.map(escapeAt).join('\n') + '\n';
+  }
   return lines.join('\n') + '\n';
+}
+// The media type of a link by its extension (images only; anything else is application/octet-stream).
+function mediaTypeOf(url) {
+  const ext = (/\.([a-z0-9]+)(?:[?#]|$)/i.exec(String(url)) || [])[1] || '';
+  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp' }[ext.toLowerCase()] || 'application/octet-stream';
+}
+// 7.0: a text value that starts with "@" is written with the "@" doubled (a pointer is not text: it stays).
+function escapeAt(line) {
+  const m = /^(\d+ (?:@[^@\s]+@ )?)(\S+)(?: (.*))?$/.exec(line);
+  if (!m || m[3] === undefined || m[3][0] !== '@') return line;
+  if (POINTER_TAGS.has(m[2]) && /^@[^@\s]+@$/.test(m[3])) return line;
+  return `${m[1]}${m[2]} @${m[3]}`;
+}
+// writeGedcom(R, data, { version }): the export as GEDCOM 7.0 (default) or 5.5.1 (for programs that read only that).
+function writeGedcom(R, data, { version = '7.0' } = {}) {
+  if (version !== '7.0' && version !== '5.5.1') throw new Error(`GEDCOM version ${version}: 7.0 or 5.5.1`);
+  return buildExport({ ...data, R, version });
 }
 
 function writeEvent(lines, R, e, citeRef) {
@@ -482,7 +561,10 @@ function writeEvent(lines, R, e, citeRef) {
   if (tag === 'EVEN') { tagLine(lines, 1, 'EVEN', desc); lines.push(`2 TYPE ${name ? name.replace(/\s+/g, ' ') : EVEN_LABEL[e.type] || 'Khác'}`); }
   else if (VALUE_TAGS.includes(tag)) tagLine(lines, 1, tag, desc || 'Y');
   else lines.push(`1 ${tag}`);
-  if (e.date_kind) lines.push(`2 DATE ${gedDateOut(R, e.date_kind, e.date_from, e.date_to)}`);
+  if (V7) {
+    // 7.0: a date with a calendar, or a date as text (no calendar): DATE value + PHRASE
+    dateLines(lines, R, 2, e.date_kind, e.date_from, e.date_to, e.date_cal || (e.date_kind ? '' : 'text'), e.date_text);
+  } else if (e.date_kind) lines.push(`2 DATE ${gedDateOut(R, e.date_kind, e.date_from, e.date_to)}`);
   else if (e.date_text) tagLine(lines, 2, 'DATE', String(e.date_text).replace(/\n/g, ' '));
   if (e.place) tagLine(lines, 2, 'PLAC', String(e.place).replace(/\n/g, ' '));
   if (tag !== 'EVEN' && !VALUE_TAGS.includes(tag) && desc) emit(lines, 2, 'NOTE', desc);
@@ -596,8 +678,10 @@ function planImport(doc, ctx) {
     const dateOf = (f) => (f.date && f.date.kind ? f.date : null);
     const addEvent = (type, f, description, title = '') => {
       const date = dateOf(f);
+      // a date with a calendar (7.0 PHRASE) keeps its date as typed and its calendar; any other date is formatted
       const input = { type, title: title || null, date_kind: date ? date.kind : null, date_from: date ? date.from : null, date_to: date ? (date.to || null) : null,
-        date_text: date ? R.formatEventDate({ date_kind: date.kind, date_from: date.from, date_to: date.to }) : (f.dateRaw || ''),
+        date_cal: f.dateCal || null,
+        date_text: f.dateCal ? f.dateText : date ? R.formatEventDate({ date_kind: date.kind, date_from: date.from, date_to: date.to }) : (f.dateRaw || ''),
         place: f.place || '', description: description ?? f.notes.join('\n'), lunar: f.lunar || '',
         sources: (f.sources || []).filter((s) => s.title).map((s) => ({ title: s.title, ...(s.url ? { url: s.url } : {}), ...(s.quality ? { quality: s.quality } : {}),
           ...(s.page ? { page: s.page } : {}), ...citeOf(s) })),
@@ -638,12 +722,13 @@ function planImport(doc, ctx) {
     counts.stories_new += newStories.length;
     for (const f of x.facts) {
       const date = dateOf(f); // a DATE this app can store
-      const raw = !!f.dateRaw; // any DATE line (a text this app cannot store is kept on the event as typed)
+      const raw = !!(f.dateRaw || f.dateCal); // any DATE line or PHRASE (a text this app cannot store is kept on the event as typed)
       if (f.tag === 'BIRT') {
         if (raw && !date) { addEvent('sinh', f); continue; }
         if (date && sameEvent('sinh', f)) continue;
         if (date && date.kind !== 'exact') { if (date.from) put('born', yearOfIso(date.from)); addEvent('sinh', f); continue; }
         if (date) { put('born', yearOfIso(date.from)); if (dmyOut(R, date.from)) put('birth_date', dmyOut(R, date.from)); }
+        if (date && f.dateCal) { put('birth_cal', f.dateCal); put('birth_text', f.dateText); }
         put('birth_place', f.place); put('birth_lunar', f.lunar);
       } else if (f.tag === 'DEAT') {
         if (!raw && !f.place) {
@@ -659,6 +744,7 @@ function planImport(doc, ctx) {
         if (date && sameEvent('mat', f)) continue;
         if (date && date.kind === 'exact' && !f.place) {
           put('died', yearOfIso(date.from)); if (dmyOut(R, date.from)) put('death_date', dmyOut(R, date.from));
+          if (f.dateCal) { put('death_cal', f.dateCal); put('death_text', f.dateText); }
         } else { if (date && date.from) put('died', yearOfIso(date.from)); addEvent('mat', f); }
         if (f.lunar) put('death_lunar', f.lunar);
         if (f.gio) put('gio_lunar', f.gio);
@@ -769,5 +855,5 @@ function asciiBase(name) {
     .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'nhanh';
 }
 
-module.exports = { parseGedDate, gedDateOut, readGedcom, buildExport, planImport, partsOf, personName, parseTree, dateFromText, dmyOut, yearOfIso,
+module.exports = { parseGedDate, gedDateOut, readGedcom, buildExport, writeGedcom, planImport, partsOf, personName, parseTree, dateFromText, dmyOut, yearOfIso,
   storyOf, LUNAR_PREFIX, GIO_PREFIX, EVEN_LABEL, CP_KINDS, PC_KINDS, branchIds, asciiBase };

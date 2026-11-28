@@ -1,0 +1,217 @@
+0 HEAD
+1 SOUR GENEALOGIA
+2 VERS 1.0
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+1 DATE 28 NOV 2026
+1 SUBM @SUBM@
+0 @SUBM@ SUBM
+1 NAME Họ Dương
+0 @P1@ INDI
+1 NAME /Dương/ Văn Ất
+2 GIVN Văn Ất
+2 SURN Dương
+1 NAME Ất Cụ
+2 TYPE aka
+1 SEX M
+1 BIRT
+2 DATE 1880
+2 PLAC Quảng Nam
+1 DEAT
+2 NOTE Âm lịch: 2/8
+2 NOTE Giỗ (âm lịch): 2/8
+1 OCCU Thầy giáo
+1 TITL Ông
+1 _THU Ba
+1 _ORDER 1
+1 MARR
+2 DATE ABT 1900
+2 PLAC Hội An
+1 DEAT
+2 DATE 10 SEP 1950
+2 PLAC Quảng Nam
+2 NOTE Âm lịch: 15/8
+2 SOUR @S3@
+3 PAGE tr. 12
+3 QUAY 3
+1 BURI
+2 PLAC Nghĩa trang Hòa Thọ
+1 FAMS @F1@
+1 FAMS @F2@
+1 FAMS @F5@
+1 NOTE Dòng trưởng
+2 CONT Ghi chú dài
+1 NOTE Câu chuyện: Chuyện làm ruộng
+2 CONT Dòng 1
+2 CONT Dòng 2, có dấu @ giữa câu
+1 SOUR @S3@
+0 @P2@ INDI
+1 NAME /Lê/ Thị Bảy
+2 GIVN Thị Bảy
+2 SURN Lê
+1 SEX F
+1 BIRT
+2 DATE 5 MAR 1905
+2 NOTE Âm lịch: 15/4
+1 EDUC Trường làng
+2 DATE ABT 1920
+1 FAMS @F1@
+1 NOTE Câu chuyện đời: Đời người
+2 CONT @@ đầu dòng
+0 @P3@ INDI
+1 NAME /Trần/ Thị Tám
+2 GIVN Thị Tám
+2 SURN Trần
+1 SEX F
+1 BIRT
+2 DATE 1908
+1 DEAT
+2 DATE 1950
+1 MARR
+2 DATE 20 JAN 1930
+2 SOUR @S2@
+3 QUAY 2
+1 FAMS @F5@
+1 NOTE @Ghi chú bắt đầu bằng @
+0 @P4@ INDI
+1 NAME /Dương/ Văn Chín
+2 GIVN Văn Chín
+2 SURN Dương
+1 SEX M
+1 BIRT
+2 DATE 1928
+1 EVEN Tiểu đoàn 3
+2 TYPE Quân ngũ
+2 DATE 2 MAR 1948
+1 OCCU Giáo viên
+2 DATE BET 1 JAN 1950 AND 31 DEC 1960
+1 FAMS @F3@
+1 FAMC @F1@
+2 _ORDER 1
+1 PHON 0900111222
+1 EMAIL chin@example.test
+0 @P5@ INDI
+1 NAME /Dương/ Thị Mười
+2 GIVN Thị Mười
+2 SURN Dương
+1 SEX F
+1 BIRT
+2 DATE 1935
+1 EVEN
+2 TYPE Du học
+2 DATE BEF 30 JUN 1960
+2 SOUR @S4@
+3 PAGE 2
+3 QUAY 1
+1 FAMS @F3@
+1 FAMC @F2@
+2 PEDI adopted
+0 @P6@ INDI
+1 NAME /Nguyễn/ Văn Mười Một
+2 GIVN Văn Mười Một
+2 SURN Nguyễn
+1 SEX M
+1 BIRT
+2 DATE 1960
+1 DEAT
+2 DATE 1999
+1 RESI
+2 DATE AFT 1 JAN 1985
+1 FAMS @F4@
+1 FAMC @F3@
+2 _ORDER 2
+2 _PRIVATE yes
+0 @P7@ INDI
+1 NAME /Nguyễn/ Thị Mười Hai
+2 GIVN Thị Mười Hai
+2 SURN Nguyễn
+1 SEX F
+1 BIRT
+2 DATE 1962
+1 MARR
+2 DATE ABT 1960
+1 FAMS @F4@
+1 FAMC @F2@
+2 _KIND ke
+0 @P8@ INDI
+1 NAME John /Smith/
+2 GIVN John
+2 SURN Smith
+1 SEX U
+1 _ORDER 3
+1 OBJE
+2 FILE https://example.test/john.jpg
+1 MAP
+2 LATI N10.776
+2 LONG W106.7
+1 EDUC Y
+2 DATE 30 SEP 2019
+1 FAMC @F4@
+2 _KIND khac
+0 @P9@ INDI
+1 NAME /Đỗ/ Hoàng Đức
+2 GIVN Hoàng Đức
+2 SURN Đỗ
+1 SEX M
+1 BIRT
+2 DATE 1970
+1 DEAT
+2 DATE 5 APR 2026
+1 DIV
+2 DATE 2 MAY 1990
+2 PLAC Huế
+0 @F1@ FAM
+1 HUSB @P1@
+1 WIFE @P2@
+1 CHIL @P4@
+1 _KIND cuoi
+1 MARR
+2 DATE 1900
+1 _ORD_A 1
+1 _ORD_B 1
+0 @F2@ FAM
+1 HUSB @P1@
+1 CHIL @P5@
+1 CHIL @P7@
+0 @F3@ FAM
+1 HUSB @P4@
+1 WIFE @P5@
+1 CHIL @P6@
+1 _KIND cuoi
+1 MARR
+2 DATE 1955
+1 _ORD_A 1
+1 _ORD_B 1
+1 NOTE Ghi chú cặp
+1 _PRIVATE yes
+0 @F4@ FAM
+1 HUSB @P6@
+1 WIFE @P7@
+1 CHIL @P8@
+1 _KIND ly_hon
+1 MARR
+2 DATE 1985
+1 DIV
+2 DATE 2005
+0 @F5@ FAM
+1 HUSB @P1@
+1 WIFE @P3@
+1 _KIND goa
+1 _ORD_A 2
+0 @S1@ SOUR
+1 TITL Gia phả 2021
+1 AUTH Dương Văn Tư
+1 PUBL 2021
+1 _KIND gia_pha
+1 NOTE Bản chép tay
+0 @S2@ SOUR
+1 TITL Sổ hộ tịch
+1 _KIND giay_to
+1 NOTE https://example.test/so
+0 @S3@ SOUR
+1 TITL Gia phả 2021
+0 @S4@ SOUR
+1 TITL Thư từ gia đình
+0 TRLR

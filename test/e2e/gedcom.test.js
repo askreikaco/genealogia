@@ -82,7 +82,7 @@ test('owner exports the family as a GEDCOM file', { skip }, async () => {
     assert.equal(dl.suggestedFilename(), `${FAM}.ged`);
     const file = await dl.path();
     const text = fs.readFileSync(file, 'utf8');
-    assert.ok(text.startsWith('0 HEAD') && text.includes('1 CHAR UTF-8') && text.includes(`0 @${KNOWN}@ INDI`));
+    assert.ok(text.startsWith('0 HEAD') && text.includes('2 VERS 7.0') && text.includes(`0 @${KNOWN}@ INDI`));
     await ctx.close();
   } finally { await browser.close(); }
 });

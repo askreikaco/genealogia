@@ -82,7 +82,7 @@ test('export: guests are asked to sign in, signed-in non-members are refused, me
   assert.strictEqual(m.status, 200);
   assert.ok(m.headers.get('content-type').startsWith('text/plain; charset=utf-8'));
   assert.ok(m.headers.get('content-disposition').includes(`${FAM}.ged`));
-  assert.ok(m.text.includes('1 CHAR UTF-8') && m.text.includes(`0 @${A}@ INDI`) && m.text.includes('0 @F1@ FAM'));
+  assert.ok(m.text.includes('\n2 VERS 7.0\n') && !m.text.includes('CHAR UTF-8') && m.text.includes(`0 @${A}@ INDI`) && m.text.includes('0 @F1@ FAM'));
   assert.ok(m.text.includes('1 FAMC @F1@') || m.text.includes('1 FAMS @F1@'), 'the parent-child row is exported');
   assert.ok(!m.text.includes('0988000111'), 'a living person with contact_public no: no phone');
 });
@@ -193,4 +193,12 @@ test('stories: a MyHeritage-style file (CONC, pointer NOTE) writes its stories o
   const again = await call('POST', '/api/gedcom/import', { family: FAM, content, dry_run: false }, editorCookie);
   assert.strictEqual(again.json.applied.stories_added, 0, 'the second apply adds nothing');
   assert.strictEqual((await pool.query('select count(*)::int n from stories where family_id=$1 and person_id=$2', [FAM, B])).rows[0].n, 2);
+});
+
+test('export: GEDCOM 7.0 by default; ?v=5.5.1 gives the old 5.5.1 file', { skip }, async () => {
+  const v7 = await call('GET', `/api/gedcom?family=${FAM}`, undefined, memberCookie);
+  assert.strictEqual(v7.status, 200);
+  assert.ok(v7.text.includes('\n2 VERS 7.0\n') && !v7.text.includes('CHAR UTF-8'));
+  const v551 = await call('GET', `/api/gedcom?family=${FAM}&v=5.5.1`, undefined, memberCookie);
+  assert.ok(v551.text.includes('\n2 VERS 5.5.1\n') && v551.text.includes('1 CHAR UTF-8'));
 });
