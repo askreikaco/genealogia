@@ -163,24 +163,24 @@ function accountChanged({ what, when, device, url }) {
 function trashNotice({ family, title, paras = [], url }) {
   return { subject: `${title} · ${family}`, ...build(title, [...paras, `Dòng họ: ${family}.`], { label: 'Mở Thùng rác', url }) };
 }
-// Nhận quản lý (tree claim): a claim opened for a tree with no active owner (sent to the owners of an abandoned tree),
-// its approval or rejection (to the claimant and the other owners). The notice runs until `until`.
+// Nhận quản lý (tree claim, community rules): a claim opened for a tree with no active owner (sent to the owners of an
+// abandoned tree), its grant or rejection (to the claimant, and the other owners when granted). The notice runs until `until`.
 function treeClaimOpened({ family, claimant, abandoned, until, url }) {
   const title = `Có người xin nhận quản lý ${family}`;
   const paras = [`${claimant || 'Một người'} đã nộp đơn xin nhận quản lý dòng họ này${abandoned ? ' vì các Chủ họ hiện có đã lâu không đăng nhập hoặc đã khuất' : ''}.`,
-    `Đơn được công khai góp ý đến ${vnTime(until)} (giờ Việt Nam). Sau đó quản trị ứng dụng sẽ xem xét. Nếu bạn vẫn quản lý dòng họ, hãy đăng nhập để góp ý hoặc phản đối.`];
+    `Đơn được công khai góp ý đến ${vnTime(until)} (giờ Việt Nam). Nếu không ai góp ý, đơn được ghi nhận tự động. Nếu bạn vẫn quản lý dòng họ, hãy đăng nhập để góp ý hoặc phản đối, kèm bằng chứng.`];
   return { subject: title, ...build(title, paras, { label: 'Xem dòng họ', url }) };
 }
 function treeClaimDecided({ family, approved, reason, url }) {
   const title = approved ? `Bạn đã được nhận quản lý ${family}` : `Đơn nhận quản lý ${family} chưa được duyệt`;
-  const paras = approved ? [`Quản trị ứng dụng đã duyệt đơn. Bạn là Chủ họ của dòng họ này và có thể cùng quản lý với các Chủ họ khác.`]
-    : [`Quản trị ứng dụng chưa duyệt đơn của bạn.`, `Lý do: ${reason || 'không ghi'}`];
+  const paras = approved ? [`Đơn của bạn được cộng đồng ghi nhận. Bạn là Người quản lý dòng họ này trong 12 tháng thử, và có thể cùng quản lý với những người khác.`]
+    : [`Đơn của bạn chưa được cộng đồng ghi nhận.`, `Kết quả: ${reason || 'không ghi'}`];
   return { subject: title, ...build(title, paras, { label: 'Mở dòng họ', url }) };
 }
-// Another owner was added to a tree by an app admin (sent to the owners already there).
+// Another manager was added to a tree by the community rules (sent to the owners already there).
 function treeOwnerAdded({ family, name, url }) {
   const title = `${name} đã được thêm làm Chủ họ ${family}`;
-  return { subject: title, ...build(title, [`Quản trị ứng dụng đã duyệt đơn nhận quản lý. ${name} giờ có quyền Chủ họ cùng với bạn.`], { label: 'Mở dòng họ', url }) };
+  return { subject: title, ...build(title, [`Đơn nhận quản lý đã được cộng đồng ghi nhận. ${name} giờ là Người quản lý cùng với bạn trong thời gian thử.`], { label: 'Mở dòng họ', url }) };
 }
 // The brake stopped an account's deletes (more than the hourly limit).
 function deleteBrake({ family, who, count, limit, url }) {

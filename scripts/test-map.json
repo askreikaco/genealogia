@@ -91,11 +91,18 @@
         "server/test/claim*.test.js",
         "server/test/ownership-claim*.test.js",
         "web/js/claim.js",
+        "web/js/claim-vi.js",
         "server/migrations/*_tree_claims.sql",
-        "server/mail-templates.js"
+        "server/migrations/*_claims_community.sql",
+        "server/mail-templates.js",
+        "server/succession-routes.js",
+        "web/js/succession.js",
+        "web/app.css",
+        "test/e2e/_claim-harness.js"
       ],
       "e2e": [
         "test/e2e/claim-pages.test.js",
+        "test/e2e/claim-community-pages.test.js",
         "test/e2e/nav-claim.test.js",
         "test/e2e/ownership-claim.test.js"
       ]

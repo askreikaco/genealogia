@@ -66,18 +66,22 @@ test('abandoned family: one entry explains the path and opens the claim sheet (e
   const h = await harness(t, ABANDONED);
   const claimBtn = h.page.locator('[data-succ="claim"]');
   await claimBtn.waitFor();
-  const line = await h.page.locator('#succ-settings .sub', { hasText: 'quản trị ứng dụng duyệt' }).count();
+  const line = await h.page.locator('#succ-settings .sub', { hasText: 'công khai góp ý 90 ngày' }).count();
   assert.equal(line, 1, 'the one-liner says which path applies');
   await claimBtn.click();
   await h.page.waitForSelector('dialog.dlg textarea[name="evidence"]');
   const title = await h.page.textContent('dialog.dlg h2');
   assert.match(title, /Nhận quản lý/);
-  await h.page.fill('dialog.dlg textarea[name="evidence"]', 'Cháu nội đời thứ ba, có sổ gia phả cũ.');
+  await h.page.selectOption('dialog.dlg select[name=relation]', 'con_chau');
+  await h.page.fill('dialog.dlg textarea[name="evidence"]', 'Cháu nội đời thứ ba, có sổ gia phả cũ ghi tên các đời trước.');
+  await h.page.setInputFiles('dialog.dlg input[name=file]', { name: 'so.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 thử') });
   await h.page.click('dialog.dlg button:not([data-cancel])');
   await h.page.waitForSelector('dialog.dlg', { state: 'detached' }).catch(() => {});
   const post = h.calls.find((c) => c.method === 'POST' && c.path === '/api/claims');
   assert.ok(post, 'the sheet sends the claim');
   assert.match(post.body.evidence, /sổ gia phả/);
+  assert.strictEqual(post.body.relation, 'con_chau');
+  assert.strictEqual(post.body.file.name, 'so.pdf');
   assert.equal(h.calls.filter((c) => c.path === '/api/families/duong/claim').length, 0, 'no succession call for an abandoned family');
   if (process.env.GP_SHOT_FILE) {
     await h.page.goto(h.page.url()); // reload the stub, then the entry alone
@@ -91,7 +95,7 @@ test('owned family: the same entry takes the succession path (confirm, no claim 
   const h = await harness(t, OWNED);
   const claimBtn = h.page.locator('[data-succ="claim"]');
   await claimBtn.waitFor();
-  const line = await h.page.locator('#succ-settings .sub', { hasText: 'quản trị ứng dụng duyệt' }).count();
+  const line = await h.page.locator('#succ-settings .sub', { hasText: 'công khai góp ý 90 ngày' }).count();
   assert.equal(line, 0, 'no claim-path explanation on an owned family');
   await claimBtn.click();
   await h.page.waitForFunction(() => window.confirmTitles.length > 0);

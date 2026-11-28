@@ -67,7 +67,7 @@ test('Thêm: the Nhận quản lý cây row is in the Dòng họ group for a sig
   await row.scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nav-claim.png') });
   await row.click();
-  await page.waitForFunction(() => /Đơn đang góp ý/.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 8000 });
+  await page.waitForFunction(() => /Chỉ gỡ đơn vi phạm pháp luật/.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 8000 });
   assert.match(page.url(), /#nhan-quan-ly$/, 'opens the claim page');
   assert.deepStrictEqual(errors, [], 'no page errors');
 });

@@ -79,7 +79,7 @@ module.exports = function mountSuccession(app, ctx) {
       can_claim: member && !!myEmail && !route.block && (route.path === 'claim' || (route.path === 'succession' && !open && R.claimAllowed({ openHandover: null, chainCount: chain.length, lastBlocked: last?.status === 'blocked' }))),
       family_state: tree.state,
       claim_path: route.path,
-      claim_notice_days: route.path === 'claim' ? CR.NOTICE_MS / CR.DAY : undefined,
+      claim_notice_days: route.path === 'claim' ? CR.NOTICE_TREE_MS / CR.DAY : undefined,
       can_cancel: isOwner && !!open,
       reclaim,
       owner_banner: isOwner && acceptedContacts === 0 && otherAdmins === 0,
@@ -170,7 +170,9 @@ module.exports = function mountSuccession(app, ctx) {
     const path = route.path;
     if (path === 'claim') {
       if (!w.email || w.code) throw new Refuse(401, 'Cần đăng nhập bằng Google để nhận quyền.');
-      const out = await claims.openTreeClaim(fam, w, w.email, { evidence: String(req.body?.evidence || '').slice(0, CR.MAX_EVIDENCE + 1), name: w.name || '' });
+      const b = req.body || {};
+      const out = await claims.openTreeClaim(fam, w, w.email, { relation: String(b.relation || ''), relation_note: String(b.relation_note || '').slice(0, CR.MAX_RELATION_NOTE + 1),
+        evidence: String(b.evidence || '').slice(0, CR.MAX_EVIDENCE + 1), file: claims.fileFrom(b.file), name: w.name || '' });
       return res.json({ ...out, path });
     }
     if (!w.email || ROLE_RANK[w.role] < ROLE_RANK.member) throw new Refuse(403, 'Chỉ thành viên của dòng họ mới xin nhận quyền.');

@@ -1628,6 +1628,11 @@ if (require.main === module) {
   // Giỗ reminder e-mail: hourly check, sends on Monday 07:00 (Vietnam time) once per week per opted-in account.
   const digestTick = () => GD.runDigestIfDue(pool).then((st) => st && console.log('gio digest', JSON.stringify(st))).catch((e) => console.error('gio digest failed:', e.message));
   setTimeout(digestTick, 150e3); setInterval(digestTick, 3600e3);
+  // Nhận quản lý: hourly sweep of due claim transitions (notice ended, vote ended, trial ended); claim-engine.js.
+  // Overlapping runs are safe: each claim row is locked with skip locked.
+  const claimTick = () => claimApi.settleClaims(Date.now()).then((st) => (st.granted || st.rejected || st.trial_ended) && console.log('claims settle', JSON.stringify(st)))
+    .catch((e) => console.error('claims settle failed:', e.message));
+  setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);
 }
 // Two-way Google Sheet sync (off unless SHEET_SYNC=on). Never overlaps: the job takes a pg advisory lock.
 if (require.main === module && process.env.SHEET_SYNC === 'on') {

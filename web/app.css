@@ -1075,6 +1075,14 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .cl-card p{margin:0;overflow-wrap:anywhere}
 .cl-h{margin:0;font-size:var(--fs-3);line-height:var(--lh-3)}
 .cl-ev{white-space:pre-wrap;color:var(--c-text-2)}
+.cl-checks{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-2)}
+.cl-checks li{padding:var(--sp-2) var(--sp-3);background:var(--c-layer);border-left:var(--bw-strong) solid var(--c-border)}
+.cl-checks li[data-done="1"]{border-left-color:var(--c-accent)}
+.cl-tick{color:var(--c-text-2)}
+.cl-checks li[data-done="1"] .cl-tick{color:var(--c-accent)}
+.cl-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-3)}
+.cl-votes{display:grid;gap:var(--sp-2)}
+.cl-obj{padding:var(--sp-3) var(--sp-4);background:var(--c-layer)}
 /* Contact list in the person form: [type][value][×] rows, then + Thêm liên hệ and the import link (contacts-list). */
 .ct-wrap{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .ct-list{display:flex;flex-direction:column;gap:var(--sp-3)}

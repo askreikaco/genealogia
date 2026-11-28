@@ -1,17 +1,26 @@
-// Nhận quản lý (claim an unowned or abandoned tree) and the join decision, as pure rules (no DB, no express).
-// Tested in test/claim-rules.test.js. Owner decisions 2026-11-24: unowned trees are read-only references cared for by
-// app admins; a claim needs evidence, then a 30-day public notice, then app-admin approval; non-exclusive; ownership
-// never changes silently; system accounts (.invalid) are never owners; reference trees count as unowned.
+// Nhận quản lý (claim an unowned or abandoned tree) by community rules, as pure rules (no DB, no express). Tested in
+// server/test/claim-rules.test.js. Decisions 2026-11-29: evidence decides, never an app admin. A claim gives a relation,
+// evidence text (40+ characters) and a file; a public notice runs 90 days for the whole tree; an objection with its own
+// evidence starts a stakeholder vote (30 days); a grant is a 12-month trial as Người quản lý; the only admin act is a
+// moderation removal (illegal or privacy). Non-exclusive; system accounts (.invalid) are never owners.
 'use strict';
 const { SYSTEM_DOMAIN } = require('./system-accounts');
 const { isDead } = require('./core');
 
 const DAY = 86400e3;
-const NOTICE_MS = 30 * DAY;      // public notice before approval
+const NOTICE_TREE_MS = 90 * DAY; // public notice of a new claim (the whole tree)
+const NOTICE_MS = 30 * DAY;      // public notice of claims made before the community rules (kept as they were)
+const TRIAL_MS = 365 * DAY;      // trial as Người quản lý after a grant
+const VOTE_MS = 30 * DAY;        // stakeholder vote after an objection
+const QUORUM = 3;                // votes needed for a rejection to stand
+const MIN_EVIDENCE = 40;
+const RELATIONS = ['con_chau', 'ho_hang', 'giu_gia_pha', 'khac'];
+const REMOVE_REASONS = ['illegal', 'privacy'];
 const INACTIVE_MS = 365 * DAY;   // an owner not seen for this long is inactive (baseline: last seen, else approved, else created)
 const MAX_FILE_BYTES = 700 * 1024; // raw size; base64 of this stays under the 1 MB JSON limit
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const MAX_EVIDENCE = 2000;
+const MAX_RELATION_NOTE = 120;
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 const isSystemEmail = (e) => norm(e).endsWith(SYSTEM_DOMAIN);
@@ -34,7 +43,7 @@ const claimable = (state) => state === 'unowned' || state === 'abandoned';
 // Members may claim an unowned or abandoned tree (they are the natural successors); an active owner may not.
 function claimBlock({ state, signedIn, isOwner, hasOpen }) {
   if (!signedIn) return 'Cần đăng nhập bằng Google để nhận quản lý.';
-  if (isOwner) return 'Bạn đã là Chủ họ của cây này.';
+  if (isOwner) return 'Bạn đã là Người quản lý của cây này.';
   if (!claimable(state)) return 'Cây này đã có Chủ họ đang quản lý.';
   if (hasOpen) return 'Bạn đã có đơn đang chờ góp ý cho cây này.';
   return null;
@@ -56,17 +65,28 @@ function routeClaim({ state, signedIn, isOwner, hasOpen, openHandover, openClaim
   return { path: 'succession', block: null };
 }
 
-// Evidence: text (kept short) or a file, at least one. file: { type, bytes } or null.
-function evidenceBlock({ evidence, file }) {
+// The relation the claimant picks (a code from RELATIONS; 'khac' needs its own words).
+function relationBlock({ relation, note }) {
+  if (!RELATIONS.includes(relation)) return 'Chọn quan hệ của bạn với dòng họ.';
+  if (relation === 'khac' && !String(note || '').trim()) return 'Ghi rõ quan hệ của bạn với dòng họ.';
+  if (String(note || '').trim().length > MAX_RELATION_NOTE) return `Quan hệ tối đa ${MAX_RELATION_NOTE} ký tự.`;
+  return null;
+}
+
+// Evidence: the text (40 to 2000 characters) and, when needFile, one small file (PDF, JPG or PNG, up to 700 KB).
+// A claim needs both (needFile true); an objection needs its text and may add a file. file: { type, bytes } or null.
+function evidenceBlock({ evidence, file, needFile = false }) {
   const text = String(evidence || '').trim();
   if (text.length > MAX_EVIDENCE) return `Bằng chứng tối đa ${MAX_EVIDENCE} ký tự.`;
-  if (!text && !file) return 'Cần ghi bằng chứng hoặc đính kèm một tệp.';
+  if (text.length < MIN_EVIDENCE) return `Bằng chứng cần ít nhất ${MIN_EVIDENCE} ký tự.`;
+  if (needFile && !file) return 'Cần đính kèm một tệp (PDF, JPG hoặc PNG).';
   if (file && !FILE_TYPES.includes(file.type)) return 'Tệp chỉ nhận PDF, JPG hoặc PNG.';
   if (file && file.bytes > MAX_FILE_BYTES) return 'Tệp tối đa 700 KB.';
   return null;
 }
 
-const noticeUntil = (createdMs) => createdMs + NOTICE_MS;
+// A new claim's notice ends 90 days after it is sent. Claims made before the community rules keep their own end.
+const noticeUntil = (createdMs) => createdMs + NOTICE_TREE_MS;
 // The public notice shown on the tree: the latest open claim whose notice has not ended.
 // claims: rows { status, notice_until (ms), abandoned }.
 function publicNotice(claims, nowMs) {
@@ -76,29 +96,75 @@ function publicNotice(claims, nowMs) {
   return { until, days_left: Math.ceil((until - nowMs) / DAY), abandoned: open.some((c) => c.abandoned), count: open.length };
 }
 
-// Approval: an app admin, a claim still open, and the notice has ended. Returns an error message or null.
-function approveBlock({ claim, admin, nowMs }) {
-  if (!admin) return 'Chỉ quản trị ứng dụng duyệt được.';
-  if (!claim || claim.status !== 'notice') return 'Đơn này đã được xử lý.';
-  if (nowMs < claim.notice_until) return 'Chưa hết 30 ngày góp ý công khai.';
+// An objection: signed in, not by the claimant, while the claim is still open to one: the notice runs, the trial runs,
+// or a vote is open. Times in ms; c = { status, claimant_email, notice_ms, trial_ms, vote_ms }.
+function objectionBlock({ claim, email, nowMs, alreadyObjected }) {
+  if (!email) return 'Cần đăng nhập bằng Google để góp ý.';
+  if (!claim) return 'Không tìm thấy đơn.';
+  if (norm(claim.claimant_email) === norm(email)) return 'Bạn là người nộp đơn.';
+  if (alreadyObjected) return 'Bạn đã góp ý đơn này.';
+  const open = (claim.status === 'notice' && claim.notice_ms > nowMs) || (claim.status === 'approved' && claim.trial_ms > nowMs)
+    || (claim.status === 'voting' && claim.vote_ms > nowMs);
+  if (!open) return 'Đơn này không còn nhận góp ý.';
   return null;
 }
-function rejectBlock({ claim, admin, reason }) {
-  if (!admin) return 'Chỉ quản trị ứng dụng từ chối được.';
-  if (!claim || claim.status !== 'notice') return 'Đơn này đã được xử lý.';
-  if (!String(reason || '').trim()) return 'Cần ghi lý do từ chối.';
+
+// A vote: one of the stakeholders (see eligibleVoter), on a claim in its vote, before the vote ends.
+function voteBlock({ claim, eligible, choice, nowMs }) {
+  if (!eligible) return 'Chỉ thành viên dòng họ, người nộp đơn và người góp ý mới bỏ phiếu.';
+  if (!['grant', 'reject'].includes(choice)) return 'Chọn đồng ý giao quản lý hoặc không đồng ý.';
+  if (!claim || claim.status !== 'voting' || !(claim.vote_ms > nowMs)) return 'Đơn này không còn đang bỏ phiếu.';
   return null;
 }
+// Stakeholders: active members of the family (any role), the claimant and the objectors. All lower-case.
+function eligibleVoter({ email, claimant, objectors, members }) {
+  const e = norm(email);
+  return !!e && (e === norm(claimant) || (objectors || []).map(norm).includes(e) || (members || []).map(norm).includes(e));
+}
+
+// The tally of one vote. Fewer than QUORUM votes: granted (no quorum, a shared trial). Otherwise the larger side wins;
+// a tie is granted as co-managers. Rejection needs a quorum and a strict majority, so existing managers are never
+// removed by a small or split vote.
+function tally(choices) {
+  const grant = choices.filter((c) => c === 'grant').length;
+  const reject = choices.filter((c) => c === 'reject').length;
+  const base = { grant, reject, count: grant + reject };
+  if (base.count < QUORUM) return { ...base, outcome: 'grant', rule: 'vote_no_quorum' };
+  if (grant > reject) return { ...base, outcome: 'grant', rule: 'vote_grant' };
+  if (reject > grant) return { ...base, outcome: 'reject', rule: 'vote_reject' };
+  return { ...base, outcome: 'grant', rule: 'vote_tie' };
+}
+
+// The next due transition of one claim row (ms fields), or null. The rule engine applies it (claim-engine.js).
+function dueKind(c, nowMs) {
+  if (c.status === 'notice' && c.notice_ms <= nowMs) return { kind: 'grant', rule: 'no_objection' };
+  if (c.status === 'voting' && c.vote_ms <= nowMs) return { kind: 'tally' };
+  if (c.status === 'approved' && c.trial_ms != null && c.trial_ms <= nowMs) return { kind: 'trial_end' };
+  return null;
+}
+
 const withdrawBlock = ({ claim, email }) => {
   if (!claim || norm(claim.claimant_email) !== norm(email)) return 'Chỉ người nộp đơn rút được.';
   if (claim.status !== 'notice') return 'Đơn này đã được xử lý.';
   return null;
 };
 
-// The change an approval makes: the claimant becomes an owner. `existing` is the member row today (or null), so the
-// history can say what the role was before. Nothing else in the tree changes.
-function approvalChange(existing) {
+// Moderation: an app admin removes a claim only for an illegal or privacy violation, with the reason.
+function removeBlock({ claim, reason }) {
+  if (!claim) return 'Không tìm thấy đơn.';
+  if (claim.status === 'removed') return 'Đơn này đã được gỡ.';
+  if (!REMOVE_REASONS.includes(reason)) return 'Lý do gỡ: vi phạm pháp luật (illegal) hoặc quyền riêng tư (privacy).';
+  return null;
+}
+
+// The change a grant makes: the claimant becomes an owner (shown as Người quản lý). `existing` is the member row today
+// (or null), so the history can say what the role was before. Nothing else in the tree changes.
+function grantChange(existing) {
   return { role: 'owner', status: 'active', from: existing ? { role: existing.role, status: existing.status } : null };
+}
+// The change a recall makes: back to the membership before the grant; a row that did not exist is set removed.
+function revertChange(prior) {
+  return prior && prior.role ? { role: prior.role, status: prior.status || 'active' } : { role: null, status: 'removed' };
 }
 
 // Who may decide a join link (person_links) that is pending: the owner or admin of the receiving tree (links-rules),
@@ -113,6 +179,7 @@ function ownerFacts({ person_data, deceased_email, email, last_seen_at, approved
   return { email, deceased, baseline_ms };
 }
 
-module.exports = { DAY, NOTICE_MS, INACTIVE_MS, MAX_FILE_BYTES, FILE_TYPES, MAX_EVIDENCE, norm, isSystemEmail, appAdmins,
-  isAppAdmin, treeState, claimable, claimBlock, evidenceBlock, noticeUntil, publicNotice, approveBlock, rejectBlock,
-  withdrawBlock, approvalChange, canDecideLink, ownerFacts, routeClaim };
+module.exports = { DAY, NOTICE_TREE_MS, NOTICE_MS, TRIAL_MS, VOTE_MS, QUORUM, MIN_EVIDENCE, MAX_RELATION_NOTE, RELATIONS, REMOVE_REASONS,
+  INACTIVE_MS, MAX_FILE_BYTES, FILE_TYPES, MAX_EVIDENCE, norm, isSystemEmail, appAdmins, isAppAdmin, treeState, claimable,
+  claimBlock, relationBlock, evidenceBlock, noticeUntil, publicNotice, objectionBlock, voteBlock, eligibleVoter, tally,
+  dueKind, withdrawBlock, removeBlock, grantChange, revertChange, canDecideLink, ownerFacts, routeClaim };

@@ -1,7 +1,10 @@
 // One ownership-claim entry, on a scratch database: POST /api/families/:ref/claim routes by family state.
 // Owned family -> succession (refused here: an editor is still in the chain); abandoned family -> claim path: evidence,
-// one claim per person (a second person may claim: non-exclusive), owner refused, notice enforced, approval by an app
-// admin only, claimant becomes owner after approval. Invented names and .example.test addresses only.
+// one claim per person (a second person may claim: non-exclusive), owner refused, the 90-day notice enforced, and the
+// community rules: no objection, so the claim is granted when the notice ends (no app-admin approval). Invented names
+// and .example.test addresses only.
+const PDF_FILE = { name: 'so.pdf', type: 'application/pdf', data: Buffer.from('%PDF-1.4 thử').toString('base64') };
+const EVIDENCE = 'Cháu nội đời thứ ba, có sổ gia phả chép tay ghi tên.';
 // Needs a SCRATCH database: GP_TEST_DATABASE_URL=postgres://... npm test (skipped otherwise).
 'use strict';
 const test = require('node:test');
@@ -71,39 +74,39 @@ test('owned family: the entry takes the succession path and is refused while a m
   assert.equal(n, 0);
 });
 
-test('abandoned family: the entry takes the claim path and needs evidence', { skip }, async () => {
+test('abandoned family: the entry takes the claim path and needs a relation, evidence and a file', { skip }, async () => {
   const r = await call('POST', `/api/families/${FB}/claim`, {}, ck.ed1);
-  assert.equal(r.status, 400); assert.match(r.json.error, /bằng chứng/);
+  assert.equal(r.status, 400); assert.match(r.json.error, /quan hệ/);
+  const noFile = await call('POST', `/api/families/${FB}/claim`, { relation: 'con_chau', evidence: EVIDENCE }, ck.ed1);
+  assert.equal(noFile.status, 400); assert.match(noFile.json.error, /đính kèm/);
 });
 
 test('no double claims: one person has one open claim; a second person may also claim (non-exclusive board)', { skip }, async () => {
-  const first = await call('POST', `/api/families/${FB}/claim`, { evidence: 'Cháu nội đời thứ ba, có sổ gia phả.' }, ck.ed1);
+  const first = await call('POST', `/api/families/${FB}/claim`, { relation: 'con_chau', evidence: EVIDENCE, file: PDF_FILE }, ck.ed1);
   assert.equal(first.status, 200, JSON.stringify(first.json));
   assert.equal(first.json.path, 'claim'); assert.equal(first.json.abandoned, true);
-  const again = await call('POST', `/api/families/${FB}/claim`, { evidence: 'thử lại' }, ck.ed1);
+  const again = await call('POST', `/api/families/${FB}/claim`, { relation: 'con_chau', evidence: EVIDENCE, file: PDF_FILE }, ck.ed1);
   assert.equal(again.status, 409); assert.match(again.json.error, /đã có đơn/);
-  const second = await call('POST', `/api/families/${FB}/claim`, { evidence: 'Người cùng chi.' }, ck.ed2);
+  const second = await call('POST', `/api/families/${FB}/claim`, { relation: 'ho_hang', evidence: EVIDENCE, file: PDF_FILE }, ck.ed2);
   assert.equal(second.status, 200, JSON.stringify(second.json));
   const rows = (await pool.query("select count(*)::int n from tree_claims where family_id=$1 and status='notice'", [FB])).rows[0].n;
   assert.equal(rows, 2);
 });
 
 test('the owner of an abandoned tree gets no claim path', { skip }, async () => {
-  const r = await call('POST', `/api/families/${FB}/claim`, { evidence: 'thử' }, ck.old);
+  const r = await call('POST', `/api/families/${FB}/claim`, { relation: 'con_chau', evidence: EVIDENCE, file: PDF_FILE }, ck.old);
   assert.equal(r.status, 409); assert.match(r.json.error, /Chủ họ của cây/);
 });
 
-test('notice enforced and approval required: no approval before 30 days; only an app admin approves; then the claimant owns', { skip }, async () => {
+test('notice enforced: nothing changes before it ends; then, with no objection, the claimant owns (no app-admin approval)', { skip }, async () => {
   const id = (await pool.query("select id from tree_claims where family_id=$1 and claimant_email=$2", [FB, ED1])).rows[0].id;
-  const early = await call('POST', `/api/app/claims/${id}/approve`, { note: 'sớm' }, ck.admin);
-  assert.equal(early.status, 409); assert.match(early.json.error, /30 ngày/);
-  const notAdmin = await call('POST', `/api/app/claims/${id}/approve`, { note: 'x' }, ck.ed1);
-  assert.equal(notAdmin.status, 403);
+  const early = await call('GET', `/api/claims?family=${FB}`, undefined, ck.ed2);
+  assert.equal(early.status, 200);
   const role1 = (await pool.query('select role from members where family_id=$1 and email=$2', [FB, ED1])).rows[0].role;
-  assert.equal(role1, 'editor', 'nothing changes before approval');
+  assert.equal(role1, 'editor', 'nothing changes while the notice runs');
+  assert.equal((await call('POST', `/api/app/claims/${id}/approve`, {}, ck.admin)).status, 404, 'there is no approval route');
   await pool.query("update tree_claims set notice_until = now() - interval '1 day' where id=$1", [id]);
-  const ok = await call('POST', `/api/app/claims/${id}/approve`, { note: 'đủ điều kiện' }, ck.admin);
-  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  await call('GET', `/api/claims?family=${FB}`, undefined, ck.ed2);
   const role2 = (await pool.query('select role from members where family_id=$1 and email=$2', [FB, ED1])).rows[0].role;
   assert.equal(role2, 'owner');
   // Ownership is no longer abandoned for the claim path once a real owner is active again.

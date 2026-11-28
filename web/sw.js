@@ -76,6 +76,7 @@ const SHELL = [
   '/js/store.js',
   '/js/succession.js',
   '/js/claim.js',
+  '/js/claim-vi.js',
   '/js/treechart.js',
   '/js/ui.js',
   '/js/person-item.js',

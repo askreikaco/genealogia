@@ -1,0 +1,146 @@
+// Nhận quản lý rule engine: every transition of a tree claim (grant, reject, moderation removal, trial end) and the
+// sweep that applies the due ones. Pure decisions are in claim-rules.js; this file writes. Each transition writes
+// claim_events (who, rule, when), family_history (field 'quan_ly') and in-app notices; mails go out after commit.
+// Rows are locked with `for update skip locked`, so two sweeps (the hourly timer, a lazy read) never apply one claim twice.
+'use strict';
+const CR = require('./claim-rules');
+
+const num = (v) => (v == null ? null : Number(v));
+// A claim row with its timestamps as epoch ms (null when unset).
+const SELECT_CLAIM = `*, (extract(epoch from notice_until) * 1000)::float8 as notice_ms, (extract(epoch from vote_until) * 1000)::float8 as vote_ms,
+  (extract(epoch from trial_until) * 1000)::float8 as trial_ms, (extract(epoch from granted_at) * 1000)::float8 as granted_ms`;
+// SQL for an epoch-ms instant (numbers only, from the server clock).
+const at = (ms) => `to_timestamp(${Number(ms)}::float8 / 1000.0)`;
+const normRow = (c) => c && ({ ...c, notice_ms: num(c.notice_ms), vote_ms: num(c.vote_ms), trial_ms: num(c.trial_ms), granted_ms: num(c.granted_ms) });
+
+function create({ pool, mail, T, publicUrl }) {
+  const histRow = (q, famId, field, oldV, newV, by) => q.query(
+    'insert into family_history (family_id, field, old_value, new_value, by_user) values ($1,$2,$3,$4,$5)', [famId, field, oldV, newV, by]);
+  const event = (q, claimId, by, rule, note) => q.query('insert into claim_events (claim_id, by_user, rule, note) values ($1,$2,$3,$4)', [claimId, by, rule, note]);
+
+  // In-app notices are written inside the transaction; mails are returned and sent after commit (sendAfter).
+  async function notify(q, famId, emails, body) {
+    for (const e of emails) await q.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [e, famId, 'claim', body]);
+  }
+  async function sendAfter(after) {
+    if (!after) return;
+    for (const m of after) await mail.send(pool, { familyId: m.familyId, kind: 'tree_claim', to: m.to, subject: m.subject, html: m.html, text: m.text }).catch(() => {});
+  }
+
+  // Put the claimant's membership back as it was before the grant (a recall or a removal).
+  async function revert(q, c, by) {
+    const rev = CR.revertChange({ role: c.prior_role, status: c.prior_status });
+    if (rev.role) await q.query("update members set role = $3, status = $4 where family_id = $1 and email = $2", [c.family_id, c.claimant_email, rev.role, rev.status]);
+    else await q.query("update members set status = 'removed' where family_id = $1 and email = $2", [c.family_id, c.claimant_email]);
+    await histRow(q, c.family_id, 'quan_ly', 'owner', rev.role || 'bỏ', by);
+  }
+  const ownerMails = async (q, famId, exclude) => (await q.query(
+    "select email from members where family_id = $1 and role = 'owner' and status = 'active' and email not like '%.invalid' and email <> $2", [famId, exclude])).rows.map((r) => r.email);
+
+  // A grant: the claimant becomes an owner (Người quản lý) for the trial. Once only: a grant after a vote held during
+  // the trial keeps the membership it already has and just records the vote.
+  async function grant(q, c, rule, note) {
+    const by = `rule:${rule}`;
+    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    const who = c.claimant_name || c.claimant_email;
+    const after = [];
+    if (c.granted_ms == null) {
+      const existing = (await q.query('select id, role, status from members where family_id = $1 and email = $2 for update', [c.family_id, c.claimant_email])).rows[0] || null;
+      const ch = CR.grantChange(existing);
+      if (existing) await q.query("update members set role = 'owner', status = 'active', approved_by = $2, approved_at = now() where id = $1", [existing.id, by]);
+      else await q.query("insert into members (email, name, family_id, role, status, approved_by, approved_at) values ($1,$2,$3,'owner','active',$4,now())",
+        [c.claimant_email, c.claimant_name || null, c.family_id, by]);
+      await q.query('update tree_claims set prior_role = $2, prior_status = $3 where id = $1', [c.id, existing ? existing.role : null, existing ? existing.status : null]);
+      await histRow(q, c.family_id, 'quan_ly', ch.from ? ch.from.role : null, `người quản lý: ${who}`, by);
+    }
+    await q.query(`update tree_claims set status = 'approved', granted_at = coalesce(granted_at, ${at(Date.now())}), granted_by = $2,
+      decided_at = now(), decided_by = $3, trial_until = coalesce(trial_until, ${at(Date.now() + CR.TRIAL_MS)}) where id = $1`, [c.id, rule, by]);
+    await event(q, c.id, by, rule, note || '');
+    if (c.granted_ms == null) {
+      const url = `${publicUrl()}/#/${fam.slug}/tree`;
+      const m = T.treeClaimDecided({ family: fam.name, approved: true, url });
+      await notify(q, c.family_id, [c.claimant_email], m.subject);
+      after.push({ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text });
+      const om = T.treeOwnerAdded({ family: fam.name, name: who, url });
+      const others = (await ownerMails(q, c.family_id, c.claimant_email)).filter((e) => e !== c.claimant_email);
+      await notify(q, c.family_id, others, om.subject);
+      for (const o of others) after.push({ familyId: c.family_id, to: o, subject: om.subject, html: om.html, text: om.text });
+    }
+    return after;
+  }
+
+  // A rejection: a claim that was in its trial takes the membership back; the claim is closed (rejected).
+  async function reject(q, c, rule, note) {
+    const by = `rule:${rule}`;
+    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    if (c.granted_ms != null) await revert(q, c, by);
+    await q.query(`update tree_claims set status = 'rejected', decided_at = now(), decided_by = $2, decision_note = $3, trial_until = null where id = $1`, [c.id, by, note || '']);
+    await event(q, c.id, by, rule, note || '');
+    const m = T.treeClaimDecided({ family: fam.name, approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` });
+    await notify(q, c.family_id, [c.claimant_email], m.subject);
+    return [{ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text }];
+  }
+
+  // Count the vote: only votes of people who are stakeholders now (active members, the claimant, the objectors).
+  async function tally(q, c) {
+    const members = (await q.query("select email from members where family_id = $1 and status = 'active'", [c.family_id])).rows.map((r) => r.email);
+    const objectors = (await q.query("select objector_email from claim_objections where claim_id = $1 and status = 'open'", [c.id])).rows.map((r) => r.objector_email);
+    const votes = (await q.query('select voter_email, choice from claim_votes where claim_id = $1', [c.id])).rows;
+    const eligible = votes.filter((v) => CR.eligibleVoter({ email: v.voter_email, claimant: c.claimant_email, objectors, members }));
+    return CR.tally(eligible.map((v) => v.choice));
+  }
+
+  // A moderation removal (app admin; illegal or privacy). A granted claim also loses its membership. Not a vote.
+  async function remove(admin, id, reason, note, nowMs = Date.now()) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const c = normRow((await client.query(`select ${SELECT_CLAIM} from tree_claims where id = $1 for update`, [id])).rows[0]);
+      const bad = CR.removeBlock({ claim: c, reason });
+      if (bad) throw Object.assign(new Error(bad), { status: c ? 409 : 404 });
+      if (c.granted_ms != null) await revert(client, c, `admin:${admin}`);
+      await client.query(`update tree_claims set status = 'removed', decided_at = ${at(nowMs)}, decided_by = $2, decision_note = $3, trial_until = null where id = $1`, [id, admin, reason]);
+      await event(client, id, admin, 'moderation', note || '');
+      await client.query('commit');
+      return { ok: true, claim: c };
+    } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
+  }
+
+  // Apply every due transition. Returns counts. Safe to run again at any time, and in parallel.
+  async function settleClaims(nowMs = Date.now()) {
+    const out = { granted: 0, rejected: 0, trial_ended: 0 };
+    const ids = (await pool.query(`select id from tree_claims where
+      (status = 'notice' and notice_until <= ${at(nowMs)}) or (status = 'voting' and vote_until <= ${at(nowMs)})
+      or (status = 'approved' and trial_until <= ${at(nowMs)}) order by id limit 200`)).rows.map((r) => Number(r.id));
+    for (const id of ids) {
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        const c = normRow((await client.query(`select ${SELECT_CLAIM} from tree_claims where id = $1 for update skip locked`, [id])).rows[0]);
+        const due = c && CR.dueKind(c, nowMs);
+        if (!due) { await client.query('rollback'); continue; }
+        let after = [];
+        if (due.kind === 'grant') {
+          after = await grant(client, c, due.rule, 'không ai góp ý trong thời gian góp ý công khai');
+          out.granted++;
+        } else if (due.kind === 'tally') {
+          const t = await tally(client, c);
+          const note = `đồng ý ${t.grant}, không đồng ý ${t.reject}`;
+          if (t.outcome === 'grant') { after = await grant(client, c, t.rule, note); out.granted++; }
+          else { after = await reject(client, c, t.rule, note); out.rejected++; }
+        } else {
+          await client.query('update tree_claims set trial_until = null where id = $1', [id]);
+          await event(client, id, 'system', 'trial_end', 'hết thời gian quản lý thử');
+          out.trial_ended++;
+        }
+        await client.query('commit');
+        await sendAfter(after);
+      } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
+    }
+    return out;
+  }
+
+  return { settleClaims, grant, reject, remove, tally, revert, ownerMails, histRow, event, SELECT_CLAIM, normRow, at, sendAfter, notify };
+}
+
+module.exports = { create, normRow, SELECT_CLAIM, at };

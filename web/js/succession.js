@@ -72,7 +72,7 @@ function actionRows(st) {
   if (st.can_object) out.push(`<button type="button" class="btn ter sm dng-t" data-succ="object" data-id="${h.id}">Phản đối việc nhận quyền</button>`);
   if (st.can_back) out.push(`<button type="button" class="btn sm" data-succ="back" data-id="${h.id}">Ủng hộ người xin nhận quyền</button>`);
   // One entry, two paths (server: claim-rules.routeClaim). The one-liner says which one applies here.
-  if (st.can_claim) out.push(`${st.claim_path === 'claim' ? '<p class="sub">Dòng họ không còn Chủ họ đang hoạt động: nộp bằng chứng, công khai góp ý 30 ngày, rồi quản trị ứng dụng duyệt.</p>' : ''}<button type="button" class="btn ter sm" data-succ="claim">Xin nhận quyền Chủ họ</button>`);
+  if (st.can_claim) out.push(`${st.claim_path === 'claim' ? '<p class="sub">Dòng họ không còn Người quản lý đang hoạt động: nộp quan hệ, bằng chứng và một tệp; công khai góp ý 90 ngày. Nếu không ai góp ý, đơn được ghi nhận; có góp ý thì cộng đồng bỏ phiếu.</p>' : ''}<button type="button" class="btn ter sm" data-succ="claim">Xin nhận quyền Chủ họ</button>`);
   if (st.reclaim) out.push(`<button type="button" class="btn ter sm" data-succ="reclaim">Lấy lại quyền Chủ họ (đến ${esc(DAYS_VN(st.reclaim.until))})</button>`);
   return out.length ? `<div class="succ-acts">${out.join('')}</div>` : '';
 }
