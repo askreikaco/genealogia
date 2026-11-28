@@ -1,6 +1,8 @@
 import * as S from './store.js';
 import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly } from './hidden.js';
 import { EXPORT_VI } from './export-vi.js';
+import { PKG_VI } from './package-vi.js';
+import { downloadPackage, importPage as importPackagePage } from './package.js';
 import * as LV from './living-vis.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import * as TR from './trash-ui.js';
@@ -304,7 +306,7 @@ function navLevel(r = route()) {
   if (view === 'tin') return { root: false, parent: hf('lich'), tab: 'lich' };
   if (view === 'tin-sua') return { root: false, parent: hf('tin'), tab: 'lich' };
   if (view === 'relpath') return { root: false, parent: arg ? hf(`person/${encodeURIComponent(arg)}`) : hf('list'), tab: 'list' };
-  if (view === 'thung-rac' || view === 'nguon-tai-lieu') return { root: false, parent: hf('more'), tab: 'more' };
+  if (view === 'thung-rac' || view === 'nguon-tai-lieu' || view === 'nhap-goi') return { root: false, parent: hf('more'), tab: 'more' };
   if (view === 'bieu-quyet') return { root: false, parent: hf('more'), tab: 'more' };
   if (view === 'place') return { root: false, parent: hf('list'), tab: 'list' };
   if (view === 'ho') return { root: false, parent: '#/' + S.ALL_FAMS + '/tree', tab: 'more' };
@@ -372,7 +374,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, review, members, join, mine, 'gop-y': gopyOpen, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, review, members, join, mine, 'gop-y': gopyOpen, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -1464,7 +1466,7 @@ function exportView() {
   if (S.isAll()) { famPicker('export', 'Tải về', 'Chọn dòng họ để tải về.'); return; }
   main.innerHTML = `<h1>Tải về</h1>
   ${card(`<button class="btn" id="xcsv">Tải file Excel (.csv)</button><span class="sub">Mỗi người một dòng. Mở bằng Excel hoặc Google Sheets.</span>`)}
-  ${card(`${calmRow({ attrs: 'id="xsvg"', title: 'Cây gia phả (SVG)', subtitle: 'Phóng to không vỡ', dense: true })}${calmRow({ attrs: 'id="xpng"', title: EXPORT_VI.png, dense: true })}${calmRow({ attrs: 'id="xpdf"', title: EXPORT_VI.pdf, dense: true })}${calmRow({ href: '/book', title: 'Sách PDF', subtitle: 'Mở Sách, bấm In rồi chọn "Lưu dưới dạng PDF"', dense: true })}`)}
+  ${card(`${calmRow({ attrs: 'id="xsvg"', title: 'Cây gia phả (SVG)', subtitle: 'Phóng to không vỡ', dense: true })}${calmRow({ attrs: 'id="xpng"', title: EXPORT_VI.png, dense: true })}${calmRow({ attrs: 'id="xpdf"', title: EXPORT_VI.pdf, dense: true })}${calmRow({ attrs: 'id="xpkg"', title: PKG_VI.card_title, subtitle: PKG_VI.card_sub, dense: true })}${calmRow({ href: '/book', title: 'Sách PDF', subtitle: 'Mở Sách, bấm In rồi chọn "Lưu dưới dạng PDF"', dense: true })}`)}
   <p class="sub">Liên hệ chỉ có trong file khi người đó cho phép công khai.</p>`;
   $('#xcsv').onclick = () => {
     const cols = ['id', 'gen', 'thu', 'name', 'sex', 'parent', 'spouse', 'born', 'died', 'death_lunar', 'gio_lunar', 'place', 'alias', 'job', 'religion', 'burial', 'phone', 'email', 'zalo', 'facebook', 'note', 'verify', 'source'];
@@ -1473,6 +1475,7 @@ function exportView() {
     const lines = [head.map(q).join(',')].concat(M.everyone.map((p) => cols.map((c) => q(c === 'id' ? p.id : c === 'sex' ? (p.data.sex === 'f' ? 'Nữ' : 'Nam') : ['phone', 'email', 'zalo', 'facebook'].includes(c) ? contactList(p.data).filter((x) => x.type === c).map((x) => x.value).join('; ') : p.data[c])).join(',')));
     download('gia-pha-ho-duong.csv', '﻿' + lines.join('\r\n'), 'text/csv');
   };
+  $('#xpkg').onclick = async () => { try { await downloadPackage(S.curFamily(), { download }); } catch (e) { toast(e.message || PKG_VI.download_failed); } };
   $('#xsvg').onclick = async () => download('cay-gia-pha-ho-duong.svg', treeSvg(treeRows(), await treeFontCss()), 'image/svg+xml');
   $('#xpng').onclick = () => treePng().catch((e) => { console.error('giapha: PNG export failed', e); toast('Không tải được ảnh. Thử lại.'); });
   $('#xpdf').onclick = () => treePrint();
@@ -3336,6 +3339,7 @@ function cayPage() {
   if ($('#flist') && $('#fq')) return paintCay(cayQ);
   // the shared list toolbar; no filter button on this page (filter: false), the add link is its one icon button
   main.innerHTML = `${toolbar({ id: 'fq', ph: 'Tìm họ, chữ Hán, quê quán', val: cayQ, filter: false, add: `<a class="fbtn" href="#lap-gia-pha" aria-label="Lập gia phả mới" title="Lập gia phả mới">${cic('plus', 20)}</a>` })}
+    ${calmRow({ href: `#/${S.ALL_FAMS}/nhap-goi`, title: PKG_VI.nav_import, subtitle: PKG_VI.nav_import_sub, dense: true })}
     <div id="flist" class="cay"><p class="sub">Đang tìm…</p></div>`;
   paintCay(cayQ);
 }

@@ -28,6 +28,8 @@ const SHELL = [
   '/icon.svg',
   '/js/app.js',
   '/js/export-vi.js',
+  '/js/package.js',
+  '/js/package-vi.js',
   '/js/book.js',
   '/js/booktext.js',
   '/js/bookchart.js',

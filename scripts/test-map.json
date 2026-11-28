@@ -462,6 +462,22 @@
         "test/e2e/forms-minimal-b2.test.js"
       ]
     },
+    "family-package": {
+      "paths": [
+        "server/zip-store.js",
+        "server/family-package.js",
+        "server/package-routes.js",
+        "server/server.js",
+        "server/test/family-package*.test.js",
+        "web/js/package.js",
+        "web/js/package-vi.js",
+        "web/js/app.js",
+        "web/sw.js"
+      ],
+      "e2e": [
+        "test/e2e/family-package.test.js"
+      ]
+    },
     "gedcom": {
       "paths": [
         "server/gedcom*.js",

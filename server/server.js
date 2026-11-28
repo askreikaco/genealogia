@@ -27,6 +27,7 @@ const mountPlaces = require('./places-routes').mount;
 const mountPlacesCurate = require('./places-curate-routes').mount;
 const mountVariants = require('./variants-routes').mount;
 const mountGedcom = require('./gedcom-routes');
+const mountPackage = require('./package-routes'); // family package: .giapha.zip export and import (family-package.js)
 const mountSources = require('./sources-routes'); // reusable family sources (sources-routes.js)
 const TWO = require('./totp-routes');
 const TOTP_RULES = require('./totp-rules');
@@ -1496,6 +1497,7 @@ mountOAuth(app, aiDeps);
 mountMcp(app, aiDeps);
 // GEDCOM export and import (gedcom-routes.js): same gates as the rest of the API.
 mountGedcom(app, { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
+mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
 mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/families/:ref/sources
 // Gallery per person (G1, gallery-routes.js): up to 20 photos with captions and years; one is the profile photo.
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });
