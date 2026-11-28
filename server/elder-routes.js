@@ -4,6 +4,7 @@
 const QR = require('qrcode');
 const R = require('./elder-rules');
 const { SELF_VIS } = require('./core');
+const PM = require('./person-managers'); // a manager row counts only while its trial (if any) has not ended
 
 const isPid = (s) => /^P\d{3,6}$|^N[0-9a-z-]{6,40}$/.test(String(s || ''));
 const isEmail = (s) => /^[^\s@]{1,200}@[^\s@]{1,200}$/.test(String(s || ''));
@@ -29,7 +30,7 @@ function mount(app, d) {
     const familyRole = email ? (w.status === 'active' ? w.role : null) : (w.code ? 'admin' : null);
     let managedIds = new Set(), selfIds = new Set();
     if (email) {
-      const m = await pool.query('select person_id from person_managers where family_id=$1 and email=$2', [famId, email]);
+      const m = await pool.query(`select pm.person_id from person_managers pm where pm.family_id=$1 and pm.email=$2 and ${PM.ACTIVE_SQL}`, [famId, email]);
       managedIds = new Set(m.rows.map((r) => r.person_id));
       const s = await pool.query("select person_id from members where family_id=$1 and email=$2 and status='active' and person_id is not null", [famId, email]);
       selfIds = new Set(s.rows.map((r) => r.person_id));
@@ -226,7 +227,7 @@ function mount(app, d) {
     const { person, fam } = await personGate(req, req.params.id);
     const { rows } = await pool.query(`select pm.email, m.name, m.role from person_managers pm
       left join members m on m.family_id = pm.family_id and m.email = pm.email and m.status = 'active'
-      where pm.family_id=$1 and pm.person_id=$2 order by pm.email`, [fam.id, person.id]);
+      where pm.family_id=$1 and pm.person_id=$2 and ${PM.ACTIVE_SQL} order by pm.email`, [fam.id, person.id]);
     res.set('Cache-Control', 'no-store');
     res.json({ person: { id: person.id, name: person.name }, managers: rows.map((r) => ({ email: r.email, name: r.name || r.email, role: r.role || null })) });
   }));

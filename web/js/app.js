@@ -582,6 +582,7 @@ function profRelItems(p) {
 function rowMenu(id, anchor, ctx = '') {
   const p = M.byId.get(id); const ed = S.isEditor(); const prof = ctx === 'prof';
   const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
+    ...(prof ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
     ...(S.signedIn() ? elder.MENU_ITEMS : []),
     ...(ed ? [...(prof ? profRelItems(p) : [['edit', 'Sửa thông tin'], ['parent', 'Thêm cha / mẹ'], ['child', 'Thêm con'], ['spouse', 'Thêm vợ / chồng'], ['sibling', 'Thêm anh chị em']]), ['xlink', 'Liên kết với người ở cây khác'], ['xvar', 'Thêm giá trị từ nguồn khác'], ['flag', 'Đánh dấu cần xác minh'], ['delete', dangerLabel('Gỡ khỏi gia phả…')]]
       : [...(prof ? [] : [['suggest', 'Sửa']]), ['login', 'Đăng nhập để sửa']])];
@@ -598,6 +599,7 @@ function act(k, id) {
   else if (k === 'branch') BT.openCreate({ fam: S.curFamily(), personId: id, personName: p.data.name, done: () => renderSoon() });
   else if (k === 'history') historyDialog(id);
   else if (k === 'login') loginDialog();
+  else if (k === 'claim_self' || k === 'claim_desc') { if (!S.signedIn()) loginDialog(); else CLM.openPersonClaim(id, k === 'claim_desc' ? 'desc' : 'self', p.data.name, p.fam || S.curFamily()); }
   else if (elder.MENU_ITEMS.some(([x]) => x === k)) elder.personAct(k, id);
   else if (k === 'edit') goForm({ kind: 'sua', p });
   else if (k === 'suggest') goForm({ kind: 'sua', p });
@@ -653,9 +655,11 @@ function person(id) {
    ${estHeadHtml(p)}
    <div class="kpis">${[['Mất', d.died || (d.death_lunar ? d.death_lunar + ' ÂL' : '—'), 'c2'], ['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', ks.length, 'c5'], ['Cháu chắt', M.desc(sp ? sp.id : id) - ks.length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
    <div class="row acts2"><div class="acts2-go">${gioOf(d) ? followBar(p) : ''}<button class="btn sm" data-act="${S.isEditor() ? 'edit' : 'suggest'}" data-id="${id}">${icon('pencil')}Sửa</button></div><button class="ib" data-menu="${id}" data-menu-ctx="prof" aria-label="Thêm thao tác">⋯</button></div>
+   <div data-prof-claim></div>
    ${profTabsHtml()}
    ${profBody(p, { groups, id, d })}${profTab === 'info' ? '<div data-gal-slot></div>' : ''}`;
   relWire(main, () => M);
+  const claimSlot = main.querySelector('[data-prof-claim]'); if (claimSlot) CLM.decorateProfile(claimSlot, { id, name: d.name }); // managers row, notices (claim.js)
   if (profTab === 'info') LV.decorateSelf(main, id); // P1d: the own-profile setting, at the end of the Thông tin tab (only when the server says this viewer may change it)
   if (S.isEditor()) SN.bindSurnames(main, id, d, { edit: (pid, fields) => S.edit(pid, fields) });
   main.querySelector('[data-copy-code]')?.addEventListener('click', (e) => { const c = e.currentTarget.dataset.copyCode; (navigator.clipboard?.writeText(c) || Promise.reject()).then(() => toast(`Đã chép mã ${c}`), () => toast(`Mã người: ${c}`)); });
@@ -3100,6 +3104,9 @@ function formPage(arg) {
         let j;
         try { j = await S.suggest(body); }
         catch (x) { if (!fpNet(x)) throw x; return fpQueue({ type: 'suggest', body, fam: st.fam, label: `Góp ý: ${p ? p.data.name : (vals.name || 'Người mới')}` }, st); }
+        if (j.applied) { // a manager of this person (Người quản lý hồ sơ): the change is in the record at once
+          await S.draftDelete(st.draftKey); formDirty = false; await S.sync().catch(() => {}); toast('Đã lưu'); location.hash = hf(`person/${p.id}`); return;
+        }
         S.addReceipt(j.id, j.receipt); // kept on this device: the sender can see and change it later in Góp ý của tôi
         if (p) await evFlush(st, p.id);
         await S.draftDelete(st.draftKey); formDirty = false; toast('Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.'); location.hash = hf('mine'); return;
@@ -3657,4 +3664,4 @@ document.addEventListener('click', (e) => {
 });
 
 SUC.init({ render, S, dialog, confirm: confirmDialog, googleUrl, hashNext, visOpts: VIS_OPTS });
-CLM.init({ render, S, dialog }); CLM.wire();
+CLM.init({ render, S, dialog, fieldLabel: (k) => (F.find((x) => x[0] === k) || [])[1] || k }); CLM.wire();

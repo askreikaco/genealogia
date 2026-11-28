@@ -9,7 +9,7 @@ import { toast } from './ui.js';
 import { CLAIM_VI as V } from './claim-vi.js';
 import { confirmDanger, dangerButton } from './danger.js';
 
-const deps = { dialog: null, render: () => {}, S: null };
+const deps = { dialog: null, render: () => {}, S: null, fieldLabel: (k) => k };
 export function init(d) { Object.assign(deps, d); }
 
 const MAX_FILE = 700 * 1024; // raw bytes; the server refuses more (claim-rules.js MAX_FILE_BYTES)
@@ -267,6 +267,117 @@ export function openJoinSheet(fam) {
   sel.addEventListener('change', () => { const p = d.querySelector('[data-pick="person"]'); p.dataset.fam = sel.value; p.querySelector('input[type=hidden]').value = ''; p.querySelector('[data-pick-chosen]').textContent = ''; });
 }
 
+// ---- profile claims (PR B1): "Đây là tôi" (a living person) and "Tôi là con cháu người này" (a deceased person) ----
+// The profile's ⋯ menu gets the entry (profileClaimItems); the profile gets its row (decorateProfile): the managers,
+// an open claim's notice, the viewer's own claim, and for a manager the pending suggestions (openManagerReview).
+const pcache = new Map();
+export async function personState(id, { fresh = false } = {}) {
+  const hit = pcache.get(id);
+  if (!fresh && hit && Date.now() - hit.at < 20e3) return hit.st;
+  const st = await api('GET', `/api/persons/${enc(id)}/claim`);
+  pcache.set(id, { at: Date.now(), st });
+  return st;
+}
+const pdrop = (id) => pcache.delete(id);
+// The ⋯ entries on a profile: the one that fits the person's life. Guests see it too (it asks them to sign in).
+export function profileClaimItems(p) {
+  const dead = isDeadData(p);
+  return dead ? [['claim_desc', V.menu_desc]] : [['claim_self', V.menu_self]];
+}
+const isDeadData = (p) => !!(p && (p.living === 'dead' || p.died || p.death_lunar || p.gio_lunar));
+
+// The claim sheet for one person: a checklist (evidence of 40+ characters, one file), then send. The kind is the one
+// the person's life implies; the server checks it again and refuses the other.
+export function openPersonClaim(id, kind, name, fam) {
+  const title = kind === 'desc' ? fmt(V.person_sheet_desc, { name }) : fmt(V.person_sheet_self, { name });
+  const intro = kind === 'desc' ? V.person_intro_desc : V.person_intro_self;
+  const d = deps.dialog(`<h2>${esc(title)}</h2>
+    <p class="sub">${esc(intro)}</p>
+    <ul class="cl-checks" data-checks>
+      <li data-k="evidence"><b>${esc(fmt(V.check_evidence, { min: MIN_EVIDENCE }))}</b> <span class="cl-tick" data-tick>${esc(V.tick_todo)}</span> <span class="sub" data-count></span></li>
+      <li data-k="file"><b>${esc(V.check_file)}</b> <span class="cl-tick" data-tick>${esc(V.tick_todo)}</span></li>
+    </ul>
+    <label class="fld">${esc(V.person_evidence_label)}<textarea name="evidence" rows="4" maxlength="2000"></textarea></label>
+    <label class="fld">${esc(V.file_label)}<input name="file" type="file" accept="application/pdf,image/jpeg,image/png"></label>
+    <div class="row end"><button type="button" class="btn gh" data-cancel>${esc(V.cancel)}</button><button class="btn">${esc(V.btn_send)}</button></div>`,
+  async (f) => {
+    const evidence = String(f.get('evidence') || '').trim();
+    const file = f.get('file');
+    if (evidence.length < MIN_EVIDENCE) throw new Error(V.err_evidence);
+    if (!(file && file.size)) throw new Error(V.err_file);
+    if (file.size > MAX_FILE) throw new Error(V.err_size);
+    const payload = { name: file.name, type: file.type, data: await readFile(file) };
+    const r = await api('POST', `/api/persons/${enc(id)}/claims`, { evidence, file: payload });
+    pdrop(id); toast(fmt(V.person_toast, { date: DATE_VN(r.notice_until) }));
+    deps.render();
+  });
+  const ev = d.querySelector('textarea[name=evidence]'); const file = d.querySelector('input[name=file]');
+  const tick = (k, ok) => { const li = d.querySelector(`[data-checks] [data-k="${k}"]`); if (li) { li.dataset.done = ok ? '1' : ''; li.querySelector('[data-tick]').textContent = ok ? V.tick_done : V.tick_todo; } };
+  const upd = () => {
+    const n = ev.value.trim().length;
+    tick('evidence', n >= MIN_EVIDENCE);
+    d.querySelector('[data-count]').textContent = evidenceCount(n);
+    tick('file', !!(file.files && file.files[0] && file.files[0].size > 0 && file.files[0].size <= MAX_FILE));
+  };
+  d.querySelector('form').addEventListener('input', upd);
+  d.querySelector('form').addEventListener('change', upd);
+  upd();
+}
+
+// The profile row: "Người quản lý hồ sơ: <names>" (guests: the count), an open claim's notice, the viewer's own claim
+// and, for a manager, the review button with the pending count. Empty when there is nothing to say.
+export async function decorateProfile(slot, { id, name }) {
+  let st;
+  try { st = await personState(id); } catch { return; }
+  const lines = []; const acts = [];
+  if (st.managers) lines.push(`<p class="cl-line">${esc(fmt(V.person_mgr_row, { names: st.managers.map((m) => m.name).join(', ') }))}</p>`);
+  else if (st.managers_count) lines.push(`<p class="cl-line">${esc(V.person_mgr_guest)}</p>`);
+  if (st.managed_by_me) {
+    lines.push(`<p class="cl-line">${esc(V.person_mgr_me)}</p>`);
+    if (st.pending_suggestions) {
+      lines.push(`<p class="sub">${esc(fmt(V.person_pending, { n: st.pending_suggestions }))}</p>`);
+      acts.push(`<button type="button" class="btn ter sm" data-pclaim-review="${esc(id)}" data-name="${esc(name)}">${esc(V.btn_review)}</button>`);
+    }
+  }
+  if (st.open && st.open.status === 'notice') lines.push(`<p class="sub">${esc(fmt(V.person_notice_open, { date: DATE_VN(st.open.notice_until) }))}</p>`);
+  if (st.my_claim && st.my_claim.status === 'notice') lines.push(`<p class="sub">${esc(fmt(V.my_claim_notice, { date: DATE_VN(st.my_claim.notice_until) }))}</p>`);
+  slot.innerHTML = lines.length || acts.length ? `<div class="claim-prof">${lines.join('')}${acts.length ? `<div class="cl-acts">${acts.join('')}</div>` : ''}</div>` : '';
+}
+
+// The manager's review of one person's pending suggestions: approve (the proposed values) or reject, one at a time.
+// Only this person's field and event suggestions come here (the server refuses the rest).
+export async function openManagerReview(id, name) {
+  const j = await api('GET', `/api/persons/${enc(id)}/suggestions`);
+  const items = j.items || [];
+  const body = items.length ? items.map((it) => {
+    const what = it.ev_label ? esc(it.ev_label) : esc(fmt(V.review_fields, { list: it.changes.map((c) => deps.fieldLabel(c.field)).join(', ') }));
+    const who = esc(fmt(V.review_from, { name: it.by_name || '' }));
+    return `<li class="cl-obj" data-sug="${it.id}"><p><b>${what}</b></p><p class="sub">${who}${it.note ? ` · ${esc(it.note)}` : ''}</p>
+      <div class="cl-acts"><button type="button" class="btn sm" data-review-approve="${it.id}">${esc(V.review_approve)}</button>
+      <button type="button" class="btn gh sm" data-review-reject="${it.id}">${esc(V.review_reject)}</button></div></li>`;
+  }).join('') : `<p class="sub">${esc(V.review_empty)}</p>`;
+  const d = deps.dialog(`<h2>${esc(fmt(V.review_title, { name }))}</h2><ul class="cl-list" data-review>${body}</ul>
+    <div class="row end"><button type="button" class="btn gh" data-cancel>${esc(V.btn_close)}</button></div>`, async () => {});
+  d.addEventListener('click', async (ev) => {
+    const ap = ev.target.closest('[data-review-approve]'); const rj = ev.target.closest('[data-review-reject]');
+    if (!ap && !rj) return;
+    const sid = Number((ap || rj).dataset.reviewApprove || (ap || rj).dataset.reviewReject);
+    const it = items.find((x) => x.id === sid); if (!it) return;
+    try {
+      if (ap) {
+        const fields = it.ev_label ? {} : Object.fromEntries(it.changes.map((c) => [c.field, 'proposed']));
+        await api('POST', `/api/suggestions/${sid}/approve`, { fields });
+        toast(V.review_done);
+      } else {
+        await api('POST', `/api/suggestions/${sid}/reject`, { reason: '' });
+        toast(V.review_rejected);
+      }
+      pdrop(id); d.querySelector(`[data-sug="${sid}"]`)?.remove();
+      deps.render();
+    } catch (e) { toast(e.message); }
+  });
+}
+
 // Delegated clicks for the banner, the status sheet, the votes and the moderation screen (one listener for the app).
 let wired = false;
 export function wire() {
@@ -289,6 +400,8 @@ export function wire() {
       } catch (e) { toast(e.message); }
       return;
     }
+    const pr = ev.target.closest('[data-pclaim-review]');
+    if (pr) return openManagerReview(pr.dataset.pclaimReview, pr.dataset.name).catch((e) => toast(e.message));
     const wd = ev.target.closest('[data-claim-withdraw]');
     if (wd) {
       try { await api('POST', `/api/claims/${Number(wd.dataset.claimWithdraw)}/withdraw`, {}); drop(wd.dataset.fam); toast(V.toast_withdrawn); deps.render(); }

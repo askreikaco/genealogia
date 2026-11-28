@@ -3,10 +3,14 @@
 // (stored as role owner). No app admin approves or rejects: the admin routes only remove a claim for an illegal or
 // privacy violation (POST /api/app/claims/:id/remove) and read the moderation list and files. Rules: claim-rules.js;
 // transitions and the sweep: claim-engine.js. Mounted by server.js; the hourly sweep is settleClaims (server.js).
+// Profile claims (PR B1): "Đây là tôi" / "Tôi là con cháu người này" on one person, under the same engine with scope
+// 'person' (GET/POST /api/persons/:id/claim...). A granted profile claim makes the claimant a person manager.
 // Also: the app-admin review screen reads pending join links (person_links) for app admins.
 'use strict';
 const CR = require('./claim-rules');
 const ENG = require('./claim-engine');
+const PM = require('./person-managers');
+const { isDead } = require('./core');
 
 function mount(app, d) {
   const { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl } = d;
@@ -55,7 +59,8 @@ function mount(app, d) {
     const member = !!email && !w.code && w.status === 'active';
     const claimant = !!email && email === CR.norm(c.claimant_email);
     const objector = !!email && (await pool.query("select 1 from claim_objections where claim_id = $1 and objector_email = $2 and status = 'open'", [c.id, email])).rowCount > 0;
-    return { w, email, member, claimant, objector, stake: member || claimant || objector };
+    const manager = c.scope === 'person' && (await PM.isManager(pool, f.id, c.person_id, email));
+    return { w, email, member, claimant, objector, manager, stake: member || claimant || objector || manager };
   }
 
   // The state of one tree for anyone who can read it: its state, whether this viewer may claim, the notice, a trial.
@@ -68,7 +73,7 @@ function mount(app, d) {
     const email = emailOf(req);
     const rows = (await pool.query(`select id, status, abandoned, claimant_email, claimant_name, relation,
         (extract(epoch from notice_until) * 1000)::float8 as notice_ms, (extract(epoch from vote_until) * 1000)::float8 as vote_ms
-      from tree_claims where family_id = $1 and status in ('notice', 'voting') order by id`, [f.id])).rows
+      from tree_claims where family_id = $1 and scope = 'tree' and status in ('notice', 'voting') order by id`, [f.id])).rows
       .map((r) => ({ ...r, notice_ms: Number(r.notice_ms), vote_ms: r.vote_ms == null ? null : Number(r.vote_ms) }));
     const mine = email ? rows.find((r) => r.claimant_email === email) : null;
     const block = CR.claimBlock({ state: st.state, signedIn: !!email && !w.code, isOwner: w.role === 'owner', hasOpen: !!mine });
@@ -77,7 +82,7 @@ function mount(app, d) {
     const notice = notice0 ? { ...notice0, id: Number(latest.id) } : null;
     const contest = rows.find((r) => r.status === 'voting') || null;
     const trial = (await pool.query(`select claimant_name, (extract(epoch from trial_until) * 1000)::float8 as until from tree_claims
-      where family_id = $1 and status in ('approved', 'voting') and trial_until > to_timestamp($2::float8 / 1000.0) order by trial_until desc limit 1`, [f.id, nowMs])).rows[0];
+      where family_id = $1 and scope = 'tree' and status in ('approved', 'voting') and trial_until > to_timestamp($2::float8 / 1000.0) order by trial_until desc limit 1`, [f.id, nowMs])).rows[0];
     res.json({ state: st.state, owners: st.owners, can_claim: !block, block, notice,
       my_claim: mine ? { id: Number(mine.id), status: mine.status, notice_until: mine.notice_ms, vote_until: mine.vote_ms } : null,
       contest: contest ? { id: Number(contest.id), vote_until: contest.vote_ms } : null,
@@ -96,9 +101,9 @@ function mount(app, d) {
       await client.query('select id from families where id = $1 for update', [f.id]);
       const nowMs = Date.now();
       const st = await stateOf(client, f.id, nowMs);
-      const hasOpen = (await client.query("select 1 from tree_claims where family_id = $1 and claimant_email = $2 and status in ('notice', 'voting')", [f.id, email || ''])).rowCount > 0;
+      const hasOpen = (await client.query("select 1 from tree_claims where family_id = $1 and scope = 'tree' and claimant_email = $2 and status in ('notice', 'voting')", [f.id, email || ''])).rowCount > 0;
       const openHandover = (await client.query("select 1 from handover_requests where family_id = $1 and status = 'open'", [f.id])).rowCount > 0;
-      const openClaim = (await client.query("select 1 from tree_claims where family_id = $1 and status = 'notice' and notice_until > now()", [f.id])).rowCount > 0;
+      const openClaim = (await client.query("select 1 from tree_claims where family_id = $1 and scope = 'tree' and status = 'notice' and notice_until > now()", [f.id])).rowCount > 0;
       const r = CR.routeClaim({ state: st.state, signedIn: !!email && !w.code, isOwner: w.role === 'owner', hasOpen, openHandover, openClaim });
       if (r.block) throw new HttpError(409, r.block);
       if (r.path !== 'claim') throw new HttpError(409, 'Dòng họ này có Chủ họ đang quản lý: việc nhận quyền đi theo quy trình chuyển quyền.');
@@ -147,7 +152,8 @@ function mount(app, d) {
     const objectBlock = CR.objectionBlock({ claim: c, email: v.email, nowMs, alreadyObjected: v.objector });
     const voteBlock = CR.voteBlock({ claim: c, eligible: v.stake, choice: 'grant', nowMs });
     return {
-      id: Number(c.id), family_id: c.family_id, status: c.status, claimant_name: c.claimant_name, relation: c.relation, relation_note: c.relation_note,
+      id: Number(c.id), family_id: c.family_id, scope: c.scope, person_id: c.person_id || null, kind: c.kind || null,
+      status: c.status, claimant_name: c.claimant_name, relation: c.relation, relation_note: c.relation_note,
       abandoned: c.abandoned, notice_until: c.notice_ms, vote_until: c.vote_ms, trial_until: c.trial_ms, granted: c.granted_ms != null,
       removed: removed ? 'Đã gỡ vì vi phạm pháp luật/quyền riêng tư' : null,
       evidence: removed ? null : c.evidence,
@@ -155,7 +161,7 @@ function mount(app, d) {
       objections: objs.map((o) => ({ id: Number(o.id), name: o.objector_name, evidence: o.evidence, created_ms: Number(o.created_ms),
         file: v.stake && o.file_name ? { name: o.file_name, mime: o.file_mime, size: o.file_size } : null })),
       votes: { grant: votes.grant || 0, reject: votes.reject || 0, quorum: CR.QUORUM }, timeline: events,
-      me: { signed_in: !!v.email, stakeholder: v.stake, member: v.member, claimant: v.claimant, objector: v.objector,
+      me: { signed_in: !!v.email, stakeholder: v.stake, member: v.member, claimant: v.claimant, objector: v.objector, manager: !!v.manager,
         my_vote: my ? my.choice : null, can_object: !objectBlock, object_block: objectBlock || null,
         can_vote: !voteBlock, vote_block: voteBlock || null },
     };
@@ -166,6 +172,83 @@ function mount(app, d) {
     const f = await familyRow(c.family_id);
     const v = await viewerOf(req, c, f);
     res.json(await claimView(c, v, Date.now()));
+  }));
+
+  // ---- profile claims (PR B1) ----
+  // The person and the family it is in, for a request that names only the person. Read rules as for the family.
+  async function personFor(req, personId) {
+    if (!/^P\d{3,6}$|^N[0-9a-z-]{6,40}$/.test(String(personId || ''))) throw new HttpError(400, 'Mã người không hợp lệ.');
+    const { rows } = await pool.query('select id, family_id, data, deleted from persons where id = $1', [personId]);
+    const p = rows[0]; if (!p || p.deleted) throw new HttpError(404, 'Không tìm thấy người này.');
+    const f = await familyRow(p.family_id);
+    const w = await who(req, f.id);
+    if (!canRead(f, w)) throw new HttpError(403, 'Bạn chưa xem được cây này.');
+    return { p, f, w, email: emailOf(req), dead: isDead(p.data || {}) };
+  }
+  // The profile's claim state for this viewer: which claim applies (self for a living person, descendant for a deceased
+  // one), why it cannot be opened now, the viewer's own claim, the public notice of an open claim, and the managers
+  // (names for signed-in members only; guests get the count). A manager also sees the pending suggestions count.
+  app.get('/api/persons/:id/claim', H(async (req, res) => {
+    const { p, f, w, email, dead } = await personFor(req, req.params.id);
+    const nowMs = Date.now();
+    await settle(nowMs);
+    const kind = dead ? 'descendant' : 'self';
+    const signedIn = !!email && !w.code;
+    const managed = await PM.isManager(pool, f.id, p.id, email);
+    const mgrs = await PM.activeOf(pool, f.id, p.id);
+    const mine = signedIn ? (await pool.query(`select id, status, notice_until, vote_until from tree_claims where family_id = $1 and scope = 'person'
+      and person_id = $2 and claimant_email = $3 and status in ('notice', 'voting') limit 1`, [f.id, p.id, email])).rows[0] : null;
+    const open = (await pool.query(`select id, kind, status, (extract(epoch from notice_until) * 1000)::float8 as notice_ms,
+      (extract(epoch from vote_until) * 1000)::float8 as vote_ms from tree_claims where family_id = $1 and scope = 'person' and person_id = $2
+      and (status = 'voting' or (status = 'notice' and notice_until > to_timestamp($3::float8 / 1000.0))) order by id desc limit 1`, [f.id, p.id, nowMs])).rows[0];
+    const block = CR.personClaimBlock({ kind, dead, signedIn, hasOpen: !!mine, alreadyManager: managed });
+    const members = signedIn && w.status === 'active';
+    res.set('cache-control', 'no-store').json({
+      person_id: p.id, kind, dead, signed_in: signedIn, can_claim: !block, block: block || null,
+      my_claim: mine ? { id: Number(mine.id), status: mine.status, notice_until: mine.notice_ms ?? null, vote_until: mine.vote_ms ?? null } : null,
+      open: open ? { id: Number(open.id), kind: open.kind, status: open.status, notice_until: open.notice_ms == null ? null : Number(open.notice_ms),
+        vote_until: open.vote_ms == null ? null : Number(open.vote_ms) } : null,
+      managers_count: mgrs.length,
+      managers: members ? mgrs.map((m) => ({ name: m.name || 'Thành viên', role: m.role })) : null,
+      managed_by_me: managed,
+      pending_suggestions: managed ? Number((await pool.query("select count(*)::int n from suggestions where person_id = $1 and family_id = $2 and status = 'pending'", [p.id, f.id])).rows[0].n) : 0,
+    });
+  }));
+  // Open a profile claim. Gate: signed in, the kind the person's life implies, evidence (40+ characters) and one file.
+  // The notice runs 30 days (self) or 90 days (descendant); the managers of the person are told in the app.
+  app.post('/api/persons/:id/claims', H(async (req, res) => {
+    const { p, f, w, email, dead } = await personFor(req, req.params.id);
+    if (!email || w.code) throw new HttpError(401, 'Cần đăng nhập bằng Google để nhận quản lý hồ sơ.');
+    const b = req.body || {};
+    const kind = dead ? 'descendant' : 'self';
+    const evidence = String(b.evidence || '').trim().slice(0, CR.MAX_EVIDENCE + 1);
+    const file = fileFrom(b.file);
+    const bad = CR.evidenceBlock({ evidence, file, needFile: true });
+    if (bad) throw new HttpError(400, bad);
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      await client.query('select id from families where id = $1 for update', [f.id]);
+      const nowMs = Date.now();
+      const signedIn = !!email && !w.code;
+      const hasOpen = (await client.query(`select 1 from tree_claims where family_id = $1 and scope = 'person' and person_id = $2
+        and claimant_email = $3 and status in ('notice', 'voting')`, [f.id, p.id, email || ''])).rowCount > 0;
+      const alreadyManager = await PM.isManager(client, f.id, p.id, email);
+      const blk = CR.personClaimBlock({ kind, dead, signedIn, hasOpen, alreadyManager });
+      if (blk) throw new HttpError(409, blk);
+      const who_ = (w.name || readSession(req)?.name || email).slice(0, 120);
+      const until = CR.personNoticeUntil(kind, nowMs);
+      const ins = await client.query(`insert into tree_claims (family_id, claimant_email, claimant_name, evidence, abandoned, notice_until, relation, relation_note,
+          scope, person_id, kind) values ($1,$2,$3,$4,false,${at(until)},$5,'','person',$6,$7) returning id`,
+        [f.id, email, who_, evidence, CR.PERSON_RELATION[kind], p.id, kind]);
+      const id = Number(ins.rows[0].id);
+      await client.query('insert into tree_claim_files (claim_id, name, mime, size, data) values ($1,$2,$3,$4,$5)', [id, file.name, file.type, file.bytes, file.buf]);
+      await eng.event(client, id, email, 'open', kind === 'self' ? 'đây là tôi' : 'con cháu người này');
+      const mgrs = (await PM.activeOf(client, f.id, p.id)).map((m) => m.email);
+      if (mgrs.length) await eng.notify(client, f.id, mgrs, `Có đơn nhận quản lý hồ sơ ${p.data?.name || ''} đang chờ góp ý.`);
+      await client.query('commit');
+      res.json({ ok: true, id, kind, notice_until: until });
+    } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
   }));
 
   // An objection: signed in, with its own evidence (40+ characters; a file is optional). It opens or joins the vote.

@@ -177,6 +177,13 @@ function treeClaimDecided({ family, approved, reason, url }) {
     : [`Đơn của bạn chưa được cộng đồng ghi nhận.`, `Kết quả: ${reason || 'không ghi'}`];
   return { subject: title, ...build(title, paras, { label: 'Mở dòng họ', url }) };
 }
+// A profile claim (PR B1) decided: the claimant manages that person's profile, or the claim did not stand.
+function personClaimDecided({ person, approved, reason, url }) {
+  const title = approved ? `Bạn đã được ghi nhận là người quản lý hồ sơ ${person}` : `Đơn quản lý hồ sơ ${person} chưa được ghi nhận`;
+  const paras = approved ? ['Đơn của bạn được cộng đồng ghi nhận. Bạn quản lý hồ sơ này và có thể góp ý, sửa thông tin của người đó.']
+    : ['Đơn của bạn chưa được cộng đồng ghi nhận.', `Kết quả: ${reason || 'không ghi'}`];
+  return { subject: title, ...build(title, paras, { label: 'Mở hồ sơ', url }) };
+}
 // Another manager was added to a tree by the community rules (sent to the owners already there).
 function treeOwnerAdded({ family, name, url }) {
   const title = `${name} đã được thêm làm Chủ họ ${family}`;
@@ -206,4 +213,4 @@ function gioDigest({ items, copy, unsubUrl }) {
   // the plain link follows the unsubscribe sentence in the footer (the button above does the same job)
   return { subject: title, ...build(title, paras, button, `${copy.email_unsub_text} ${unsubUrl}`) };
 }
-module.exports = { gioDigest, treeClaimOpened, treeClaimDecided, treeOwnerAdded, newsNotice, trashNotice, deleteBrake, esc, vnTime, trustedInvite, ownerReminder, handoverNotice, handoverOffer, handoverCode, confirmRequest, ownerChanged, claimStarted, claimWindow, claimObjected, contribution, joinDecision, accountVerifyEmail, accountChanged };
+module.exports = { gioDigest, treeClaimOpened, treeClaimDecided, personClaimDecided, treeOwnerAdded, newsNotice, trashNotice, deleteBrake, esc, vnTime, trustedInvite, ownerReminder, handoverNotice, handoverOffer, handoverCode, confirmRequest, ownerChanged, claimStarted, claimWindow, claimObjected, contribution, joinDecision, accountVerifyEmail, accountChanged };

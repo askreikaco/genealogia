@@ -116,10 +116,35 @@ function voteBlock({ claim, eligible, choice, nowMs }) {
   if (!claim || claim.status !== 'voting' || !(claim.vote_ms > nowMs)) return 'Đơn này không còn đang bỏ phiếu.';
   return null;
 }
-// Stakeholders: active members of the family (any role), the claimant and the objectors. All lower-case.
+// Stakeholders: active members of the family (any role), the claimant, the objectors and, for a profile claim, the
+// person's current managers. All lower-case.
 function eligibleVoter({ email, claimant, objectors, members }) {
   const e = norm(email);
   return !!e && (e === norm(claimant) || (objectors || []).map(norm).includes(e) || (members || []).map(norm).includes(e));
+}
+
+// ---- profile claims (PR B1): "Đây là tôi" (self, a living person) and "Tôi là con cháu người này" (descendant, a
+// deceased person). Granted: the claimant manages that one person's profile (person_managers). Self: for good.
+// Descendant: a 12-month trial. Notice: self 30 days, descendant 90 days (the same as a tree claim's notice for descendants).
+const PERSON_KINDS = ['self', 'descendant'];
+const PERSON_NOTICE_MS = { self: 30 * DAY, descendant: 90 * DAY };
+const PERSON_TRIAL_MS = { self: null, descendant: TRIAL_MS };
+const PERSON_RELATION = { self: 'self', descendant: 'con_chau' }; // stored as the claim's relation
+const personNoticeUntil = (kind, createdMs) => createdMs + PERSON_NOTICE_MS[kind];
+const personTrialUntil = (kind, nowMs) => (PERSON_TRIAL_MS[kind] == null ? null : nowMs + PERSON_TRIAL_MS[kind]);
+// A manager row counts while it has no trial end or the trial has not ended (trialMs: epoch ms or null).
+const managerActive = (trialMs, nowMs) => trialMs == null || trialMs > nowMs;
+
+// Why a profile claim cannot be opened, or null. ctx: { kind, dead (the person is deceased), signedIn, hasOpen (this
+// person already has an open claim by this account), alreadyManager (an active manager of this person already).
+function personClaimBlock({ kind, dead, signedIn, hasOpen, alreadyManager }) {
+  if (!signedIn) return 'Cần đăng nhập bằng Google để nhận quản lý hồ sơ.';
+  if (!PERSON_KINDS.includes(kind)) return 'Chọn "Đây là tôi" hoặc "Tôi là con cháu người này".';
+  if (kind === 'self' && dead) return 'Mục "Đây là tôi" chỉ dùng cho người còn sống.';
+  if (kind === 'descendant' && !dead) return 'Mục "Tôi là con cháu người này" chỉ dùng cho người đã khuất.';
+  if (alreadyManager) return 'Bạn đã quản lý hồ sơ này.';
+  if (hasOpen) return 'Bạn đã có đơn đang chờ cho hồ sơ này.';
+  return null;
 }
 
 // The tally of one vote. Fewer than QUORUM votes: granted (no quorum, a shared trial). Otherwise the larger side wins;
@@ -182,4 +207,5 @@ function ownerFacts({ person_data, deceased_email, email, last_seen_at, approved
 module.exports = { DAY, NOTICE_TREE_MS, NOTICE_MS, TRIAL_MS, VOTE_MS, QUORUM, MIN_EVIDENCE, MAX_RELATION_NOTE, RELATIONS, REMOVE_REASONS,
   INACTIVE_MS, MAX_FILE_BYTES, FILE_TYPES, MAX_EVIDENCE, norm, isSystemEmail, appAdmins, isAppAdmin, treeState, claimable,
   claimBlock, relationBlock, evidenceBlock, noticeUntil, publicNotice, objectionBlock, voteBlock, eligibleVoter, tally,
-  dueKind, withdrawBlock, removeBlock, grantChange, revertChange, canDecideLink, ownerFacts, routeClaim };
+  dueKind, withdrawBlock, removeBlock, grantChange, revertChange, canDecideLink, ownerFacts, routeClaim,
+  PERSON_KINDS, PERSON_NOTICE_MS, PERSON_TRIAL_MS, PERSON_RELATION, personNoticeUntil, personTrialUntil, managerActive, personClaimBlock };

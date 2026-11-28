@@ -4,6 +4,7 @@
 // Rows are locked with `for update skip locked`, so two sweeps (the hourly timer, a lazy read) never apply one claim twice.
 'use strict';
 const CR = require('./claim-rules');
+const PM = require('./person-managers');
 
 const num = (v) => (v == null ? null : Number(v));
 // A claim row with its timestamps as epoch ms (null when unset).
@@ -29,6 +30,10 @@ function create({ pool, mail, T, publicUrl }) {
 
   // Put the claimant's membership back as it was before the grant (a recall or a removal).
   async function revert(q, c, by) {
+    if (c.scope === 'person') { // a profile claim: the manager row goes (a row that was there before the claim stays)
+      if (c.prior_status !== 'kept') await q.query('delete from person_managers where family_id = $1 and person_id = $2 and email = $3', [c.family_id, c.person_id, c.claimant_email]);
+      return;
+    }
     const rev = CR.revertChange({ role: c.prior_role, status: c.prior_status });
     if (rev.role) await q.query("update members set role = $3, status = $4 where family_id = $1 and email = $2", [c.family_id, c.claimant_email, rev.role, rev.status]);
     else await q.query("update members set status = 'removed' where family_id = $1 and email = $2", [c.family_id, c.claimant_email]);
@@ -40,6 +45,7 @@ function create({ pool, mail, T, publicUrl }) {
   // A grant: the claimant becomes an owner (Người quản lý) for the trial. Once only: a grant after a vote held during
   // the trial keeps the membership it already has and just records the vote.
   async function grant(q, c, rule, note) {
+    if (c.scope === 'person') return grantPerson(q, c, rule, note);
     const by = `rule:${rule}`;
     const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
     const who = c.claimant_name || c.claimant_email;
@@ -69,6 +75,36 @@ function create({ pool, mail, T, publicUrl }) {
     return after;
   }
 
+  const personLabel = async (q, c) => ((await q.query('select data->>\'name\' as name from persons where id = $1', [c.person_id])).rows[0] || {}).name || c.person_id;
+  // A profile claim granted: the claimant manages that person (person_managers). A self claim is for good; a descendant
+  // claim is a 12-month trial (trial_until on the row, which ends the row's rights). A manager row that was already
+  // there (added by an editor) is kept as it is and the claim records that, so a recall does not remove it.
+  async function grantPerson(q, c, rule, note) {
+    const by = `rule:${rule}`;
+    const nowMs = Date.now();
+    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    const trialMs = CR.personTrialUntil(c.kind, nowMs); // null for a self claim
+    const trialSql = trialMs == null ? 'null' : `coalesce(trial_until, ${at(trialMs)})`;
+    if (c.granted_ms == null) {
+      const cur = (await q.query(`select kind, (trial_until is null or trial_until > now()) as active from person_managers
+        where family_id = $1 and person_id = $2 and email = $3 for update`, [c.family_id, c.person_id, c.claimant_email])).rows[0];
+      if (cur && cur.kind === 'manual' && cur.active) await q.query('update tree_claims set prior_status = $2 where id = $1', [c.id, 'kept']);
+      else await q.query(`insert into person_managers (family_id, person_id, email, added_by, kind, trial_until, granted_by) values ($1,$2,$3,$4,$5,${trialMs == null ? 'null' : at(trialMs)},$6)
+        on conflict (family_id, person_id, email) do update set kind = excluded.kind, trial_until = excluded.trial_until, granted_by = excluded.granted_by, added_by = excluded.added_by`,
+        [c.family_id, c.person_id, c.claimant_email, by, c.kind, by]);
+    }
+    await q.query(`update tree_claims set status = 'approved', granted_at = coalesce(granted_at, ${at(nowMs)}), granted_by = $2,
+      decided_at = now(), decided_by = $3, trial_until = ${trialSql} where id = $1`, [c.id, rule, by]);
+    await event(q, c.id, by, rule, note || '');
+    const after = [];
+    if (c.granted_ms == null) {
+      const m = T.personClaimDecided({ person: await personLabel(q, c), approved: true, url: `${publicUrl()}/#/${fam.slug}/person/${c.person_id}` });
+      await notify(q, c.family_id, [c.claimant_email], m.subject);
+      after.push({ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text });
+    }
+    return after;
+  }
+
   // A rejection: a claim that was in its trial takes the membership back; the claim is closed (rejected).
   async function reject(q, c, rule, note) {
     const by = `rule:${rule}`;
@@ -76,7 +112,9 @@ function create({ pool, mail, T, publicUrl }) {
     if (c.granted_ms != null) await revert(q, c, by);
     await q.query(`update tree_claims set status = 'rejected', decided_at = now(), decided_by = $2, decision_note = $3, trial_until = null where id = $1`, [c.id, by, note || '']);
     await event(q, c.id, by, rule, note || '');
-    const m = T.treeClaimDecided({ family: fam.name, approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` });
+    const m = c.scope === 'person'
+      ? T.personClaimDecided({ person: await personLabel(q, c), approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` })
+      : T.treeClaimDecided({ family: fam.name, approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` });
     await notify(q, c.family_id, [c.claimant_email], m.subject);
     return [{ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text }];
   }
@@ -84,6 +122,7 @@ function create({ pool, mail, T, publicUrl }) {
   // Count the vote: only votes of people who are stakeholders now (active members, the claimant, the objectors).
   async function tally(q, c) {
     const members = (await q.query("select email from members where family_id = $1 and status = 'active'", [c.family_id])).rows.map((r) => r.email);
+    if (c.scope === 'person') members.push(...(await PM.activeOf(q, c.family_id, c.person_id)).map((m) => m.email)); // the person's managers vote too
     const objectors = (await q.query("select objector_email from claim_objections where claim_id = $1 and status = 'open'", [c.id])).rows.map((r) => r.objector_email);
     const votes = (await q.query('select voter_email, choice from claim_votes where claim_id = $1', [c.id])).rows;
     const eligible = votes.filter((v) => CR.eligibleVoter({ email: v.voter_email, claimant: c.claimant_email, objectors, members }));

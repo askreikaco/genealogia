@@ -88,12 +88,15 @@
     "claim": {
       "paths": [
         "server/claim-*.js",
+        "server/person-managers.js",
         "server/test/claim*.test.js",
+        "server/test/person-claim*.test.js",
         "server/test/ownership-claim*.test.js",
         "web/js/claim.js",
         "web/js/claim-vi.js",
         "server/migrations/*_tree_claims.sql",
         "server/migrations/*_claims_community.sql",
+        "server/migrations/*_person_claims.sql",
         "server/mail-templates.js",
         "server/succession-routes.js",
         "web/js/succession.js",

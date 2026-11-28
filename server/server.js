@@ -7,6 +7,7 @@ const express = require('express');
 const { Pool } = require('pg');
 const { FIELDS, publicView, withContacts, validateOp, validateValue, mergeOp, DELETE, isDead, effectiveLiving, LIVING_VIS } = require('./core');
 const SR = require('./surname-rules');
+const PM = require('./person-managers'); // Người quản lý hồ sơ: active managers of a person (trial-aware)
 const REL = require('./relations');
 const BRN = require('./branch-routes'); // branch trees by reference (reads, ops and suggestions of a branch)
 const { RelError, readRel, withRel, applyRelOp, isTable, LEGACY } = REL;
@@ -512,7 +513,9 @@ app.get('/api/persons', H(async (req, res) => {
   }
   if (br && typeof req.query.ids === 'string') { const want = new Set(req.query.ids.split(',')); rows = rows.filter((r) => want.has(r.id)); }
   const rel = br ? br.rel : await readRel(pool, f.id, full);
-  const items = (await withRel(rel, rows, full)).map((r) => ({ id: r.id, v: Number(r.version), deleted: r.deleted, data: r.deleted ? null : withSid(full ? withContacts(r.data) : publicView(r.data, { flag: true, living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id) }));
+  // A manager of a living person (Người quản lý hồ sơ, an active row) reads that person's full record, as a member does.
+  const managed = w.email && !w.code ? await PM.managedIds(pool, famId, w.email) : new Set();
+  const items = (await withRel(rel, rows, full)).map((r) => ({ id: r.id, v: Number(r.version), deleted: r.deleted, data: r.deleted ? null : withSid(full || (managed.has(r.id) && !isDead(r.data)) ? withContacts(r.data) : publicView(r.data, { flag: true, living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id) }));
   const next_since = items.length ? items[items.length - 1].v : since;
   res.set('Cache-Control', 'no-store');
   // rel: the family's relations as the viewer may see them; source 'legacy' = derived from the person fields (no backfill yet)
@@ -878,6 +881,28 @@ app.post('/api/suggest', async (req, res, next) => {
     }
     // Members' suggestions carry the account's name and email (not what they type); guests type their own.
     const w = await who(req, f.id);
+    // A person manager (Người quản lý hồ sơ) of this person: a field change or an event applies at once, as an editor's
+    // would. A relation joins two people, so it still waits for the family's editors (review endpoints below).
+    if (!isRel && personId && w.email && !w.code && await PM.isManager(pool, f.id, personId, w.email)) {
+      const by = `${w.name || w.email} · người quản lý hồ sơ`;
+      bookCache.clear();
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        if (isEv) await EV.applyEvSuggestion(client, f.id, { changes: b.changes, person_id: personId, by_name: '' }, by);
+        else {
+          const op = { op_id: 'pm-' + crypto.randomUUID(), id: personId, fields: b.changes, ts: Date.now() };
+          const oerr = validateOp(op); if (oerr) throw new HttpError(422, oerr);
+          await applyOp(client, op, by, f.id);
+        }
+        await client.query('commit');
+      } catch (e) {
+        await client.query('rollback').catch(() => {});
+        if (e instanceof HttpError || e instanceof EV.EvError) return res.status(e.status).json({ error: e.message });
+        throw e;
+      } finally { client.release(); }
+      return res.json({ ok: true, applied: true, person_id: personId });
+    }
     const byName = canSeePrivate(w) && w.email ? w.name : str(b.by_name, 80);
     const byContact = canSeePrivate(w) && w.email ? w.email : str(b.by_contact, 200);
     // The receipt is the sender's only way back to this suggestion (see /api/suggestions/mine): we keep its hash, not the token.
@@ -921,6 +946,38 @@ app.get('/api/suggestions', need('admin'), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Who may decide one suggestion: an editor (admin) of its family, or an active person manager of the suggestion's
+// person, for that person's field and event suggestions only (a relation joins two people, so editors decide it).
+async function requireDecider(req, s) {
+  try { return await requireRole(req, s.family_id, 'admin'); }
+  catch (e) {
+    if (!(e instanceof HttpError) || !s.person_id || (s.changes && s.changes._rel)) throw e;
+    const w = await who(req, s.family_id);
+    if (w.email && !w.code && await PM.isManager(pool, s.family_id, s.person_id, w.email)) return w;
+    throw e;
+  }
+}
+// The pending suggestions of one person, for its managers (the same rows as the editors' list, this person only).
+app.get('/api/persons/:id/suggestions', H(async (req, res) => {
+  const pid = String(req.params.id || '');
+  if (!isPersonId(pid)) throw new HttpError(400, 'Mã người không hợp lệ.');
+  const { rows: pr } = await pool.query('select family_id from persons where id = $1 and deleted = false', [pid]);
+  if (!pr.length) throw new HttpError(404, 'Không tìm thấy người này.');
+  const famId = pr[0].family_id;
+  const w = await who(req, famId);
+  if (!w.email || w.code || !(await PM.isManager(pool, famId, pid, w.email))) throw new HttpError(403, 'Chỉ người quản lý hồ sơ này xem được góp ý.');
+  const { rows } = await pool.query(`select s.id, s.changes, s.base, s.note, s.by_name, s.created_at, p.data as current,
+      coalesce((select array_agg(distinct h.field) from history h where h.person_id = s.person_id and h.at > s.created_at
+                 and h.field in (select jsonb_object_keys(s.changes))), '{}') as edited_fields
+    from suggestions s left join persons p on p.id = s.person_id
+    where s.person_id = $1 and s.family_id = $2 and s.status = 'pending' and not (s.changes ? '_rel') order by s.created_at desc limit 100`, [pid, famId]);
+  const evR = rows.some((r) => r.changes._ev) ? await EV.rules() : null;
+  res.set('Cache-Control', 'no-store');
+  res.json({ items: rows.map((r) => ({ id: r.id, person_id: pid, ev_label: r.changes._ev ? EV.evLabel(r.changes._ev, (t) => evR.EVENT_TYPES[t]?.label || t) : undefined,
+    changes: r.changes._ev ? [] : Object.entries(r.changes).map(([field, nw]) => fieldState({ ...r, edited_fields: r.edited_fields }, field, nw)),
+    note: r.note, by_name: r.by_name, created_at: r.created_at })) });
+}));
+
 // Approve: the change goes through applyOp (same as an editor edit). Author in history: "Đề xuất: <name>, duyệt: <editor>".
 // The sender (by_contact, when it is an email) hears the decision once. notify_pending stays on until a mail was sent.
 async function notifySender(s, approved, reason = '') {
@@ -943,7 +1000,7 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
     const { rows } = await client.query('select * from suggestions where id=$1 for update', [id]);
     const s = rows[0];
     if (!s) throw new HttpError(404, 'Không tìm thấy góp ý.');
-    const w = await requireRole(req, s.family_id, 'admin');
+    const w = await requireDecider(req, s);
     if (s.status !== 'pending') throw new HttpError(409, 'Góp ý này đã được xử lý.');
     if (s.changes && s.changes._rel) {
       if (req.body?.fields && Object.keys(req.body.fields).length) throw new HttpError(400, 'Góp ý quan hệ duyệt cả, không chọn từng trường.');
@@ -1016,9 +1073,9 @@ app.post('/api/suggestions/:id/reject', async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(404).json({ error: 'Không tìm thấy góp ý.' });
     const reason = str(req.body?.reason, 500);
-    const { rows: sr } = await pool.query('select family_id, by_contact, notify_pending from suggestions where id=$1', [id]);
+    const { rows: sr } = await pool.query('select family_id, person_id, changes, by_contact, notify_pending from suggestions where id=$1', [id]);
     if (!sr.length) return res.status(409).json({ error: 'Không tìm thấy góp ý đang chờ.' });
-    const w = await requireRole(req, sr[0].family_id, 'admin');
+    const w = await requireDecider(req, sr[0]);
     const { rowCount } = await pool.query(
       "update suggestions set status='rejected', reviewed_by=$2, reviewed_at=now(), reason=$3 where id=$1 and status='pending'",
       [id, actorName(w), reason]);
