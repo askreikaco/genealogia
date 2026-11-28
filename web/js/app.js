@@ -74,6 +74,7 @@ import { evIcon, typeIcon, headline, tlLoad, tlSave, tlTags, tlApplyUntag, tlToo
 import { STORIES_VI } from './stories-vi.js';
 import { PLUS_VI } from './plus-vi.js';
 import { movedBannerHtml, movedCardHtml, wireMoved } from './moved-notice.js';
+import { mirrorCardHtml, wireMirror } from './mirror-settings.js';
 import { srcLoad, srcSave, srcBarHtml, srcSheetHtml, srcAddHtml, gopYNote, joinHrefOf } from './plus.js';
 import { sourcesPage } from './sources-ui.js';
 const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
@@ -3515,6 +3516,7 @@ function famSettings() {
           : following ? calmRow({ attrs: 'id="unfollow"', title: 'Bỏ theo dõi', dense: true })
             : calmRow({ attrs: 'id="follow"', title: 'Theo dõi dòng họ này', dense: true })}
     `, { variant: 'card' })}
+    ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}
     ${admin ? dangerZone([movedCardHtml(f, admin)], { title: 'Chuyển sang máy chủ khác' }) : ''}
     ${dangerZone(['<button type="button" class="btn ter sm" disabled>Chuyển quyền Chủ họ (Sắp có)</button>', dangerButton('Xóa dòng họ (Sắp có)', 'disabled', { size: 'sm' })])}`;
   if (admin) {
@@ -3546,6 +3548,7 @@ function famSettings() {
   $('#gx-export-551')?.addEventListener('click', () => gedExport(slug, '5.5.1'));
   $('#gx-import')?.addEventListener('click', () => gedChoose(slug));
   if (admin) wireMoved(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
+  if (admin) wireMirror(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
 // asks the server for the plan (dry run) and shows it in the shared dialog. Apply sends the same text again.

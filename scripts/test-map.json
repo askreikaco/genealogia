@@ -27,6 +27,23 @@
         "test/e2e/form-fields.test.js"
       ]
     },
+    "federation-f1a": {
+      "paths": [
+        "server/fed-feed.js",
+        "server/fed-sign.js",
+        "server/federation-routes.js",
+        "server/server-identity.js",
+        "server/migrations/049_fed_feed.sql",
+        "server/server.js",
+        "web/js/mirror-settings.js",
+        "web/js/mirror-vi.js",
+        "web/js/app.js",
+        "server/test/fed-feed.test.js",
+        "server/test/fed-sign.test.js",
+        "server/test/federation-identity.test.js"
+      ],
+      "e2e": []
+    },
     "federation-f0": {
       "paths": [
         "server/federation-routes.js",

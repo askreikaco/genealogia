@@ -1350,7 +1350,7 @@ const FAM_VIS = ['public', 'link', 'private'];
 let fuzzyMod = null;
 const fuzzy = async () => fuzzyMod || (fuzzyMod = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'fuzzy.js')).href));
 // One family as the API shows it. $1 = the signed-in email (or null): my_role is that account's active role here.
-const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at,
+const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at, f.allow_mirrors,
     f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,

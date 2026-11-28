@@ -3,9 +3,18 @@
 //                                       feed (null until F1), moved: [{ uid, slug, moved_to }] for families that moved away
 //   POST   /api/families/:ref/moved     Chủ họ or Người quản lý: { url } (https) = where the tree moved; everyone sees the notice
 //   DELETE /api/families/:ref/moved     the same people: "Huỷ chuyển"
+//   GET    /fed/families/:uid/feed?since=&limit=   the signed public feed of one tree (fed-feed.js). Served only when the
+//                                       tree is public AND allow_mirrors; anything else is 404. Signed: GP-Signature (fed-sign.js)
+//   POST   /api/families/:ref/mirrors   Chủ họ or Người quản lý: { allow: true|false } (allow_mirrors)
 // The well-known response never reflects the Host header (it is cached): server_url is PUBLIC_URL or null.
 'use strict';
-const { publicKeyPem } = require('./server-identity');
+const { publicKeyPem, signingKey } = require('./server-identity');
+const SIG = require('./fed-sign');
+const FF = require('./fed-feed');
+const { makeLimiter } = require('./elder-rules');
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FEED_LIMIT = { max: 60, windowMs: 60e3 }; // per IP, per minute
 
 const MAX_URL = 300;
 const isTop = (r) => r === 'owner' || r === 'admin';
@@ -30,7 +39,9 @@ function mount(app, deps) {
     const public_key = await publicKeyPem(pool);
     const { rows } = await pool.query("select uid, slug, moved_to from families where moved_to is not null and visibility <> 'private' order by slug");
     res.set('Cache-Control', 'public, max-age=3600');
-    res.json({ software: 'genealogia', version: getVersion(), server_url: ownOrigin(), public_key, feed: null,
+    const home = ownOrigin();
+    res.json({ software: 'genealogia', version: getVersion(), server_url: home, public_key,
+      feed: home ? `${home}/fed/families/{uid}/feed` : null,
       moved: rows.map((r) => ({ uid: r.uid, slug: r.slug, moved_to: r.moved_to })) });
   }));
 
@@ -44,6 +55,33 @@ function mount(app, deps) {
     }
     return f;
   }
+
+  const feedLimiter = makeLimiter(FEED_LIMIT.max, FEED_LIMIT.windowMs);
+  app.get('/fed/families/:uid/feed', H(async (req, res) => {
+    const hit = feedLimiter.hit(req.ip);
+    if (!hit.ok) { res.set('Retry-After', String(hit.retryAfterSec)); return res.status(429).json({ error: 'Quá nhiều yêu cầu. Thử lại sau.' }); }
+    const home = ownOrigin();
+    if (!home || !UUID_RE.test(String(req.params.uid))) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+    const { rows } = await pool.query('select id, uid, slug, name, visibility, allow_mirrors from families where uid = $1', [req.params.uid]);
+    const f = rows[0];
+    if (!f || f.visibility !== 'public' || !f.allow_mirrors) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+    const since = req.query.since === undefined ? '0' : String(req.query.since);
+    if (!/^\d{1,15}$/.test(since)) throw new HttpError(400, 'since: cursor không hợp lệ.');
+    const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'limit: từ 1 đến 200.');
+    const page = await FF.feedPage(pool, f, { since: Number(since), limit, home });
+    const body = JSON.stringify(page);
+    res.set('Cache-Control', 'no-store');
+    res.set(SIG.HEADER, SIG.sign(body, await signingKey(pool), SIG.keyIdFor(home)));
+    res.type('application/json; charset=utf-8').send(body);
+  }));
+
+  app.post('/api/families/:ref/mirrors', H(async (req, res) => {
+    const f = await managerOf(req, req.params.ref);
+    if (typeof req.body?.allow !== 'boolean') throw new HttpError(400, 'Cần bật hoặc tắt (allow: true/false).');
+    await pool.query('update families set allow_mirrors = $2 where id = $1', [f.id, req.body.allow]);
+    res.json({ ok: true, allow_mirrors: req.body.allow });
+  }));
 
   app.post('/api/families/:ref/moved', H(async (req, res) => {
     const f = await managerOf(req, req.params.ref);
@@ -60,4 +98,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, checkMovedUrl };
+module.exports = { mount, checkMovedUrl, UUID_RE };

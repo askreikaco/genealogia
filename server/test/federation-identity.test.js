@@ -88,7 +88,7 @@ test('well-known: shape, one-hour cache, the public key only; no private key in 
   assert.deepEqual(Object.keys(r.json).sort(), ['feed', 'moved', 'public_key', 'server_url', 'software', 'version']);
   assert.equal(r.json.software, 'genealogia');
   assert.equal(r.json.server_url, PUBLIC);
-  assert.equal(r.json.feed, null);
+  assert.equal(r.json.feed, PUBLIC + '/fed/families/{uid}/feed');
   assert.equal(typeof r.json.version, 'string');
   assert.match(r.json.public_key, /^-----BEGIN PUBLIC KEY-----/);
   assert.equal(crypto.createPublicKey(r.json.public_key).asymmetricKeyType, 'ed25519');
