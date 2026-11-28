@@ -1,0 +1,20 @@
+// Vietnamese copy of the "moved" notice (banner on the tree, settings card). Generated from vi.json by gen-vi.js; NFC text. Do not edit by hand.
+export const MOVED_VI = {
+  banner: "Dòng họ này đã chuyển đến",
+  banner_hint: "Thông báo này hiện với mọi người xem cây.",
+  card_title: "Chuyển sang máy chủ khác",
+  card_sub: "Cây sẽ có thông báo trỏ đến máy chủ mới, ai xem cũng thấy. Dữ liệu ở đây không tự xoá. Nên nhập gói dòng họ ở máy chủ mới trước.",
+  url_label: "Địa chỉ máy chủ mới",
+  url_help: "Bắt đầu bằng https://. Ví dụ: https://may-chu-moi.example/#/ten-dong-ho",
+  url_bad: "Cần địa chỉ bắt đầu bằng https://",
+  go: "Chuyển dòng họ…",
+  confirm_title: "Chuyển dòng họ sang máy chủ khác?",
+  confirm_lose: "Mọi người xem cây này sẽ thấy thông báo chuyển đến {url}.",
+  confirm_restore: "Có thể huỷ thông báo này trong Cài đặt dòng họ.",
+  confirm_btn: "Chuyển",
+  done: "Đã ghi thông báo chuyển dòng họ",
+  undo_btn: "Huỷ chuyển",
+  undone: "Đã huỷ thông báo chuyển",
+  moved_now: "Thông báo đang hiện với mọi người. Bạn vẫn sửa được dòng họ ở đây.",
+  failed: "Chưa ghi được. Thử lại sau.",
+};

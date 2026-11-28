@@ -73,6 +73,7 @@ import { evIcon, typeIcon, headline, tlLoad, tlSave, tlTags, tlApplyUntag, tlToo
   evEditorHtml, readEvx, wireEvx, storyEditorHtml, readStx, photoRow, PHOTO_PREVIEW } from './events-ui.js';
 import { STORIES_VI } from './stories-vi.js';
 import { PLUS_VI } from './plus-vi.js';
+import { movedBannerHtml, movedCardHtml, wireMoved } from './moved-notice.js';
 import { srcLoad, srcSave, srcBarHtml, srcSheetHtml, srcAddHtml, gopYNote, joinHrefOf } from './plus.js';
 import { sourcesPage } from './sources-ui.js';
 const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
@@ -472,7 +473,7 @@ function tree(arg) {
   const chi = S.getPrefs().filters?.chi || '';
   const branches = branchesOf(M);
   BT.ensureInfo(S.curFamily()); BT.ensureBranches(S.curFamily());
-  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${BT.bannerHtml(S.curFamily())}
+  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}
     ${soonBanner()}${toolbar({ id: 'q', ph: 'Tìm trong cây', val: jump ? '' : arg, active: chi ? 1 : 0, extra: `${isDesk() ? '<span class="seg"><button id="mchart">Sơ đồ</button><button class="on" id="mlist">Danh sách</button></span>' : ''}${iconButton({ icon: 'more', label: 'Tùy chọn cây', attrs: 'id="tmore" aria-haspopup="menu"' })}` })}
     ${ltags(chi && M.byId.get(chi) ? [['chi', 'Chi ' + rank(M.byId.get(chi).data) + ' ' + M.byId.get(chi).data.name]] : [])}
     ${fpanel(`<label>Chi<select id="chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select></label>`)}
@@ -3188,7 +3189,7 @@ function treeDesk(jump) {
   const L = chartLayout(M, root, isOpen);
   if (zoom == null) zoom = Math.max(0.5, Math.min(1, ((main.clientWidth || innerWidth) - 340 - 16 - 48) / (L.w + 8)));
   const p = M.byId.get(sel); const d = p.data;
-  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${BT.bannerHtml(S.curFamily())}<div class="lbar"><select id="chi" aria-label="Chọn chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select>
+  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}<div class="lbar"><select id="chi" aria-label="Chọn chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select>
    <button class="btn ter sm" id="qs2">Tìm người</button><span class="grow"></span>
    <span class="seg"><button class="on" id="mchart">Sơ đồ</button><button id="mlist">Danh sách</button></span>
    <button class="btn gh sm" id="oall">Mở hết</button><button class="btn gh sm" id="call">Đóng hết</button></div>
@@ -3514,6 +3515,7 @@ function famSettings() {
           : following ? calmRow({ attrs: 'id="unfollow"', title: 'Bỏ theo dõi', dense: true })
             : calmRow({ attrs: 'id="follow"', title: 'Theo dõi dòng họ này', dense: true })}
     `, { variant: 'card' })}
+    ${admin ? dangerZone([movedCardHtml(f, admin)], { title: 'Chuyển sang máy chủ khác' }) : ''}
     ${dangerZone(['<button type="button" class="btn ter sm" disabled>Chuyển quyền Chủ họ (Sắp có)</button>', dangerButton('Xóa dòng họ (Sắp có)', 'disabled', { size: 'sm' })])}`;
   if (admin) {
     $('#finfo').onsubmit = async (e) => {
@@ -3543,6 +3545,7 @@ function famSettings() {
   $('#gx-export')?.addEventListener('click', () => gedExport(slug));
   $('#gx-export-551')?.addEventListener('click', () => gedExport(slug, '5.5.1'));
   $('#gx-import')?.addEventListener('click', () => gedChoose(slug));
+  if (admin) wireMoved(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
 // asks the server for the plan (dry run) and shows it in the shared dialog. Apply sends the same text again.

@@ -9,6 +9,7 @@
 'use strict';
 const { isDead, hanNameError } = require('./core');
 const { contactsOf } = require('./contact-rules');
+const crypto = require('crypto');
 
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const LUNAR_PREFIX = 'Âm lịch: ';
@@ -164,6 +165,18 @@ function headVers(text) { const m = /^\s*1 GEDC\s*\r?\n\s*2 VERS (\S+)/m.exec(St
 const subOf = (n, tag) => n.children.find((c) => c.tag === tag) || null;
 const subsOf = (n, tag) => n.children.filter((c) => c.tag === tag);
 const textOf = (n) => (n ? String(n.value || '').trim() : '');
+// UID (GEDCOM 7.0 standard tag, INDI and FAM): a permanent uuid (federation F0). Read with or without a "uuid:" prefix;
+// anything that is not a uuid is ignored. Only 7.0 files are written with UID (5.5.1 has no such tag).
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOfTag = (v) => { const s = String(v || '').trim().replace(/^uuid:/i, '').toLowerCase(); return UUID_RE.test(s) ? s : ''; };
+// A FAM has no row of its own: its UID is a SHA-1 based uuid of the tree's uid and its parents' uids (or its first
+// child's, when it has no parent), so it stays the same while those stay the same.
+const famUidOf = (treeUid, e, uidOf) => {
+  const key = [treeUid || 'local', e.husb ? uidOf(e.husb) : '', e.wife ? uidOf(e.wife) : '',
+    e.husb || e.wife ? '' : (e.kids[0] ? uidOf(e.kids[0].child) : '')].join('|');
+  const h = crypto.createHash('sha1').update('giapha-fam|' + key).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
 // Pointer or xref without its @ delimiters: @P001@ -> P001.
 const ptr = (v) => String(v || '').trim().replace(/^@(.*)@$/, '$1');
 // NAME -> display name, surname, given and name order. The line decides when the surname comes first (/Surname/ at the
@@ -261,9 +274,10 @@ function readGedcom(R, text) {
   const persons = []; const families = [];
   for (const r of roots) {
     if (r.tag === 'INDI' && r.xref) {
-      const p = { xref: ptr(r.xref), name: '', surname: '', given: '', nameOrder: '', alias: '', han: '', sex: '', attrs: {}, note: [], sources: [], famc: [], facts: [], stories: 0, storyList: [] };
+      const p = { xref: ptr(r.xref), uid: '', name: '', surname: '', given: '', nameOrder: '', alias: '', han: '', sex: '', attrs: {}, note: [], sources: [], famc: [], facts: [], stories: 0, storyList: [] };
       for (const c of r.children) {
-        if (c.tag === 'NAME') {
+        if (c.tag === 'UID') p.uid = uuidOfTag(c.value);
+        else if (c.tag === 'NAME') {
           // A second NAME with TYPE han carries the Hán name (tên chữ Hán); TYPE aka the alias; the first other NAME is the name.
           if (subsOf(c, 'TYPE').some((t) => textOf(t).toLowerCase() === 'han')) { const h = String(c.value || '').trim(); if (!hanNameError(h)) p.han = h; }
           else if (subsOf(c, 'TYPE').some((t) => textOf(t).toLowerCase() === 'aka')) p.alias = String(c.value || '').trim();
@@ -295,10 +309,11 @@ function readGedcom(R, text) {
       }
       persons.push(p);
     } else if (r.tag === 'FAM' && r.xref) {
-      const f = { xref: ptr(r.xref), husb: '', wife: '', chil: [], marr: null, div: null, kind: '', ordA: null, ordB: null, private: false, noteText: [] };
+      const f = { xref: ptr(r.xref), uid: '', husb: '', wife: '', chil: [], marr: null, div: null, kind: '', ordA: null, ordB: null, private: false, noteText: [] };
       for (const c of r.children) {
         const v = String(c.value || '').trim();
-        if (c.tag === 'HUSB') f.husb = ptr(v);
+        if (c.tag === 'UID') f.uid = uuidOfTag(v);
+        else if (c.tag === 'HUSB') f.husb = ptr(v);
         else if (c.tag === 'WIFE') f.wife = ptr(v);
         else if (c.tag === 'CHIL') f.chil.push(ptr(v));
         else if (c.tag === 'MARR') f.marr = dateYearOf(R, c);
@@ -404,6 +419,8 @@ function buildExportBody({ R, family, persons, events = [], pc = [], cp = [], st
   const storiesBy = new Map();
   for (const st of stories) if (ids.has(st.person_id)) { if (!storiesBy.has(st.person_id)) storiesBy.set(st.person_id, []); storiesBy.get(st.person_id).push(st); }
   const entries = groupFamilies(pc.filter((r) => ids.has(r.parent_id) && ids.has(r.child_id)), cp.filter((r) => ids.has(r.a_id) && ids.has(r.b_id)));
+  const uidById = new Map(people.map((p) => [p.id, p.uid || p.id]));
+  const uidOf = (id) => uidById.get(id) || id;
   const famsOf = new Map(); const famcOf = new Map();
   for (const e of entries) {
     if (e.couple) { e.husb = e.couple.a_id; e.wife = e.couple.b_id; } else if (e.parents.length === 1) {
@@ -434,6 +451,7 @@ function buildExportBody({ R, family, persons, events = [], pc = [], cp = [], st
   for (const p of people) {
     const d = p.data || {};
     lines.push(`0 @${p.id}@ INDI`);
+    if (V7 && p.uid) lines.push(`1 UID ${p.uid}`);
     nameLines(lines, d);
     if (d.alias) { tagLine(lines, 1, 'NAME', String(d.alias).replace(/\n/g, ' ')); lines.push('2 TYPE aka'); }
     if (d.name_han) { tagLine(lines, 1, 'NAME', String(d.name_han).replace(/\s+/g, ' ').trim()); lines.push('2 TYPE han'); }
@@ -504,6 +522,7 @@ function buildExportBody({ R, family, persons, events = [], pc = [], cp = [], st
 
   for (const e of entries) {
     lines.push(`0 @${e.xref}@ FAM`);
+    if (V7) lines.push(`1 UID ${famUidOf(family?.uid, e, uidOf)}`);
     if (e.husb) lines.push(`1 HUSB @${e.husb}@`);
     if (e.wife) lines.push(`1 WIFE @${e.wife}@`);
     for (const k of e.kids) lines.push(`1 CHIL @${k.child}@`);
@@ -775,7 +794,7 @@ function planImport(doc, ctx) {
     counts.events_new += newEvents.length;
     counts.fields_fill += fields.length;
     counts.fields_conflict += conflicts.length;
-    out.persons.push({ xref: x.xref, id: m.id, target: m.target || null, isNew: !m.target, fill, conflicts, events: newEvents, stories: newStories, how: m.how });
+    out.persons.push({ xref: x.xref, id: m.id, uid: x.uid || '', target: m.target || null, isNew: !m.target, fill, conflicts, events: newEvents, stories: newStories, how: m.how });
     if (out.items.length < 300) {
       out.items.push({ xref: x.xref, id: m.id, name: x.name, action: !m.target ? 'new' : conflicts.length ? 'conflict' : 'matched', how: m.how,
         fields, conflicts: conflicts.map((c) => ({ field: c.field, current: c.current, incoming: c.incoming })), events: newEvents.length, stories: newStories.length });

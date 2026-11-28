@@ -3,7 +3,7 @@
 //   POST /api/packages/import?dry_run=1      signed in: a package becomes a NEW family owned by the importer.
 //                                            dry_run (default on): the same writes in one transaction, then rollback, so the
 //                                            counts and problems are exactly what a real import would do. dry_run=0 commits.
-// Never touches an existing family. Living people go out as placeholders unless the exporter is a manager (owner or admin).
+// Never touches an existing family. Each family and person carries its uid (permanent id, migrations/048). Living people go out as placeholders unless the exporter is a manager (owner or admin).
 'use strict';
 const crypto = require('crypto');
 const fs = require('fs');
@@ -23,6 +23,12 @@ const PERSONAL = ['created_by', 'updated_by', 'by_user', 'ignored_by', 'by_name'
 const SERVER = 'giapha';
 
 const newId = (prefix) => prefix + crypto.randomBytes(6).toString('hex');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The uid a package row keeps on this server: its own when no row here has it, null (a new uid) otherwise. The table is one of ours.
+async function freeUid(q, table, uid) {
+  if (!uid || !UUID.test(String(uid))) return null;
+  return (await q.query(`select 1 from ${table} where uid = $1`, [uid])).rowCount ? null : String(uid);
+}
 const newPhotoId = () => crypto.randomBytes(12).toString('hex');
 const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd')
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -37,7 +43,7 @@ module.exports = function mountPackage(app, deps) {
     const manager = MANAGERS.includes(w.role);
     const R = await EV.rules();
     const liveHidden = (d) => !manager && !isDead(d); // a living person: members of the book only, as the API reads them
-    const { rows: prow } = await pool.query('select id, data, field_ts, short_id, self_visibility, updated_at, updated_by from persons where family_id = $1 and not deleted order by id', [f.id]);
+    const { rows: prow } = await pool.query('select id, uid, data, field_ts, short_id, self_visibility, updated_at, updated_by from persons where family_id = $1 and not deleted order by id', [f.id]);
     const famLiv = f.living_visibility || 'private';
     const famRow = async (id) => (await pool.query('select * from families where id = $1', [id])).rows[0] || {};
     const persons = prow.map((r) => {
@@ -54,7 +60,8 @@ module.exports = function mountPackage(app, deps) {
       .filter((r) => ids.has(r.parent_id ?? r.a_id) && ids.has(r.child_id ?? r.b_id));
     const relations = [...await relOut('parent_child', 'id, family_id, parent_id, child_id, kind, birth_order, private, created_at, created_by'),
       ...await relOut('couple', 'id, family_id, a_id, b_id, kind, order_a, order_b, start_year, end_year, private, note, created_at, created_by')];
-    const family = [omit(await famRow(f.id), ['branch_home', 'branch_root'])];
+    // moved_to / moved_at are this server's notice, not the tree's data: an import elsewhere must not inherit them.
+    const family = [omit(await famRow(f.id), ['branch_home', 'branch_root', 'moved_to', 'moved_at'])];
     if (!SR.originVisibleTo(f.origin_visibility, w.role)) for (const k of ['origin_surname', 'origin_surname_han', 'origin_year', 'origin_reason']) delete family[0][k];
     const { rows: ev } = await pool.query('select * from events where family_id = $1 order by id', [f.id]);
     const events = ev.filter((e) => seenBy(e.person_id)).map((e) => omit(e, ['family_id', ...(manager ? [] : PERSONAL)]));
@@ -96,7 +103,7 @@ module.exports = function mountPackage(app, deps) {
       manager ? 'Người xuất là Chủ họ hoặc Người quản lý: gói có đủ dữ liệu, gồm góp ý đang chờ và ghi chú người sửa.'
         : 'Người xuất không phải Chủ họ hoặc Người quản lý: người còn sống chỉ có dòng tối thiểu (tên ẩn), không có sự kiện, câu chuyện, ảnh, nơi sinh; không có góp ý; không có ghi chú người sửa.',
       'Người đã xóa (thùng rác) không nằm trong gói; quan hệ với họ cũng không.',
-      'Khi nhập: mọi mã (người, sự kiện, câu chuyện, nguồn, ảnh) được cấp mã mới; mã người viết tắt được giữ nếu chưa có trên máy chủ nhận.',
+      'Khi nhập: mọi mã (người, sự kiện, câu chuyện, nguồn, ảnh) được cấp mã mới; mã người viết tắt được giữ nếu chưa có trên máy chủ nhận. Mã bền (uid) của dòng họ và của từng người được giữ nếu chưa có trên máy chủ nhận; nếu trùng thì cấp mã mới và ghi trong kết quả nhập.',
       missingPhotos.length ? `Thiếu ${missingPhotos.length} ảnh trong kho khi xuất.` : null,
     ].filter(Boolean);
     const privacy = { viewer_role: w.role, living: manager ? 'full' : 'placeholder', living_events: manager ? 'included' : 'excluded',
@@ -175,15 +182,18 @@ module.exports = function mountPackage(app, deps) {
 
     // the family row
     const fr = { ...src };
+    // permanent ids (migrations/048): the package's family uid and person uids are kept when free here, new ones otherwise
+    const famUid = await freeUid(q, 'families', src.uid);
     const { rows: [famNew] } = await q.query(
       `insert into families (id, slug, name, han, place, color, visibility, short_name, origin_place, branch_gen, country,
-         origin_surname, origin_surname_han, origin_year, origin_reason, origin_visibility, living_visibility, owner_inactive_months, vote_rule, news_posters)
-       values ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id, slug, name`,
+         origin_surname, origin_surname_han, origin_year, origin_reason, origin_visibility, living_visibility, owner_inactive_months, vote_rule, news_posters, uid)
+       values ($1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,coalesce($20::uuid, gen_random_uuid())) returning id, slug, name, uid`,
       [slug, String(fr.name).slice(0, 80), fr.han ?? null, fr.place ?? null, fr.color ?? null, ['public', 'link', 'private'].includes(fr.visibility) ? fr.visibility : 'private',
         fr.short_name ?? null, fr.origin_place ?? null, fr.branch_gen ?? null, fr.country ?? null, fr.origin_surname ?? null, fr.origin_surname_han ?? null,
         fr.origin_year ?? null, fr.origin_reason ?? null, fr.origin_visibility ?? null, fr.living_visibility ?? null, fr.owner_inactive_months ?? 12,
-        fr.vote_rule ?? null, fr.news_posters ?? null]);
+        fr.vote_rule ?? null, fr.news_posters ?? null, famUid]);
     const fid = famNew.id; bump('family');
+    const uids = { family: famUid ? 'kept' : 'new', persons: { kept: 0, new: 0 } };
     await q.query('insert into members (email, name, role, status, approved_by, approved_at, family_id) values ($1,$2,$3,$4,$5,now(),$6)',
       [who_.email, who_.name || who_.email, 'owner', 'active', 'gói dòng họ', fid]);
     await q.query("insert into relation_migrations (family_id, migrated_at, migrated_by, counts) values ($1, now(), $2, $3) on conflict do nothing",
@@ -229,8 +239,10 @@ module.exports = function mountPackage(app, deps) {
       let short = p.short_id || null;
       if (short && (await q.query('select 1 from persons where short_id = $1', [short])).rowCount) { short = null; bump('short_id_renamed'); }
       if (!short && p.short_id) short = (await q.query('select giapha_new_short_id() s')).rows[0].s;
-      await q.query('insert into persons (id, family_id, data, field_ts, short_id, self_visibility, updated_by, updated_at) values ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, now()))',
-        [sid(p.id), fid, remap(p.data), p.field_ts || {}, short, p.self_visibility || 'inherit', who_.email, p.updated_at || null]);
+      const pUid = await freeUid(q, 'persons', p.uid);
+      uids.persons[pUid ? 'kept' : 'new']++;
+      await q.query('insert into persons (id, family_id, data, field_ts, short_id, self_visibility, updated_by, updated_at, uid) values ($1,$2,$3,$4,$5,$6,$7,coalesce($8::timestamptz, now()),coalesce($9::uuid, gen_random_uuid()))',
+        [sid(p.id), fid, remap(p.data), p.field_ts || {}, short, p.self_visibility || 'inherit', who_.email, p.updated_at || null, pUid]);
       bump('persons');
     }
     if (src.founder_person_id && sid(src.founder_person_id)) await q.query('update families set founder_person_id = $2 where id = $1', [fid, sid(src.founder_person_id)]);
@@ -300,7 +312,7 @@ module.exports = function mountPackage(app, deps) {
         sg.reviewed_by ?? null, sg.reviewed_at ?? null, sg.base == null ? null : JSON.stringify(remap(sg.base)), fid, sg.account_email ?? null, !!sg.notify_pending, sg.created_at || null]);
       bump('suggestions');
     }
-    return { family: { id: fid, slug: famNew.slug, name: famNew.name }, counts, skipped, problems, renamed: counts.short_id_renamed || 0,
+    return { family: { id: fid, slug: famNew.slug, name: famNew.name, uid: famNew.uid }, counts, uids, skipped, problems, renamed: counts.short_id_renamed || 0,
       id_map: { persons: Object.fromEntries(data.persons.map((p) => [p.id, sid(p.id)])), events: Object.fromEntries(data.events.map((e) => [e.id, sid(e.id)])),
         stories: Object.fromEntries(data.stories.map((s) => [s.id, sid(s.id)])), sources: Object.fromEntries(data.sources.map((s) => [s.id, sid(s.id)])) },
     };
@@ -318,9 +330,9 @@ module.exports = function mountPackage(app, deps) {
       try {
         await client.query('begin');
         const out = await importInto(client, pkg, who_);
-        if (dry) { await client.query('rollback'); return res.json({ ok: true, dry_run: true, manifest: summary(pkg.manifest), counts: out.counts, skipped: out.skipped, problems: out.problems, renamed: out.renamed }); }
+        if (dry) { await client.query('rollback'); return res.json({ ok: true, dry_run: true, manifest: summary(pkg.manifest), counts: out.counts, uids: out.uids, skipped: out.skipped, problems: out.problems, renamed: out.renamed }); }
         await client.query('commit');
-        return res.json({ ok: true, dry_run: false, manifest: summary(pkg.manifest), family: out.family, counts: out.counts, skipped: out.skipped, problems: out.problems, renamed: out.renamed, id_map: out.id_map });
+        return res.json({ ok: true, dry_run: false, manifest: summary(pkg.manifest), family: out.family, counts: out.counts, uids: out.uids, skipped: out.skipped, problems: out.problems, renamed: out.renamed, id_map: out.id_map });
       } catch (e) {
         await client.query('rollback').catch(() => {});
         throw e;

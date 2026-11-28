@@ -19,6 +19,25 @@
         "test/e2e/form-fields.test.js"
       ]
     },
+    "federation-f0": {
+      "paths": [
+        "server/federation-routes.js",
+        "server/server-identity.js",
+        "server/gedcom.js",
+        "server/gedcom-routes.js",
+        "server/package-routes.js",
+        "server/family-package.js",
+        "server/migrations/048_federation_identity.sql",
+        "web/js/moved-notice.js",
+        "web/js/moved-vi.js",
+        "web/js/app.js",
+        "server/test/federation-identity.test.js",
+        "server/test/gedcom-uid.test.js"
+      ],
+      "e2e": [
+        "test/e2e/moved-notice.test.js"
+      ]
+    },
     "plus-for-everyone": {
       "paths": [
         "web/js/plus.js",

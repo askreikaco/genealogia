@@ -51,7 +51,7 @@ module.exports = function mountGedcom(app, deps) {
     const actor = `${IMPORT_BY}: ${actorName(w)}`;
     const batch = crypto.randomBytes(6).toString('hex');
     let seq = 0; const opId = () => `gx-${batch}-${++seq}`;
-    const out = { persons_created: 0, persons_filled: 0, events_added: 0, stories_added: 0, suggestions_queued: 0, relations_added: 0, relations_skipped: [], sources_added: 0 };
+    const out = { persons_created: 0, persons_filled: 0, events_added: 0, stories_added: 0, suggestions_queued: 0, relations_added: 0, relations_skipped: [], sources_added: 0, uids_kept: 0 };
     // new sources first (the citations of the events below point at them)
     const srcId = new Map();
     for (const ns of plan.newSources || []) { srcId.set(ns.key, (await SRC.insertSource(q, f.id, ns.input, actor)).id); out.sources_added++; }
@@ -64,6 +64,8 @@ module.exports = function mountGedcom(app, deps) {
         await applyOp(q, op, actor, f.id);
         if (pp.isNew) out.persons_created++; else out.persons_filled++;
       }
+      // a new person keeps the UID of the file when no person here has it (federation F0); otherwise it keeps the new one
+      if (pp.isNew && pp.uid && (await q.query('update persons set uid = $2 where id = $1 and not exists (select 1 from persons where uid = $2)', [pp.id, pp.uid])).rowCount) out.uids_kept++;
       for (const ev of pp.events) {
         const sources = (ev.sources || []).map((c) => (c.source_key ? { ...c, source_id: srcId.get(c.source_key) } : c));
         await EV.insertEvent(q, f.id, pp.id, { ...ev, sources }, actor);
@@ -112,7 +114,7 @@ module.exports = function mountGedcom(app, deps) {
     const view = await BRN.viewOf(pool, f, true);
     const ids = view.ids ? new Set(view.ids) : null;
     const pick = (rs, key) => (ids ? rs.filter((r) => ids.has(r[key])) : rs);
-    const { rows: persons } = await pool.query('select id, data from persons where family_id = $1 and not deleted order by id', [view.famId]);
+    const { rows: persons } = await pool.query('select id, uid, data from persons where family_id = $1 and not deleted order by id', [view.famId]);
     const { rows: events } = await pool.query(
       'select id, person_id, type, title, date_kind, date_from, date_to, place, description, lunar, sources from events where family_id = $1', [view.famId]);
     const { rows: stories } = await pool.query('select person_id, kind, title, body from stories where family_id = $1 order by created_at', [view.famId]);

@@ -32,8 +32,9 @@ async function importZip(zipBuf, dry, cookie) {
   const r = await fetch(`${base}/api/packages/import?dry_run=${dry ? 1 : 0}`, { method: 'POST', headers: { 'content-type': 'application/zip', ...(cookie ? { cookie } : {}) }, body: zipBuf });
   return { status: r.status, json: await r.json() };
 }
+// uid: the source family is still here, so the import gives every person a new uid (see package-uid.test.js)
 const normalize = (rows, idMap, dropId) => rows.map((r) => {
-  const o = JSON.parse(JSON.stringify(r, (k, v) => (['created_at', 'updated_at', 'exported_at', 'updated_by', 'created_by', 'short_id', 'ignored_at', 'matched_at', 'reviewed_at'].includes(k) || (dropId && k === 'id') ? undefined : v)));
+  const o = JSON.parse(JSON.stringify(r, (k, v) => (['created_at', 'updated_at', 'exported_at', 'updated_by', 'created_by', 'short_id', 'ignored_at', 'matched_at', 'reviewed_at', 'uid'].includes(k) || (dropId && k === 'id') ? undefined : v)));
   return JSON.parse(JSON.stringify(o).replace(/"(P[A-Za-z0-9]+|N[0-9a-f]{12}|E[0-9a-f]{12}|S[0-9a-f]{12}|D[0-9a-f]{12})"/g, (m, g) => (idMap && idMap[m.slice(1, -1)] ? `"${idMap[m.slice(1, -1)]}"` : m)).replace(/\/api\/photos\/[0-9a-f]{24}/g, '/api/photos/X'));
 });
 const byJson = (a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1;

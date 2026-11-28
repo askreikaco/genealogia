@@ -1350,7 +1350,7 @@ const FAM_VIS = ['public', 'link', 'private'];
 let fuzzyMod = null;
 const fuzzy = async () => fuzzyMod || (fuzzyMod = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'fuzzy.js')).href));
 // One family as the API shows it. $1 = the signed-in email (or null): my_role is that account's active role here.
-const FAM_SELECT = `select f.id, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at,
+const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at,
     f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,
@@ -1556,6 +1556,8 @@ mountMcp(app, aiDeps);
 // GEDCOM export and import (gedcom-routes.js): same gates as the rest of the API.
 mountGedcom(app, { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
 mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
+// Federation F0: GET /.well-known/giapha (public key, moved notice) and the manager's moved action (federation-routes.js).
+require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
 mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/families/:ref/sources
 // Gallery per person (G1, gallery-routes.js): up to 20 photos with captions and years; one is the profile photo.
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });
@@ -1675,6 +1677,9 @@ if (require.main === module) {
   // after a reboot the app may start before Postgres: wait (up to 60 s) before the first queries
   require('./db-wait').waitForDb(pool).then(() => require('./members-seed').seedMembers(pool))
     .catch((e) => console.error('seed members failed:', e.message));
+  // the server's key pair (server-identity.js): created once, here, so the first request does not have to
+  require('./db-wait').waitForDb(pool).then(() => require('./server-identity').publicKeyPem(pool))
+    .catch((e) => console.error('server key failed:', e.message));
   app.listen(PORT, '127.0.0.1', () => console.log(`giapha on :${PORT}`));
   // Succession daily run: checked hourly, runs when the last run (job_runs) is over 20 hours old. Restarts do not repeat it.
   const succTick = () => succession.runDailyIfDue(pool).then((st) => st && console.log('succession run', JSON.stringify(st)))
