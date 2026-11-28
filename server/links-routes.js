@@ -11,6 +11,7 @@ const yearOf = (v) => { const m = /(\d{4})/.exec(String(v || '')); return m ? m[
 
 function mount(app, d) {
   const { pool, who, famOf, findFamily, canRead, H, HttpError } = d;
+  const FR = require('./fed-remote'); // F1b: a read-only copy takes no links (copyBlock)
   const personRow = async (q, id) => (await q.query('select id, family_id, deleted, data from persons where id=$1', [id])).rows[0] || null;
   const famLabel = (f) => f.short_name || f.name;
   const hist = ENG.linkHist;
@@ -19,10 +20,12 @@ function mount(app, d) {
   // Propose a link from a person in family fA (viewer wA) to a person in another family. Also used by the match
   // suggestions (match-routes.js), so a suggested link follows exactly the same checks and statuses.
   async function propose(req, fA, wA, b) {
+    if (FR.copyBlock(fA)) throw new HttpError(409, FR.copyBlock(fA)); // F1b: no link from a copy (before any role check)
     if (!['owner', 'admin', 'editor'].includes(wA.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Cần quyền biên tập ở cây này.');
     b = b || {};
     if (!L.isPid(b.person) || !L.isPid(b.other_person)) throw new HttpError(400, 'Thiếu người cần liên kết.');
     const fB = await findFamily(b.other_family); if (!fB) throw new HttpError(404, 'Không tìm thấy cây kia.');
+    if (FR.copyBlock(fB)) throw new HttpError(409, FR.copyBlock(fB)); // F1b: no link to a copy
     const wB = await who(req, fB.id);
     if (!canRead(fB, wB)) throw new HttpError(403, 'Bạn chưa xem được cây kia.');
     const reason = String(b.reason || '').trim().slice(0, 300) || null;

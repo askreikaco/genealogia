@@ -27,6 +27,30 @@
         "test/e2e/form-fields.test.js"
       ]
     },
+    "federation-f1b": {
+      "paths": [
+        "server/fed-remote.js",
+        "server/fed-follow-routes.js",
+        "server/fed-sign.js",
+        "server/federation-routes.js",
+        "server/claim-routes.js",
+        "server/links-routes.js",
+        "server/succession-routes.js",
+        "web/js/claim.js",
+        "server/migrations/050_remote_follows.sql",
+        "server/server.js",
+        "web/js/follow.js",
+        "web/js/follow-vi.js",
+        "web/js/app.js",
+        "web/sw.js",
+        "server/test/fed-remote.test.js",
+        "server/test/fed-follow.test.js",
+        "server/test/fed-feed.test.js"
+      ],
+      "e2e": [
+        "test/e2e/follow-tree.test.js"
+      ]
+    },
     "federation-f1a": {
       "paths": [
         "server/fed-feed.js",

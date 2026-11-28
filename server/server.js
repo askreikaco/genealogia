@@ -137,6 +137,7 @@ function sameSite(req, res, next) {
 // ---- roles (per family; see migrations/005 and 008) ----
 // Editor-code session (no email) = admin in every family, as before. Google session (email) = the members row for
 // that email in THAT family, read on every request so a removal or role change applies at once. No active row = guest.
+const FED = require('./fed-remote'); // F1b: read-only copies of trees on other servers (fed-remote.js)
 const { ROLE_RANK } = require('./ai-perm'); // one order for web and AI (guest < member < editor < admin < owner)
 const ROLES = ['owner', 'admin', 'editor', 'member'];
 const isTop = (r) => r === 'owner' || r === 'admin';
@@ -224,6 +225,7 @@ function need(min) {
   return async (req, res, next) => {
     try {
       const f = await famOf(req);
+      if (f.read_only && req.method !== 'GET' && req.method !== 'HEAD') return res.status(409).json({ error: FED.READ_ONLY_MSG }); // F1b: a copy is read-only
       const w = await who(req, f.id);
       if (ROLE_RANK[w.role] >= ROLE_RANK[min]) return next();
       if (w.email || w.code) return res.status(403).json({ error: 'Tài khoản này chưa có quyền cho việc này.' });
@@ -233,6 +235,7 @@ function need(min) {
 }
 // Same gate for a handler whose family comes from a row (suggestions, members): throws HttpError.
 async function requireRole(req, famId, min) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && (await pool.query('select read_only from families where id = $1', [famId])).rows[0]?.read_only) throw new HttpError(409, FED.READ_ONLY_MSG); // F1b
   const w = await who(req, famId);
   if (ROLE_RANK[w.role] >= ROLE_RANK[min]) return w;
   if (w.email || w.code) throw new HttpError(403, 'Tài khoản này chưa có quyền cho việc này.');
@@ -1351,7 +1354,8 @@ let fuzzyMod = null;
 const fuzzy = async () => fuzzyMod || (fuzzyMod = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'fuzzy.js')).href));
 // One family as the API shows it. $1 = the signed-in email (or null): my_role is that account's active role here.
 const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at, f.allow_mirrors,
-    f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country,
+    f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country, f.read_only, f.remote_home,
+    (select max(rf.last_ok_at) from remote_follows rf where rf.local_family_id = f.id) as remote_synced_at,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,
     (select count(distinct p.data->>'gen')::int from persons p where p.family_id = f.id and not p.deleted and p.data ? 'gen') as generations,
@@ -1558,6 +1562,7 @@ mountGedcom(app, { pool, need, famOf, who, HttpError, applyOp, actorName, clearB
 mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
 // Federation F0: GET /.well-known/giapha (public key, moved notice) and the manager's moved action (federation-routes.js).
 require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
+require('./fed-follow-routes').mount(app, { pool, readSession, findFamily, H, HttpError }); // F1b: follow a tree on another server
 mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/families/:ref/sources
 // Gallery per person (G1, gallery-routes.js): up to 20 photos with captions and years; one is the profile photo.
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });
@@ -1669,6 +1674,7 @@ app.get(/^\/(?!api\/).*/, (_req, res) => { res.setHeader('X-Frame-Options', 'SAM
 
 app.use((err, _req, res, _next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err.code === 'GP409') return res.status(409).json({ error: FED.READ_ONLY_MSG }); // a write to a read-only copy (migrations/050 guard)
   if (err.expose && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'Dữ liệu gửi lên không hợp lệ.' }); // e.g. body too large
   console.error(err); res.status(500).json({ error: 'Có trục trặc, vui lòng thử lại sau.' });
 });
@@ -1701,6 +1707,9 @@ if (require.main === module) {
     .then(() => settleLinks(pool, Date.now()).then((st) => st.accepted && console.log('links settle', JSON.stringify(st))))
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);
+  // Federation F1b: hourly sync of the copies that follow a tree elsewhere (fed-remote.js; failures back off).
+  const fedTick = () => FED.syncDue(pool).then((st) => st.due && console.log('federation sync', JSON.stringify(st))).catch((e) => console.error('federation sync failed:', e.message));
+  setTimeout(fedTick, 240e3); setInterval(fedTick, 3600e3);
 }
 // Two-way Google Sheet sync (off unless SHEET_SYNC=on). Never overlaps: the job takes a pg advisory lock.
 if (require.main === module && process.env.SHEET_SYNC === 'on') {

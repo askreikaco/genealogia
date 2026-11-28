@@ -85,7 +85,7 @@ test('well-known: shape, one-hour cache, the public key only; no private key in 
   const r = await call('GET', '/.well-known/giapha');
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('cache-control'), 'public, max-age=3600');
-  assert.deepEqual(Object.keys(r.json).sort(), ['feed', 'moved', 'public_key', 'server_url', 'software', 'version']);
+  assert.deepEqual(Object.keys(r.json).sort(), ['families', 'feed', 'moved', 'public_key', 'server_url', 'software', 'version']);
   assert.equal(r.json.software, 'genealogia');
   assert.equal(r.json.server_url, PUBLIC);
   assert.equal(r.json.feed, PUBLIC + '/fed/families/{uid}/feed');

@@ -84,10 +84,12 @@ export function bannerHtml(st, fam) {
 }
 
 // Decorates the tree page (app.js calls it after every paint of the tree view).
-export async function decorate(main, { fam }) {
+// copy: a read-only copy of a tree on another server (F1b) takes no claim and no link: no banner is drawn at all.
+export async function decorate(main, { fam, copy = false }) {
+  main.querySelector(':scope > .claim-banner')?.remove();
+  if (copy) return;
   let st;
   try { st = await claimState(fam); } catch { return; }
-  main.querySelector(':scope > .claim-banner')?.remove();
   const html = bannerHtml(st, fam);
   if (html) main.insertAdjacentHTML('afterbegin', html);
 }
