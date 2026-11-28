@@ -75,8 +75,8 @@ function mount(app, deps) {
       await c.query('begin');
       await c.query(`insert into families (id, slug, name, visibility, uid, remote_home, read_only, allow_mirrors) values ($1,$1,$2,'public',$3,$4,true,false)`,
         [slug, name, uid, wk.home]);
-      const { rows: [row] } = await c.query(`insert into remote_follows (local_family_id, family_uid, home_url, home_key, mode, added_by)
-        values ($1,$2,$3,$4,$5,$6) returning id`, [slug, uid, wk.home, wk.public_key, mode, s.email]);
+      const { rows: [row] } = await c.query(`insert into remote_follows (local_family_id, family_uid, home_url, home_key, mode, added_by, home_inbox)
+        values ($1,$2,$3,$4,$5,$6,$7) returning id`, [slug, uid, wk.home, wk.public_key, mode, s.email, !!wk.inbox]);
       rowId = row.id;
       await c.query('commit');
     } catch (e) {

@@ -3,6 +3,7 @@
 import { esc } from './model.js';
 import { toast } from './ui.js';
 import { FOLLOW_VI as V } from './follow-vi.js';
+import { FED_SUGGEST_VI as G } from './fed-suggest-vi.js';
 
 const hostOf = (u) => { try { return new URL(u).host; } catch { return String(u || ''); } };
 const when = (t) => (t ? new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
@@ -17,6 +18,7 @@ export function followBannerHtml(f, { signedIn = false } = {}) {
   return `<section class="btree-bar follow-bar" aria-label="${esc(title)}" data-follow-copy>`
     + `<p><b>${title}</b> · ${esc(synced)} · <a href="${esc(f.remote_home)}" rel="noopener noreferrer">${esc(V.home_link)}</a></p>`
     + `<p class="sub">${esc(V.suggest_note)}</p>`
+    + (f.remote_inbox ? `<p class="row end"><a class="btn sm" href="#/${encodeURIComponent(f.slug)}/them" aria-label="${esc(G.plus_title)}" data-fed-plus>${esc(G.plus_btn)}</a></p><p class="sub">${esc(G.plus_help)}</p>` : '')
     + (signedIn ? `<div class="row end"><button type="button" class="btn ter" data-follow-sync="${esc(f.slug)}">${esc(V.sync_btn)}</button></div>` : '')
     + '</section>';
 }

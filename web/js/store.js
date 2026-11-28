@@ -1,5 +1,7 @@
 import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
+import { saveFedReceipt } from './fed-suggest.js';
+import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
 // Multi-family: every person is tagged with its family (p.fam). The current family (curFam) decides what the
 // app shows; sync pulls every family the device follows (plus the ones this account belongs to), each with its own cursor.
@@ -586,11 +588,16 @@ export const inviteMember = (email, role, f = curFam) => jfetch('/api/members/in
 
 // Anonymous suggestions (no sign-in). Editors review them on the "Duyệt đóng góp" page.
 // Returns {ok, id, receipt}: the caller keeps the receipt on this device (addReceipt).
+// A read-only copy (F2): the copy's route signs the góp ý and sends it to the home; the result has fed: true and a message.
 export async function suggest(body) {
-  const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body }) });
+  const fam = body.family || curFam;
+  const copy = !!familyMeta(fam)?.read_only;
+  const r = await fetch(copy ? '/api/fed/suggest' : '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không gửi được. Thử lại sau.');
-  return j;
+  if (!copy) return j;
+  saveFedReceipt(j.origin_id, j.receipt);
+  return { ...j, fed: true, message: j.sent ? FED_SUGGEST_VI.sent : FED_SUGGEST_VI.queued };
 }
 export async function listSuggestions(status = 'pending', f = curFam) {
   const r = await fetch('/api/suggestions?status=' + encodeURIComponent(status) + '&' + famQ(f), { cache: 'no-store' });

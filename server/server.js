@@ -54,7 +54,8 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 // Anonymous suggestions get a 20 KB body limit; everything else keeps 1 MB.
 const jsonBig = express.json({ limit: '1mb' }); const jsonSmall = express.json({ limit: '20kb' }); const jsonImport = express.json({ limit: '10mb' });
-app.use((req, res, next) => (req.path === '/api/suggest' ? jsonSmall : req.path === '/api/gedcom/import' ? jsonImport : jsonBig)(req, res, next));
+const rawInbox = express.raw({ type: () => true, limit: '64kb' }); // F2: /fed/inbox is signed over its exact bytes
+app.use((req, res, next) => (req.path === '/fed/inbox' ? rawInbox : req.path === '/api/suggest' ? jsonSmall : req.path === '/api/gedcom/import' ? jsonImport : jsonBig)(req, res, next));
 // Server-side sessions (accounts.js): an account whose session row was revoked (Tài khoản › Thiết bị) is signed out of
 // this device on its next request. Cookies from before sessions carry no session id and stay valid until they expire.
 app.use(async (req, res, next) => {
@@ -138,6 +139,7 @@ function sameSite(req, res, next) {
 // Editor-code session (no email) = admin in every family, as before. Google session (email) = the members row for
 // that email in THAT family, read on every request so a removal or role change applies at once. No active row = guest.
 const FED = require('./fed-remote'); // F1b: read-only copies of trees on other servers (fed-remote.js)
+const FI = require('./fed-inbox'); // F2: góp ý across servers (fed-inbox.js)
 const { ROLE_RANK } = require('./ai-perm'); // one order for web and AI (guest < member < editor < admin < owner)
 const ROLES = ['owner', 'admin', 'editor', 'member'];
 const isTop = (r) => r === 'owner' || r === 'admin';
@@ -924,7 +926,7 @@ app.get('/api/suggestions', need('admin'), async (req, res, next) => {
   try {
     const status = SUG_STATUS.includes(req.query.status) ? req.query.status : 'pending';
     const { rows } = await pool.query(
-      `select s.id, s.person_id, s.changes, s.base, s.note, s.by_name, s.by_contact, s.status, s.created_at, s.reviewed_by, s.reviewed_at, s.reason,
+      `select s.id, s.person_id, s.changes, s.base, s.note, s.by_name, s.by_contact, s.status, s.created_at, s.reviewed_by, s.reviewed_at, s.reason, s.origin_server,
               p.data as current,
               coalesce((select array_agg(distinct h.field) from history h
                          where h.person_id = s.person_id and h.at > s.created_at
@@ -944,6 +946,7 @@ app.get('/api/suggestions', need('admin'), async (req, res, next) => {
       changes: r.changes._rel || r.changes._ev ? [] : Object.entries(r.changes).map(([field, nw]) => fieldState({ ...r, edited_fields: r.edited_fields }, field, nw)),
       note: r.note, by_name: r.by_name, by_contact: r.by_contact, created_at: r.created_at,
       reviewed_by: r.reviewed_by, reviewed_at: r.reviewed_at, reason: r.reason,
+      from_host: r.origin_server ? new URL(r.origin_server).host : null, // F2: a suggestion from another server ("từ <host>")
     }));
     res.set('Cache-Control', 'no-store');
     res.json({ items, counts });
@@ -1015,6 +1018,7 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
       await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
       await client.query('commit');
       await notifySender(s, true);
+      FI.decided(pool, id, 'accepted');
       return res.json({ ok: true, person_id: s.person_id, relation: out });
     }
     if (s.changes && s.changes._ev) {
@@ -1024,6 +1028,7 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
       await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
       await client.query('commit');
       await notifySender(s, true);
+      FI.decided(pool, id, 'accepted');
       return res.json({ ok: true, person_id: s.person_id, ...out });
     }
     let personId = s.person_id;
@@ -1064,6 +1069,7 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
     await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
     await client.query('commit');
     await notifySender(s, true);
+    FI.decided(pool, id, 'accepted');
     res.json({ ok: true, person_id: personId });
   } catch (e) {
     await client.query('rollback');
@@ -1085,6 +1091,7 @@ app.post('/api/suggestions/:id/reject', async (req, res, next) => {
       [id, actorName(w), reason]);
     if (!rowCount) return res.status(409).json({ error: 'Không tìm thấy góp ý đang chờ.' });
     await notifySender(sr[0], false, reason);
+    FI.decided(pool, id, 'rejected', reason);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -1356,6 +1363,7 @@ const fuzzy = async () => fuzzyMod || (fuzzyMod = await import(require('url').pa
 const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at, f.allow_mirrors,
     f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country, f.read_only, f.remote_home,
     (select max(rf.last_ok_at) from remote_follows rf where rf.local_family_id = f.id) as remote_synced_at,
+    (select bool_or(rf.home_inbox) from remote_follows rf where rf.local_family_id = f.id) as remote_inbox,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,
     (select count(distinct p.data->>'gen')::int from persons p where p.family_id = f.id and not p.deleted and p.data ? 'gen') as generations,
@@ -1563,6 +1571,7 @@ mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
 // Federation F0: GET /.well-known/giapha (public key, moved notice) and the manager's moved action (federation-routes.js).
 require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
 require('./fed-follow-routes').mount(app, { pool, readSession, findFamily, H, HttpError }); // F1b: follow a tree on another server
+FI.mount(app, { pool, H, HttpError, checkSuggestChanges, EV, findFamily }); // F2: góp ý across servers (fed-inbox.js)
 mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/families/:ref/sources
 // Gallery per person (G1, gallery-routes.js): up to 20 photos with captions and years; one is the profile photo.
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });
@@ -1708,7 +1717,8 @@ if (require.main === module) {
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);
   // Federation F1b: hourly sync of the copies that follow a tree elsewhere (fed-remote.js; failures back off).
-  const fedTick = () => FED.syncDue(pool).then((st) => st.due && console.log('federation sync', JSON.stringify(st))).catch((e) => console.error('federation sync failed:', e.message));
+  const fedTick = () => FED.syncDue(pool).then((st) => st.due && console.log('federation sync', JSON.stringify(st))).catch((e) => console.error('federation sync failed:', e.message))
+    .then(() => FI.retryDue(pool)).then((st) => (st.replies_due || st.queued_due) && console.log('federation inbox', JSON.stringify(st))).catch((e) => console.error('federation inbox failed:', e.message));
   setTimeout(fedTick, 240e3); setInterval(fedTick, 3600e3);
 }
 // Two-way Google Sheet sync (off unless SHEET_SYNC=on). Never overlaps: the job takes a pg advisory lock.

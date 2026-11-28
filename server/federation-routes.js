@@ -2,6 +2,7 @@
 //   GET    /.well-known/giapha          public, cached 1 h: software, version, server_url (PUBLIC_URL), public_key (PEM),
 //                                       feed (null until F1), moved: [{ uid, slug, moved_to }] for families that moved away,
 //                                       families: [{ uid, slug, name }] for the trees a server may copy (F1b)
+//                                       inbox: the góp ý address of this server (F2)
 //   POST   /api/families/:ref/moved     Chủ họ or Người quản lý: { url } (https) = where the tree moved; everyone sees the notice
 //   DELETE /api/families/:ref/moved     the same people: "Huỷ chuyển"
 //   GET    /fed/families/:uid/feed?since=&limit=   the signed public feed of one tree (fed-feed.js). Served only when the
@@ -45,6 +46,7 @@ function mount(app, deps) {
     const home = ownOrigin();
     res.json({ software: 'genealogia', version: getVersion(), server_url: home, public_key,
       feed: home ? `${home}/fed/families/{uid}/feed` : null,
+      inbox: home ? `${home}/fed/inbox` : null, // F2: góp ý from other servers (fed-inbox.js)
       moved: rows.map((r) => ({ uid: r.uid, slug: r.slug, moved_to: r.moved_to })),
       families: fams.rows.map((r) => ({ uid: r.uid, slug: r.slug, name: r.name })) });
   }));

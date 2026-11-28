@@ -51,6 +51,31 @@
         "test/e2e/follow-tree.test.js"
       ]
     },
+    "federation-f2": {
+      "paths": [
+        "server/fed-inbox.js",
+        "server/fed-remote.js",
+        "server/fed-follow-routes.js",
+        "server/fed-sign.js",
+        "server/federation-routes.js",
+        "server/migrations/051_fed_inbox.sql",
+        "server/server.js",
+        "server/test/fed-inbox.test.js",
+        "server/test/federation-identity.test.js",
+        "server/test/suggest.test.js",
+        "web/js/fed-suggest.js",
+        "web/js/fed-suggest-vi.js",
+        "web/js/follow.js",
+        "web/js/follow-vi.js",
+        "web/js/store.js",
+        "web/js/addflow.js",
+        "web/js/app.js",
+        "web/sw.js"
+      ],
+      "e2e": [
+        "test/e2e/fed-inbox.test.js"
+      ]
+    },
     "federation-f1a": {
       "paths": [
         "server/fed-feed.js",

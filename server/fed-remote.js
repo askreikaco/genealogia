@@ -113,7 +113,7 @@ async function fetchWellKnown(origin) {
   if (j.software !== 'genealogia' || typeof j.public_key !== 'string' || typeof j.server_url !== 'string') throw new FedError(502, 'Máy chủ đó trả lời không đúng.');
   // The home names itself (server_url) and must be the address we asked: its feed key id is that name.
   if (j.server_url.replace(/\/+$/, '') !== origin) throw new FedError(502, 'Máy chủ đó khai một địa chỉ khác với địa chỉ bạn nhập.');
-  return { home: origin, public_key: j.public_key, families: Array.isArray(j.families) ? j.families : [] };
+  return { home: origin, public_key: j.public_key, families: Array.isArray(j.families) ? j.families : [], inbox: !!j.inbox };
 }
 
 // Reads one feed page and verifies its signature with the home's key. Returns { family, items, next }. Throws on any doubt.

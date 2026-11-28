@@ -75,6 +75,8 @@ import { STORIES_VI } from './stories-vi.js';
 import { PLUS_VI } from './plus-vi.js';
 import { movedBannerHtml, movedCardHtml, wireMoved } from './moved-notice.js';
 import { followBannerHtml, followPage } from './follow.js';
+import { fedMineInto } from './fed-suggest.js'; // F2: góp ý sent from a copy, in Góp ý của tôi
+import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
 import { FOLLOW_VI } from './follow-vi.js';
 import { mirrorCardHtml, wireMirror } from './mirror-settings.js';
 import { srcLoad, srcSave, srcBarHtml, srcSheetHtml, srcAddHtml, gopYNote, joinHrefOf } from './plus.js';
@@ -1618,7 +1620,7 @@ const rvSummary = (s) => {
   if (s.changes.length === 1) return one(s.changes[0]);
   return `${s.changes.slice(0, 2).map((c) => esc(FL(c.field))).join(', ')}${s.changes.length > 2 ? ` +${s.changes.length - 2}` : ''}`;
 };
-const rvMeta = (s) => [esc(s.by_name || 'Khách'), fmtTime(s.created_at)].join(' · ');
+const rvMeta = (s) => [esc(s.by_name || 'Khách'), ...(s.from_host ? [`từ ${esc(s.from_host)}`] : []), fmtTime(s.created_at)].join(' · '); // F2: from another server
 // The note: its own line, wrapped in full; a long note (> ~240 characters) shows 3 lines + "Xem thêm" (tap the row = full note).
 const NOTE_LONG = 240;
 const rvNote = (n) => (!n ? '' : n.length > NOTE_LONG ? `<span class="rv-nt rv-clamp">“${esc(n)}”</span><span class="rv-xm" aria-hidden="true">Xem thêm</span>` : `<span class="rv-nt">“${esc(n)}”</span>`);
@@ -2152,9 +2154,11 @@ function mine() {
     ${ltags(MST.st ? [['st', mineStat(MST.st)[1]]] : [])}
     ${fpanel(`<fieldset class="fset"><legend>Trạng thái</legend>${[['', 'Tất cả'], ...MSTAT.map(([v, l]) => [v, l])].map(([v, l]) => `<label class="radio"><input type="radio" name="ms" value="${v}" ${MST.st === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>`)}
     ${S.signedIn() ? '' : deviceNote(S.myAccount().google)}
+    <div id="mfed"></div>
     <div id="mlist2"><p class="sub pad">Đang tải…</p></div>
     <div id="mrecw"></div>`;
   $('#mlist2') && $('#mlist2').addEventListener('click', fpGroupClick);
+  fedMineInto($('#mfed'));
   $('#mq3').oninput = (e) => { clearTimeout(mine.t); mine.t = setTimeout(() => { MST.qRaw = e.target.value; MST.q = fold(MST.qRaw).trim(); paintMine(); const i = $('#mq3'); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }, 200); };
   main.querySelectorAll('input[name=ms]').forEach((x) => { x.onchange = () => { MST.st = x.value; render(); }; });
   setUntag((k) => { if (k === '*' || k === 'st') { MST.st = ''; render(); } });
@@ -3098,7 +3102,7 @@ function formPage(arg) {
       const out = {};
       for (const [k, v] of Object.entries(vals)) if (differs(k, d, v)) out[k] = v;
       if (!Object.keys(out).length && (st.evq || []).length) { // only events or stories changed
-        await evFlush(st, p.id); await S.draftDelete(st.draftKey); formDirty = false; toast(st.suggest ? 'Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.' : 'Đã lưu');
+        await evFlush(st, p.id); await S.draftDelete(st.draftKey); formDirty = false; toast(st.suggest ? (S.familyMeta(st.fam)?.read_only ? FED_SUGGEST_VI.sent : 'Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.') : 'Đã lưu');
         location.hash = st.suggest ? hf('mine') : hf(`person/${p.id}`); return;
       }
       // a new person keeps every prefilled value (a value equal to the prefill is still new data)
@@ -3115,7 +3119,7 @@ function formPage(arg) {
         }
         S.addReceipt(j.id, j.receipt); // kept on this device: the sender can see and change it later in Góp ý của tôi
         if (p) await evFlush(st, p.id);
-        await S.draftDelete(st.draftKey); formDirty = false; toast('Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.'); location.hash = hf('mine'); return;
+        await S.draftDelete(st.draftKey); formDirty = false; toast(j.fed ? j.message : 'Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.'); location.hash = hf('mine'); return;
       }
       const id = p ? p.id : S.newId();
       await S.edit(id, out, st.fam);

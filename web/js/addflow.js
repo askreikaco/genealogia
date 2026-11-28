@@ -159,7 +159,7 @@ export function addBasic({ fam, prefill = {}, title = 'Thêm người', name = '
       } else {
         const j = await S.suggest({ family: fam, person_id: null, changes: rec, by_name: '', by_contact: '', note: '', website: '' });
         S.addReceipt(j.id, j.receipt);
-        closeDlg(); toast('Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.');
+        closeDlg(); toast(j.fed ? j.message : 'Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.');
         onPicked?.(null, 'suggested');
       }
     } catch (x) { showErr(x.message); }
