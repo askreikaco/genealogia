@@ -2,9 +2,12 @@
 // record here and a record in another tree are one person; nothing is copied. Links are fetched per family when a
 // family page is drawn (one small request, cached for a minute) and are not part of the offline store: offline the
 // profile simply shows no link line. Owner/admin of both trees -> accepted at once; otherwise pending for the other tree.
+// A tree with no owner or admin: the link has a 30-day public notice on both profiles; members of either tree may object
+// (the objection sheet below); with no objection it is accepted by the server when the notice ends. Copy: links-vi.js.
 import { esc } from './model.js';
 import { toast, sheet, section } from './ui.js';
 import { personItem } from './person-item.js';
+import { LINKS_VI as V } from './links-vi.js';
 
 const cache = new Map(); // family -> { at, items, byPerson: Map(personId -> link[]) }
 const loading = new Map();
@@ -19,19 +22,21 @@ async function getJson(url, opts) {
   return j;
 }
 // Load (or refresh after 60 s) the links of a family; calls onChange once when new data arrives.
+function store(fam, items, { notify = true } = {}) {
+  const byPerson = new Map();
+  for (const l of items || []) { if (!byPerson.has(l.person)) byPerson.set(l.person, []); byPerson.get(l.person).push(l); }
+  const before = JSON.stringify(cache.get(fam)?.items || []);
+  cache.set(fam, { at: Date.now(), items: items || [], byPerson });
+  if (notify && before !== JSON.stringify(items || [])) onChange();
+}
 export function ensure(fam, force = false) {
   if (!fam || fam === 'tat-ca') return;
   const c = cache.get(fam);
   if (!force && c && Date.now() - c.at < 60e3) return;
   if (loading.get(fam)) return;
   loading.set(fam, true);
-  getJson('/api/links?family=' + encodeURIComponent(fam)).then((j) => {
-    const byPerson = new Map();
-    for (const l of j.items || []) { if (!byPerson.has(l.person)) byPerson.set(l.person, []); byPerson.get(l.person).push(l); }
-    const before = JSON.stringify(c?.items || []);
-    cache.set(fam, { at: Date.now(), items: j.items || [], byPerson });
-    if (before !== JSON.stringify(j.items || [])) onChange();
-  }).catch(() => { cache.set(fam, { at: Date.now(), items: [], byPerson: new Map() }); }).finally(() => loading.delete(fam));
+  getJson('/api/links?family=' + encodeURIComponent(fam)).then((j) => store(fam, j.items))
+    .catch(() => { cache.set(fam, { at: Date.now(), items: [], byPerson: new Map() }); }).finally(() => loading.delete(fam));
 }
 export const linksOf = (fam, personId) => cache.get(fam)?.byPerson.get(personId) || [];
 // Ids of people in this family with an accepted link (tree node mark).
@@ -45,13 +50,62 @@ export const downLinksOf = (fam, personId) => linksOf(fam, personId).filter((l) 
 export const treeHref = (fam, id) => `#${fam === 'duong' ? '' : '/' + fam + '/'}tree/@${encodeURIComponent(id)}`;
 export const pendingIncoming = (fam) => (cache.get(fam)?.items || []).filter((l) => l.status === 'pending' && l.can_decide);
 
+const dateVn = (iso) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
+const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+// The public notice of a pending link (stage notice, or objected): who proposed, the end of the notice, the objection button.
+function noticeHtml(l) {
+  const hidden = !!l.hidden;
+  const key = l.incoming ? (hidden ? 'notice_in_hidden' : 'notice_in') : (hidden ? 'notice_out_hidden' : 'notice_out');
+  const text = fill(V[key], { tree: l.other_label, name: l.other_name, date: l.notice_until ? dateVn(l.notice_until) : '' });
+  const objected = l.stage === 'objected' ? `<p class="sub">${esc(V.objected)}</p>` : '';
+  const mine = l.my_objection ? `<p class="sub">${esc(V.mine)}</p>` : '';
+  const btn = l.objectable ? `<button type="button" class="btn ter sm" data-xl-object="${l.id}" data-fam="${esc(l.fam || '')}" data-name="${esc(l.other_name || l.other_label)}">${esc(V.btn_object)}</button>` : '';
+  return `<div class="xlink pend xl-notice"><span class="xlink-i" aria-hidden="true">⇄</span><div><p>${esc(text)}</p>${objected}${mine}${btn}</div></div>`;
+}
+
 // Profile line(s) under the Quan hệ heading; clan: the "Xem cả họ X ›" link (clan.js), shown once a link is accepted.
 export function linesHtml(fam, personId, { clan = '' } = {}) {
   const ls = linksOf(fam, personId);
   if (!ls.length) return '';
-  return `<div class="xlinks">${ls.map((l) => l.status === 'accepted'
-    ? `<a class="xlink" href="${href(l.other_family, l.other_person)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>Cũng có trong cây: <b>${esc(l.other_label)}</b>${l.other_name ? ' · ' + esc(l.other_name) : ''}${l.other_years ? ' · ' + esc(l.other_years) : ''}</span><span aria-hidden="true">›</span></a>`
-    : `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${l.incoming ? `Cây <b>${esc(l.other_label)}</b> đề nghị liên kết${l.other_name ? ' với ' + esc(l.other_name) : ''}` : `Đang chờ cây <b>${esc(l.other_label)}</b> duyệt liên kết`}</span></p>`).join('')}${clan && ls.some((l) => l.status === 'accepted') ? clan : ''}</div>`;
+  return `<div class="xlinks">${ls.map((l) => {
+    if (l.status === 'accepted') return `<a class="xlink" href="${href(l.other_family, l.other_person)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>Cũng có trong cây: <b>${esc(l.other_label)}</b>${l.other_name ? ' · ' + esc(l.other_name) : ''}${l.other_years ? ' · ' + esc(l.other_years) : ''}</span><span aria-hidden="true">›</span></a>`;
+    if (l.stage === 'notice' || l.stage === 'objected' || l.stage === 'due') return noticeHtml({ ...l, fam });
+    return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${l.incoming ? `Cây <b>${esc(l.other_label)}</b> đề nghị liên kết${l.other_name ? ' với ' + esc(l.other_name) : ''}` : `Đang chờ cây <b>${esc(l.other_label)}</b> duyệt liên kết`}</span></p>`;
+  }).join('')}${clan && ls.some((l) => l.status === 'accepted') ? clan : ''}</div>`;
+}
+
+// The objection sheet: a signed-in member of either tree gives a reason (20 to 500 characters). The link stays pending.
+export function openObjectSheet({ id, fam, name, done }) {
+  const d = sheet(`
+    <h2>${esc(V.obj_title)}</h2>
+    <p class="sub">${esc(V.obj_intro)}</p>
+    <p class="sub">${esc(name || '')}</p>
+    <label class="fld">${esc(V.obj_label)}<textarea name="reason" rows="4" maxlength="500"></textarea></label>
+    <p class="sub" data-count></p>
+    <p class="err"></p>
+    <div class="row end"><button type="button" class="btn gh" data-cancel>${esc(V.obj_cancel)}</button><button class="btn">${esc(V.obj_send)}</button></div>
+  `, async (fd) => {
+    const reason = String(fd.get('reason') || '').trim();
+    if (reason.length < 20) throw new Error(V.err_reason); // the sheet shows it in .err and stays open
+    await getJson(`/api/links/${Number(id)}/object`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) });
+    toast(V.toast_objected);
+    const j = await getJson('/api/links?family=' + encodeURIComponent(fam)).catch(() => null);
+    if (j) store(fam, j.items);
+    done?.();
+  }, { cls: 'xlink-sheet' });
+  const f = d.querySelector('form'); const count = d.querySelector('[data-count]'); const err = d.querySelector('.err');
+  const ta = f.reason;
+  const upd = () => { count.textContent = fill(V.obj_count, { n: ta.value.trim().length }); err.textContent = ''; };
+  ta.addEventListener('input', upd); upd();
+}
+// Click on a notice's objection button (once, from the app's start).
+let wired = false;
+export function wire({ render = () => {} } = {}) {
+  if (wired) return; wired = true;
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-xl-object]'); if (!b) return;
+    openObjectSheet({ id: b.dataset.xlObject, fam: b.dataset.fam, name: b.dataset.name, done: () => { onChange(); render(); } });
+  });
 }
 
 // Link sheet: pick the other family, search a person there, a reason, save.

@@ -22,6 +22,7 @@ const DEC = require('./decisions');
 const NEWS = require('./news');
 const mountSuccession = require('./succession-routes');
 const mountLinks = require('./links-routes').mount;
+const { settleLinks } = require('./claim-engine');
 const mountMatch = require('./match-routes').mount;
 const mountClan = require('./clan-routes').mount;
 const mountPlaces = require('./places-routes').mount;
@@ -1689,7 +1690,9 @@ if (require.main === module) {
   setTimeout(digestTick, 150e3); setInterval(digestTick, 3600e3);
   // Nhận quản lý: hourly sweep of due claim transitions (notice ended, vote ended, trial ended); claim-engine.js.
   // Overlapping runs are safe: each claim row is locked with skip locked.
+  // Join links (PR B2) settle in the same sweep: a link whose 30-day notice ended with no objection is accepted (claim-engine.js settleLinks).
   const claimTick = () => claimApi.settleClaims(Date.now()).then((st) => (st.granted || st.rejected || st.trial_ended) && console.log('claims settle', JSON.stringify(st)))
+    .then(() => settleLinks(pool, Date.now()).then((st) => st.accepted && console.log('links settle', JSON.stringify(st))))
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);
 }

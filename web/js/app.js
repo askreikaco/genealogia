@@ -3664,4 +3664,4 @@ document.addEventListener('click', (e) => {
 });
 
 SUC.init({ render, S, dialog, confirm: confirmDialog, googleUrl, hashNext, visOpts: VIS_OPTS });
-CLM.init({ render, S, dialog, fieldLabel: (k) => (F.find((x) => x[0] === k) || [])[1] || k }); CLM.wire();
+CLM.init({ render, S, dialog, fieldLabel: (k) => (F.find((x) => x[0] === k) || [])[1] || k }); CLM.wire(); LK.wire({ render }); // a notice's objection button (links.js)

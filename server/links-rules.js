@@ -28,4 +28,41 @@ const canDecide = (roleB) => isTop(roleB);
 const canRemove = (roleA, roleB) => isTop(roleA) || isTop(roleB);
 const pairKey = (fa, pa, fb, pb) => [`${fa}:${pa}`, `${fb}:${pb}`].sort().join('|');
 
-module.exports = { validateLink, statusFor, canSeeOther, canDecide, canRemove, pairKey, isPid, isTop };
+// ---- community rule for a tree with no manager (PR B2). A pending link waits for the receiving tree's owner or admin
+// (canDecide). When that tree has none (hasManager false), the link has a 30-day public notice; members of either tree may
+// object with a reason; when the notice ends with no objection the link is accepted by rule 'no_objection'.
+const DAY = 86400e3;
+const LINK_NOTICE_MS = 30 * DAY;
+const OBJECT_MIN = 20;  // characters, after trimming
+const OBJECT_MAX = 500;
+const MEMBER_ROLES = ['member', 'editor', 'admin', 'owner'];
+const isMember = (role) => MEMBER_ROLES.includes(role);
+
+// The stage of one pending link now. lk: { status, noticeEndMs (epoch ms or null), objections (count) }.
+//   decided   not pending any more
+//   manager   the receiving tree has an owner or admin: that manager decides (no rule applies)
+//   objected  no manager, and an objection is on it: stays pending until a manager decides
+//   notice    no manager, no objection yet, the notice runs
+//   due       no manager, no objection, the notice has ended: accepted by rule 'no_objection'
+function linkStage({ status, hasManager, noticeEndMs, objections, nowMs }) {
+  if (status !== 'pending') return 'decided';
+  if (hasManager) return 'manager';
+  if (objections > 0) return 'objected';
+  return noticeEndMs > nowMs ? 'notice' : 'due';
+}
+// Why a signed-in member cannot object now, or null. The objection is open while the notice runs (also after another
+// objection); it needs a reason of OBJECT_MIN to OBJECT_MAX characters and one objection per person.
+function linkObjectionBlock({ stage, noticeOpen, signedIn, member, alreadyObjected, reason }) {
+  if (!signedIn) return 'Cần đăng nhập bằng Google để góp ý.';
+  if (!member) return 'Chỉ thành viên của một trong hai cây mới góp ý được.';
+  if (stage === 'manager') return 'Cây nhận đã có Người quản lý; họ sẽ quyết định liên kết này.';
+  if (stage === 'decided' || !noticeOpen) return 'Thời gian góp ý công khai của liên kết này đã hết.';
+  if (alreadyObjected) return 'Bạn đã góp ý liên kết này.';
+  const n = String(reason || '').trim().length;
+  if (n < OBJECT_MIN) return `Ghi rõ lý do góp ý, ít nhất ${OBJECT_MIN} ký tự.`;
+  if (n > OBJECT_MAX) return `Lý do góp ý tối đa ${OBJECT_MAX} ký tự.`;
+  return null;
+}
+
+module.exports = { validateLink, statusFor, canSeeOther, canDecide, canRemove, pairKey, isPid, isTop,
+  LINK_NOTICE_MS, OBJECT_MIN, OBJECT_MAX, isMember, linkStage, linkObjectionBlock };

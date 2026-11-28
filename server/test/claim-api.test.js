@@ -263,17 +263,18 @@ test('the sweep is safe to run twice at once: one due claim, one grant, one even
   assert.equal(n, 1);
 });
 
-test('review screen: the admin sees open claims and pending join links; a join link to an unowned tree is decided by an app admin', { skip }, async () => {
+test('review screen: the admin sees open claims and pending join links; an app admin decides no join link (PR B2): the notice rule does', { skip }, async () => {
   const pending = await call('GET', '/api/app/claims', undefined, ck.admin);
   assert.equal(pending.status, 200, JSON.stringify(pending.json));
-  const link = await pool.query(`insert into person_links (a_family, a_person, b_family, b_person, status, proposed_by) values ($1,$2,$3,$4,'pending',$5) returning id`,
+  const link = await pool.query(`insert into person_links (a_family, a_person, b_family, b_person, status, proposed_by, notice_until) values ($1,$2,$3,$4,'pending',$5, now() + interval '30 days') returning id`,
     [FJ, P.joinPerson, FC, P.joinTarget, JOINER]);
   const lid = link.rows[0].id;
   const shown = (await call('GET', '/api/app/claims', undefined, ck.admin)).json.links.find((x) => x.id === Number(lid));
   assert.ok(shown, 'the pending link is on the review screen');
   const denied = await call('POST', `/api/links/${lid}/accept`, {}, ck.joiner);
   assert.equal(denied.status, 403, 'an editor of the other tree cannot accept');
-  const ok = await call('POST', `/api/links/${lid}/accept`, {}, ck.admin);
-  assert.equal(ok.status, 200, JSON.stringify(ok.json));
-  assert.equal(ok.json.status, 'accepted');
+  const admin = await call('POST', `/api/links/${lid}/accept`, {}, ck.admin);
+  assert.equal(admin.status, 403, 'an app admin decides no link: the community notice does');
+  const still = await pool.query('select status from person_links where id = $1', [lid]);
+  assert.equal(still.rows[0].status, 'pending');
 });

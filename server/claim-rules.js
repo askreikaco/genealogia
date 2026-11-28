@@ -2,7 +2,7 @@
 // server/test/claim-rules.test.js. Decisions 2026-11-29: evidence decides, never an app admin. A claim gives a relation,
 // evidence text (40+ characters) and a file; a public notice runs 90 days for the whole tree; an objection with its own
 // evidence starts a stakeholder vote (30 days); a grant is a 12-month trial as Người quản lý; the only admin act is a
-// moderation removal (illegal or privacy). Non-exclusive; system accounts (.invalid) are never owners.
+// moderation removal (illegal or privacy). Join links between trees follow the same rules (links-rules). Non-exclusive; system accounts (.invalid) are never owners.
 'use strict';
 const { SYSTEM_DOMAIN } = require('./system-accounts');
 const { isDead } = require('./core');
@@ -192,9 +192,9 @@ function revertChange(prior) {
   return prior && prior.role ? { role: prior.role, status: prior.status || 'active' } : { role: null, status: 'removed' };
 }
 
-// Who may decide a join link (person_links) that is pending: the owner or admin of the receiving tree (links-rules),
-// or an app admin (owner decision: "approved by the board, or by an app admin").
-const canDecideLink = ({ roleB, appAdmin }) => roleB === 'owner' || roleB === 'admin' || !!appAdmin;
+// Who may decide a join link (person_links) that is pending: only the owner or admin of the receiving tree. An app admin
+// decides no link (PR B2): a tree with no manager is decided by the community rule (links-rules linkStage).
+const canDecideLink = ({ roleB }) => roleB === 'owner' || roleB === 'admin';
 
 // Owner death or inactivity for an owner row from the database: { deceased, baseline_ms }.
 function ownerFacts({ person_data, deceased_email, email, last_seen_at, approved_at, created_at }) {

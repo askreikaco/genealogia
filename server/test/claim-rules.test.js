@@ -167,11 +167,12 @@ test('withdraw: only the claimant, only while the notice is open', () => {
   assert.match(C.withdrawBlock({ claim: { ...claim, status: 'approved' }, email: 'a@example.test' }), /đã được xử lý/);
 });
 
-test('join links: an owner or admin of the receiving tree, or an app admin, decides; others do not', () => {
-  assert.equal(C.canDecideLink({ roleB: 'owner', appAdmin: false }), true);
-  assert.equal(C.canDecideLink({ roleB: 'admin', appAdmin: false }), true);
-  assert.equal(C.canDecideLink({ roleB: 'guest', appAdmin: true }), true, 'an unowned tree is decided by an app admin');
-  assert.equal(C.canDecideLink({ roleB: 'editor', appAdmin: false }), false);
+test('join links: only an owner or admin of the receiving tree decides; an app admin decides no link', () => {
+  assert.equal(C.canDecideLink({ roleB: 'owner' }), true);
+  assert.equal(C.canDecideLink({ roleB: 'admin' }), true);
+  assert.equal(C.canDecideLink({ roleB: 'editor' }), false);
+  assert.equal(C.canDecideLink({ roleB: 'member' }), false);
+  assert.equal(C.canDecideLink({ roleB: 'guest' }), false, 'a tree with no manager: the community rule decides, not an app admin');
 });
 
 test('app admins come from GP_APP_ADMINS (comma list, case-insensitive)', () => {

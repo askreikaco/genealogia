@@ -232,7 +232,10 @@
         "server/links-*.js",
         "server/test/links*.test.js",
         "web/js/links.js",
-        "server/migrations/019_person_links.sql"
+        "web/js/links-vi.js",
+        "server/migrations/019_person_links.sql",
+        "server/migrations/047_link_notice.sql",
+        "server/claim-engine.js"
       ],
       "e2e": [
         "test/e2e/links*.test.js"

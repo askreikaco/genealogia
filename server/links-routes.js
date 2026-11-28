@@ -3,18 +3,17 @@
 'use strict';
 const L = require('./links-rules');
 const CR = require('./claim-rules');
+const ENG = require('./claim-engine');
 const { isDead, effectiveLiving } = require('./core');
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 const yearOf = (v) => { const m = /(\d{4})/.exec(String(v || '')); return m ? m[1] : ''; };
 
 function mount(app, d) {
-  const { pool, who, famOf, findFamily, canRead, H, HttpError, readSession } = d;
+  const { pool, who, famOf, findFamily, canRead, H, HttpError } = d;
   const personRow = async (q, id) => (await q.query('select id, family_id, deleted, data from persons where id=$1', [id])).rows[0] || null;
   const famLabel = (f) => f.short_name || f.name;
-  const hist = (q, personId, label, oldV, newV, by) => q.query(
-    "insert into history (person_id, field, old_value, new_value, by_user) values ($1,'lien_ket',$2,$3,$4)",
-    [personId, oldV ? JSON.stringify(label) : null, newV ? JSON.stringify(label) : null, by]);
+  const hist = ENG.linkHist;
   const actor = (w) => w.editor || w.email || w.name || 'khách';
 
   // Propose a link from a person in family fA (viewer wA) to a person in another family. Also used by the match
@@ -42,10 +41,12 @@ function mount(app, d) {
       // An editor code is admin in every tree (server.js whoFor): its rights count in the tree the request is made in only.
       const status = L.statusFor(wA.role, wB.code ? 'editor' : wB.role);
       const by = actor(wA);
+      // A pending link has a 30-day public notice (links-rules linkStage: it applies only while the receiving tree has no manager).
       const ins = await client.query(
-        `insert into person_links (a_family, a_person, b_family, b_person, status, reason, proposed_by, accepted_by, decided_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict do nothing returning id`,
-        [fA.id, pa.id, fB.id, pb.id, status, reason, by, status === 'accepted' ? by : null, status === 'accepted' ? new Date() : null]);
+        `insert into person_links (a_family, a_person, b_family, b_person, status, reason, proposed_by, accepted_by, decided_at, notice_until)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict do nothing returning id`,
+        [fA.id, pa.id, fB.id, pb.id, status, reason, by, status === 'accepted' ? by : null, status === 'accepted' ? new Date() : null,
+          status === 'pending' ? new Date(Date.now() + L.LINK_NOTICE_MS) : null]);
       if (!ins.rowCount) throw new HttpError(409, 'Liên kết này đã có (hoặc đã bị từ chối: gỡ rồi đề xuất lại).');
       if (status === 'accepted') {
         await hist(client, pa.id, `Cùng một người với ${pb.data.name || ''} (${famLabel(fB)})`, null, true, by);
@@ -71,21 +72,43 @@ function mount(app, d) {
         if (!lk) throw new HttpError(404, 'Không tìm thấy liên kết.');
         if (lk.status !== 'pending') throw new HttpError(409, 'Liên kết này đã được xử lý.');
         const wB = await who(req, lk.b_family);
-        const appAdmin = CR.isAppAdmin(readSession(req)?.email, CR.appAdmins(process.env.GP_APP_ADMINS)); // an app admin decides any pending link (claim-rules canDecideLink)
-        if (!CR.canDecideLink({ roleB: wB.role, appAdmin })) throw new HttpError(wB.email || wB.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của cây nhận duyệt được.');
+        if (!CR.canDecideLink({ roleB: wB.role })) throw new HttpError(wB.email || wB.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của cây nhận duyệt được.');
         const by = actor(wB); const status = action === 'accept' ? 'accepted' : 'rejected';
-        await client.query('update person_links set status=$2, accepted_by=$3, decided_at=now() where id=$1', [id, status, by]);
-        if (status === 'accepted') {
-          const pa = await personRow(client, lk.a_person); const pb = await personRow(client, lk.b_person);
-          const fA = await findFamily(lk.a_family); const fB = await findFamily(lk.b_family);
-          await hist(client, lk.a_person, `Cùng một người với ${pb?.data?.name || ''} (${famLabel(fB)})`, null, true, by);
-          await hist(client, lk.b_person, `Cùng một người với ${pa?.data?.name || ''} (${famLabel(fA)})`, null, true, by);
-        }
+        if (status === 'accepted') await ENG.acceptLink(client, lk, by);
+        else await client.query("update person_links set status='rejected', accepted_by=$2, decided_at=now() where id=$1", [id, by]);
         await client.query('commit');
         res.json({ ok: true, status });
       } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
     }));
   }
+
+  // Object to a pending link under the community notice: a signed-in member of either tree, with a reason (links-rules
+  // linkObjectionBlock). The link then stays pending until a manager of the receiving tree decides.
+  app.post('/api/links/:id/object', H(async (req, res) => {
+    const id = Number(req.params.id); if (!Number.isInteger(id)) throw new HttpError(400, 'Mã liên kết không hợp lệ.');
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const lk = (await client.query('select * from person_links where id=$1 for update', [id])).rows[0];
+      if (!lk) throw new HttpError(404, 'Không tìm thấy liên kết.');
+      const wA = await who(req, lk.a_family); const wB = await who(req, lk.b_family);
+      const email = wA.email || wB.email || null;
+      const member = (!!wA.email && L.isMember(wA.role)) || (!!wB.email && L.isMember(wB.role));
+      const reason = String((req.body || {}).reason || '').trim();
+      const objections = (await client.query('select objector_email from link_objections where link_id=$1', [id])).rows;
+      const noticeEndMs = lk.notice_until ? new Date(lk.notice_until).getTime() : null;
+      const stage = L.linkStage({ status: lk.status, hasManager: await ENG.hasManager(client, lk.b_family), noticeEndMs,
+        objections: objections.length, nowMs: Date.now() });
+      const why = L.linkObjectionBlock({ stage, noticeOpen: noticeEndMs != null && noticeEndMs > Date.now(), signedIn: !!email, member,
+        alreadyObjected: !!email && objections.some((o) => String(o.objector_email).toLowerCase() === email.toLowerCase()), reason });
+      if (why) throw new HttpError(!email ? 401 : !member ? 403 : 409, why);
+      const by = wA.email ? wA : wB;
+      await client.query('insert into link_objections (link_id, objector_email, objector_name, reason) values ($1,$2,$3,$4)',
+        [id, email, (by.name || email).slice(0, 120), reason.slice(0, L.OBJECT_MAX)]);
+      await client.query('commit');
+      res.json({ ok: true, objections: objections.length + 1 });
+    } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
+  }));
 
   // Remove a link: owner/admin of either tree.
   app.delete('/api/links/:id', H(async (req, res) => {
@@ -129,22 +152,43 @@ function mount(app, d) {
   app.get('/api/links', H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id);
     if (!canRead(f, w)) throw new HttpError(403, 'Bạn chưa xem được cây này.');
+    // Lazy settle: a link whose notice has ended with no objection is accepted now (the hourly sweep does the same).
+    await ENG.settleLinks(pool).catch((e) => console.error('links settle failed:', e.message));
     const { rows } = await pool.query(
-      `select l.*, pa.data as a_data, pb.data as b_data from person_links l
+      `select l.*, pa.data as a_data, pb.data as b_data,
+         (select count(*)::int from link_objections o where o.link_id = l.id) as obj_n,
+         exists(select 1 from link_objections o where o.link_id = l.id and o.objector_email = $2) as mine
+       from person_links l
        join persons pa on pa.id = l.a_person and not pa.deleted join persons pb on pb.id = l.b_person and not pb.deleted
-       where (l.a_family = $1 or l.b_family = $1) and l.status <> 'rejected' order by l.id`, [f.id]);
+       where (l.a_family = $1 or l.b_family = $1) and l.status <> 'rejected' order by l.id`, [f.id, w.email || '']);
+    const nowMs = Date.now();
     const out = [];
     for (const r of rows) {
       const hereA = r.a_family === f.id;
       const other = { family: hereA ? r.b_family : r.a_family, person: hereA ? r.b_person : r.a_person, data: hereA ? r.b_data : r.a_data };
       const fo = await findFamily(other.family); if (!fo) continue;
       const wo = await who(req, fo.id);
+      // Community rule (links-rules linkStage): a pending link into a tree with no manager has a public notice and, after
+      // an objection, stays visible to the public until a manager of the receiving tree decides.
+      const stage = L.linkStage({ status: r.status, hasManager: await ENG.hasManager(pool, r.b_family), noticeEndMs: r.notice_until ? new Date(r.notice_until).getTime() : null,
+        objections: r.obj_n, nowMs });
+      const publicPending = ['notice', 'due', 'objected'].includes(stage);
       const decide = r.status === 'pending' && !hereA && L.canDecide(w.role);
-      if (r.status === 'pending' && !decide && !['owner', 'admin', 'editor'].includes(w.role)) continue;
-      if (!L.canSeeOther(other.data, wo.role, canRead(fo, wo))) continue;
+      if (r.status === 'pending' && !decide && !publicPending && !['owner', 'admin', 'editor'].includes(w.role)) continue;
+      if (!canRead(fo, wo)) continue; // the other tree is not readable to this viewer: not named at all
+      // The other side's record is shown as links always did; a public notice still reaches the viewer as a redacted row
+      // (no name, no reason, no years) when the other side's record is not theirs to see (living, not a member there).
+      const seeOther = L.canSeeOther(other.data, wo.role, true);
+      if (!seeOther && !publicPending && !decide) continue; // a manager who decides sees the redacted row too
+      const member = (!!w.email && L.isMember(w.role)) || (!!wo.email && L.isMember(wo.role));
+      const noticeOpen = r.notice_until != null && new Date(r.notice_until).getTime() > nowMs;
       out.push({ id: r.id, status: r.status, person: hereA ? r.a_person : r.b_person, other_family: fo.id, other_label: famLabel(fo),
-        other_person: other.person, other_name: other.data.name || '', other_years: [yearOf(other.data.born || other.data.birth_date), yearOf(other.data.died)].filter(Boolean).join('–'),
-        reason: r.reason, proposed_by: r.proposed_by, can_decide: decide, incoming: !hereA, ...(await upInfo(r.status, fo, wo, other)) });
+        other_person: seeOther ? other.person : null, other_name: seeOther ? other.data.name || '' : '',
+        other_years: seeOther ? [yearOf(other.data.born || other.data.birth_date), yearOf(other.data.died)].filter(Boolean).join('–') : '',
+        reason: seeOther ? r.reason : null, proposed_by: member ? r.proposed_by : null, can_decide: decide, incoming: !hereA, hidden: !seeOther,
+        ...(seeOther ? await upInfo(r.status, fo, wo, other) : {}),
+        stage, notice_until: r.status === 'pending' ? r.notice_until : null, objections: r.status === 'pending' ? r.obj_n : 0, my_objection: !!r.mine,
+        objectable: r.status === 'pending' && stage !== 'manager' && noticeOpen && member && !r.mine });
     }
     res.json({ items: out });
   }));

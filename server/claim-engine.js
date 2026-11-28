@@ -182,4 +182,47 @@ function create({ pool, mail, T, publicUrl }) {
   return { settleClaims, grant, reject, remove, tally, revert, ownerMails, histRow, event, SELECT_CLAIM, normRow, at, sendAfter, notify };
 }
 
-module.exports = { create, normRow, SELECT_CLAIM, at };
+// ---- join links (person_links, PR B2): the same engine settles them. A pending link into a tree with no active owner or
+// admin is accepted by rule 'no_objection' when its 30-day notice ends with no objection (links-rules linkStage).
+const LR = require('./links-rules');
+// A manager of a tree: an active owner or admin (a system account is never one).
+const hasManager = async (q, famId) => (await q.query(
+  "select 1 from members where family_id = $1 and role in ('owner', 'admin') and status = 'active' and email not like '%.invalid' limit 1", [famId])).rowCount > 0;
+// The history row of a link, on the person (field 'lien_ket'), as the link routes always wrote it.
+const linkHist = (q, personId, label, oldV, newV, by) => q.query(
+  "insert into history (person_id, field, old_value, new_value, by_user) values ($1,'lien_ket',$2,$3,$4)",
+  [personId, oldV ? JSON.stringify(label) : null, newV ? JSON.stringify(label) : null, by]);
+// Accept a pending link (lk: a person_links row) and write the history on both persons. Caller holds the transaction.
+async function acceptLink(q, lk, by) {
+  await q.query("update person_links set status = 'accepted', accepted_by = $2, decided_at = now() where id = $1", [lk.id, by]);
+  const person = async (id) => (await q.query('select data from persons where id = $1', [id])).rows[0]?.data || {};
+  const fam = async (id) => (await q.query('select short_name, name from families where id = $1', [id])).rows[0] || {};
+  const pa = await person(lk.a_person); const pb = await person(lk.b_person);
+  const fA = await fam(lk.a_family); const fB = await fam(lk.b_family);
+  await linkHist(q, lk.a_person, `Cùng một người với ${pb.name || ''} (${fB.short_name || fB.name})`, null, true, by);
+  await linkHist(q, lk.b_person, `Cùng một người với ${pa.name || ''} (${fA.short_name || fA.name})`, null, true, by);
+}
+// Apply every due link transition now. Safe to run again, and in parallel (rows locked with skip locked).
+async function settleLinks(pool, nowMs = Date.now()) {
+  const out = { accepted: 0 };
+  const ids = (await pool.query(`select id from person_links l where status = 'pending' and notice_until <= ${at(nowMs)}
+    and not exists (select 1 from link_objections o where o.link_id = l.id) order by id limit 200`)).rows.map((r) => Number(r.id));
+  for (const id of ids) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const lk = (await client.query("select * from person_links where id = $1 for update skip locked", [id])).rows[0];
+      if (!lk) { await client.query('rollback'); continue; }
+      const objections = (await client.query('select count(*)::int n from link_objections where link_id = $1', [id])).rows[0].n;
+      const stage = LR.linkStage({ status: lk.status, hasManager: await hasManager(client, lk.b_family),
+        noticeEndMs: lk.notice_until ? new Date(lk.notice_until).getTime() : null, objections, nowMs });
+      if (stage !== 'due') { await client.query('rollback'); continue; }
+      await acceptLink(client, lk, 'rule:no_objection');
+      await client.query('commit');
+      out.accepted++;
+    } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
+  }
+  return out;
+}
+
+module.exports = { create, normRow, SELECT_CLAIM, at, hasManager, linkHist, acceptLink, settleLinks };

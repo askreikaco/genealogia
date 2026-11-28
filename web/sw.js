@@ -85,7 +85,7 @@ const SHELL = [
   '/js/hidden.js',
   '/js/privacy-copy-vi.js',
   '/js/living-vis.js', '/js/living-vis-vi.js',
-  '/js/links.js',
+  '/js/links.js', '/js/links-vi.js',
   '/js/ai-recipes.js',
   '/js/branch-trees.js',
   '/js/contacts-import.js',
