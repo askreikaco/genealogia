@@ -1,5 +1,13 @@
 {
   "modules": {
+    "self-host": {
+      "paths": [
+        "docker/**",
+        "docker/README.md",
+        "server/test/self-host-kit.test.js"
+      ],
+      "e2e": []
+    },
     "person-date": {
       "paths": [
         "web/js/person-date.js",

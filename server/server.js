@@ -1680,7 +1680,8 @@ if (require.main === module) {
   // the server's key pair (server-identity.js): created once, here, so the first request does not have to
   require('./db-wait').waitForDb(pool).then(() => require('./server-identity').publicKeyPem(pool))
     .catch((e) => console.error('server key failed:', e.message));
-  app.listen(PORT, '127.0.0.1', () => console.log(`giapha on :${PORT}`));
+  // HOST: the address to bind. 127.0.0.1 by default; the Docker image sets 0.0.0.0 so the published port reaches the app.
+  app.listen(PORT, process.env.HOST || '127.0.0.1', () => console.log(`giapha on :${PORT}`));
   // Succession daily run: checked hourly, runs when the last run (job_runs) is over 20 hours old. Restarts do not repeat it.
   const succTick = () => succession.runDailyIfDue(pool).then((st) => st && console.log('succession run', JSON.stringify(st)))
     .catch((e) => console.error('succession run failed:', e.message));

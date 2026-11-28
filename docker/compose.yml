@@ -1,0 +1,60 @@
+# Self-hosted Gia phả: app + Postgres + daily backups. Setup (run in this docker/ folder): cp env.example .env, fill it in, docker compose up -d
+# Named volumes only (no host paths). Values come from .env.
+name: giapha
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    env_file: .env
+    environment:
+      # the container always listens on 3090; PORT in .env is the HOST port published below
+      PORT: "3090"
+      HOST: "0.0.0.0"
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-giapha}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-giapha}
+    ports:
+      - "${PORT:-8080}:3090"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-giapha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-giapha}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backup:
+    build:
+      context: .
+      dockerfile: backup.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-giapha}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-giapha}
+      BACKUP_KEEP: "14"
+    volumes:
+      - backups:/backups
+    # one dump a day, the first one right away; docker/backup.sh keeps the newest 14
+    command: ["sh", "-c", "while true; do sh /usr/local/bin/backup.sh || echo 'backup failed'; sleep 86400; done"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  backups:

@@ -12,6 +12,10 @@ are being built (see the project plan in issues). Contributions open later.
 - `node scripts/migrate.js && node scripts/seed.js` (fills an EMPTY database with an invented demo family)
 - `node server.js` -> http://localhost:3090
 
+## Self-host (Docker)
+Run your own family's server with Docker Compose (app, Postgres, daily backups): `cd docker && cp env.example .env`, set the secrets, `docker compose up -d`.
+Guide (Vietnamese, then English): [docker/README.md](docker/README.md).
+
 ## Tests
 - `cd server && npm test` (unit + DB tests with the throwaway Postgres)
 - Browser e2e: see `test/e2e/README.md`; `node scripts/affected-tests.mjs --base origin/master` lists the e2e files a change touches.

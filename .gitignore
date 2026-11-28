@@ -6,3 +6,7 @@ server/facts-backups/
 # real family data is never in git: the fictional demo seed is server/seed/demo-persons.json (guard: server/test/no-real-seed.test.js)
 server/seed/persons*.json
 custom/**/persons*.json
+# self-host kit: real settings live in .env (secrets); .env.example is the committed template
+.env
+.env.*
+!.env.example

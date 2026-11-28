@@ -1,0 +1,21 @@
+# Keep the build context small and keep real family data, secrets and private folders out of the image.
+.git
+.github
+.claude
+.env
+.env.*
+**/node_modules
+custom
+ops
+docs
+test
+scripts
+public-files
+DESIGN.md
+README.md
+server/test
+server/seed/persons*.json
+server/rel-backups
+server/facts-backups
+**/*-backups
+**/*.dump
