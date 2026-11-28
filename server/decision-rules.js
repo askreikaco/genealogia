@@ -37,8 +37,8 @@ const norm = (e) => (e ? String(e).trim().toLowerCase() : null);
 // it opens. Every eligible voter has exactly one equal vote. 'active' (status active, not deceased, signed in within
 // activeDays; never signed in: from joining) applies to every option.
 const VOTE_RULES = {
-  council: { label: 'Chủ họ và Quản trị', help: 'Mặc định. Chủ họ và Quản trị đang hoạt động bỏ phiếu.', roles: ['owner', 'admin'], tenureDays: 0 },
-  council_editors: { label: 'Chủ họ, Quản trị và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.', roles: ['owner', 'admin', 'editor'], tenureDays: 0 },
+  council: { label: 'Chủ họ và Người quản lý', help: 'Mặc định. Chủ họ và Người quản lý đang hoạt động bỏ phiếu.', roles: ['owner', 'admin'], tenureDays: 0 },
+  council_editors: { label: 'Chủ họ, Người quản lý và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.', roles: ['owner', 'admin', 'editor'], tenureDays: 0 },
   members: { label: 'Mọi thành viên đã tham gia từ 90 ngày', help: 'Mọi thành viên đang hoạt động và đã tham gia từ 90 ngày trở lên.', roles: ['owner', 'admin', 'editor', 'member'], tenureDays: 90 },
 };
 const DEFAULT_VOTE_RULE = 'council';

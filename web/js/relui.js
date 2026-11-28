@@ -101,7 +101,7 @@ export function relSection(M, p, ctx = {}) {
   if (RF.id !== p.id) Object.assign(RF, { id: p.id, q: '', lv: '', liv: '', sex: '', br: '' });
   RLAST = { M, p, ctx };
   setUntag(relUntag);
-  const note = relsOf(M).source !== 'table' ? '<p class="sub">Quan hệ hiện theo dữ liệu cũ. Quản trị cần chạy chuyển dữ liệu quan hệ để sửa ở đây.</p>' : '';
+  const note = relsOf(M).source !== 'table' ? '<p class="sub">Quan hệ của dòng họ này còn ở dạng cũ nên chưa sửa được ở đây.</p>' : '';
   return section('Quan hệ', `${ctx.links || ''}${note}
     ${ctx.relpathHref ? `<p><a class="btn ter sm" href="${esc(ctx.relpathHref(p.id))}">${RPV.button}</a></p>` : ''}
     <div id="reltb" class="stk">${relToolbar(M, p)}</div>${relSheet(M, p)}<div id="relbody">${relBody(M, p, ctx)}</div>`, { variant: 'card', label: 'Quan hệ', cls: 'relsec sec-card', level: 2 });
@@ -249,7 +249,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
         <label class="fld">Tìm người<input id="rel-q" value="${esc(st.q)}" autocomplete="off" placeholder="Nhập tên"></label>
         ${d0 ? `<div class="rel-dup"><b>Có thể là cùng một người: ${esc(d0.data.name)}${d0.data.born ? ' (' + esc(d0.data.born) + ')' : ''}</b><button class="btn ter sm" type="button" data-pick="${esc(d0.id)}">Dùng người này ›</button></div>` : ''}
         ${list.length ? `<p class="sub">Kết quả (${list.length})</p>` + list.map((p) => calmRow({ attrs: `data-pick="${esc(p.id)}"`, sex: p.data.sex, title: `${rank(p.data)} ${p.data.name}`, subtitle: esc([p.data.gen ? 'Đời ' + p.data.gen : '', years(p.data)].filter(Boolean).join(' · ')), dense: true })).join('') : ''}
-        ${S.isEditor() ? `<div class="relrows">${calmRow({ attrs: 'data-newp', title: 'Không thấy — tạo người mới', subtitle: 'Nhập tên, giới tính, năm sinh và mất; quan hệ được ghi sau khi lưu' })}</div>` : '<p class="sub">Người mới: gửi góp ý trước (nút Sửa), quản trị sẽ duyệt.</p>'}
+        ${S.isEditor() ? `<div class="relrows">${calmRow({ attrs: 'data-newp', title: 'Không thấy — tạo người mới', subtitle: 'Nhập tên, giới tính, năm sinh và mất; quan hệ được ghi sau khi lưu' })}</div>` : '<p class="sub">Người mới: gửi góp ý trước (nút Sửa), thành viên dòng họ sẽ duyệt.</p>'}
         <div class="rel-foot"><button class="btn ter" type="button" data-back>Quay lại</button>${st.pick ? '<button class="btn" type="button" data-next>Tiếp</button>' : ''}</div>`;
       const qi = b.querySelector('#rel-q'); qi?.addEventListener('input', (e) => { st.q = e.target.value; draw(d); requestAnimationFrame(() => { const x = d.querySelector('#rel-q'); x?.focus(); x?.setSelectionRange(x.value.length, x.value.length); }); });
     } else {
@@ -265,7 +265,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
         ${st.type === 'child' && partnersOf(M, anchorId).length ? `<label class="fld">Cha/mẹ còn lại<select id="otherp"><option value="">Không ghi</option>${partnersOf(M, anchorId).map((x, i) => `<option value="${esc(x)}"${i === 0 ? ' selected' : ''}>${esc(pname(M, x))}</option>`).join('')}</select></label>` : ''}
         <label class="rel-tog"><input id="priv" type="checkbox"> Riêng tư (chỉ thành viên thấy)</label>
         ${isMemberRole(S.roleIn(anchor.fam || 'duong')) ? '' : gopYNote(joinHrefOf(anchor.fam || 'duong'))}
-        ${S.signedIn() ? '' : '<label class="fld">Tên của bạn (để quản trị biết)<input id="byn" autocomplete="name"></label>'}
+        ${S.signedIn() ? '' : '<label class="fld">Tên của bạn (để người quản lý biết)<input id="byn" autocomplete="name"></label>'}
         <div class="rel-foot"><button class="btn ter" type="button" data-back>Quay lại</button><button class="btn" type="button" data-save>Lưu quan hệ</button></div>`;
       b.querySelectorAll('[data-kind]').forEach((x) => x.addEventListener('click', () => { st.kind = x.dataset.kind; draw(d); }));
     }
@@ -330,7 +330,7 @@ async function saveAdd(M, anchorId, st, d) {
   }
   const by = d.querySelector('#byn')?.value.trim();
   for (const b of body) await postSuggest(fam, anchorId, relPayload(b), by);
-  return showDone(d, [`Đã gửi ${body.length} góp ý. Quản trị sẽ duyệt.`]);
+  return showDone(d, [`Đã gửi ${body.length} góp ý. Thành viên dòng họ sẽ duyệt.`]);
 }
 // The relation part of a suggestion (no op ids, no person hint).
 function relPayload(b) { const { action, kind, parent_id, child_id, a_id, b_id, pc_kind, cp_kind, birth_order, order_a, order_b, start_year, end_year, private: pv } = b; return { action, kind, parent_id, child_id, a_id, b_id, pc_kind, cp_kind, birth_order, order_a, order_b, start_year, end_year, private: pv }; }

@@ -206,7 +206,7 @@ test('a member: the links send event suggestions (the editor says the editors wi
     assert.equal((await m.page.locator('#fpsave').innerText()).trim(), 'Gửi góp ý', 'the save button sends a suggestion');
     await m.page.locator('#fpform [data-fp-evs] a', { hasText: '+ Nơi sống' }).click();
     await m.page.waitForSelector('[data-evx]', { timeout: 20000 });
-    assert.match(await m.page.locator('main').innerText(), /Quản trị sẽ duyệt/, 'the event page says the editors review it');
+    assert.match(await m.page.locator('main').innerText(), /Thành viên dòng họ sẽ xem và duyệt/, 'the event page says the editors review it');
     await m.page.fill('[data-evx] input[data-f="place"]', 'Bình Chánh');
     await m.page.click('[data-evx-save]');
     assert.ok(await waitFor(async () => (await pool.query("select count(*)::int as n from suggestions where family_id=$1 and person_id=$2 and changes ? '_ev'", [SLUG, P2])).rows[0].n >= 1), 'the event suggestion is stored');

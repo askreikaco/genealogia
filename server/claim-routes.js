@@ -14,7 +14,7 @@ function mount(app, d) {
   const emailOf = (req) => CR.norm(readSession(req)?.email) || null;
   const requireAdmin = (req) => {
     const e = emailOf(req);
-    if (!CR.isAppAdmin(e, admins())) throw new HttpError(e ? 403 : 401, e ? 'Chỉ quản trị ứng dụng mới xem được.' : 'Cần đăng nhập.');
+    if (!CR.isAppAdmin(e, admins())) throw new HttpError(e ? 403 : 401, e ? 'Chỉ đội điều phối ứng dụng mới xem được trang này.' : 'Cần đăng nhập.');
     return e;
   };
   const nameOf = (data) => (data && data.name) || '';

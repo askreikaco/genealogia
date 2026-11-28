@@ -151,7 +151,7 @@ async function validateItems(ctx, fam, items) {
     const bad = (error) => errors.push({ index, error });
     if (it.type === 'edit') {
       const fields = it.fields || {};
-      if ('_deleted' in fields) { bad('Xóa người không có trong AI. Quản trị làm trong app.'); continue; }
+      if ('_deleted' in fields) { bad('Xóa người không có trong AI. Người quản lý làm trong app.'); continue; }
       const err = core.validateOp({ op_id: 'ai-check', id: it.person_id, fields });
       if (err) { bad(err); continue; }
       const p = await personRow(ctx, fam.id, it.person_id);
@@ -245,7 +245,7 @@ async function suggestOut(ctx, eff, fam, out) {
       [personId, changes, '', eff.by, eff.email || '', ip, sha(crypto.randomBytes(16)), eff.email || null, base, fam.id]);
     ids.push({ id: rows[0].id, type: c.type, person_id: personId });
   }
-  return { mode: 'suggested', suggestions: ids, note: 'Đã gửi góp ý. Quản trị duyệt trong Cài đặt › Ứng dụng AI.' };
+  return { mode: 'suggested', suggestions: ids, note: 'Đã gửi góp ý. Người quản lý duyệt trong Cài đặt › Ứng dụng AI.' };
 }
 // One person's field changes, always as suggestions for the admins' review: never a preview, never a write, even for a
 // token that also has the write scope. Same validation, privacy check and suggestion table as propose_changes.
@@ -303,7 +303,7 @@ async function applyChanges(ctx, { batch_id, op_id }) {
 // ---- admin actions: never run by the AI. They become a request an admin approves in the app. ----
 async function requestAdminAction(ctx, action, args, { elicited = false, cancelled = false } = {}) {
   const { eff, fam } = await readable(ctx);
-  if (P.ROLE_RANK[eff.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Cần quyền quản trị để yêu cầu việc này.');
+  if (P.ROLE_RANK[eff.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Cần quyền quản lý để yêu cầu việc này.');
   let payload;
   if (action === 'invite_member') {
     const email = String(args.email || '').trim().toLowerCase();
@@ -328,7 +328,7 @@ async function requestAdminAction(ctx, action, args, { elicited = false, cancell
     'insert into ai_requests (family_id, token_id, client_name, requested_by, action, payload, elicited, status) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id',
     [fam.id, ctx.tok.id, ctx.tok.client_name, ctx.deps.actorName(eff), action, JSON.stringify(payload), elicited, status]);
   if (cancelled) return { request_id: rows[0].id, status: 'cancelled', message: 'Bạn đã không xác nhận. Chưa có gì thay đổi.' };
-  return { request_id: rows[0].id, status: 'pending', message: 'Đã gửi yêu cầu. Quản trị duyệt trong Cài đặt › Ứng dụng AI. Chưa có gì thay đổi.' };
+  return { request_id: rows[0].id, status: 'pending', message: 'Đã gửi yêu cầu. Người quản lý duyệt trong Cài đặt › Ứng dụng AI. Chưa có gì thay đổi.' };
 }
 
 // Approval of a pending request by an admin in the app (the approver's own role applies, not the AI's).
@@ -337,7 +337,7 @@ async function approveRequest(deps, session, id) {
   const r = rows[0];
   if (!r) throw new AiError(404, 'Không tìm thấy yêu cầu.');
   const w = await deps.whoFor(session, r.family_id);
-  if (P.ROLE_RANK[w.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Chỉ quản trị mới duyệt được.');
+  if (P.ROLE_RANK[w.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Chỉ người quản lý mới duyệt được.');
   if (r.status !== 'pending') throw new AiError(409, 'Yêu cầu này đã được xử lý.');
   const f = await deps.findFamily(r.family_id);
   const p = r.payload;
@@ -358,7 +358,7 @@ async function rejectRequest(deps, session, id, reason) {
   const r = rows[0];
   if (!r) throw new AiError(404, 'Không tìm thấy yêu cầu.');
   const w = await deps.whoFor(session, r.family_id);
-  if (P.ROLE_RANK[w.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Chỉ quản trị mới duyệt được.');
+  if (P.ROLE_RANK[w.role] < P.ROLE_RANK.admin) throw new AiError(403, 'Chỉ người quản lý mới duyệt được.');
   if (r.status !== 'pending') throw new AiError(409, 'Yêu cầu này đã được xử lý.');
   await deps.pool.query("update ai_requests set status='rejected', decided_by=$2, decided_at=now(), reason=$3 where id=$1",
     [id, deps.actorName(w), String(reason || '').slice(0, 300)]);

@@ -170,7 +170,7 @@ function mount(app, d) {
   // Create. Held posts wait for an owner or admin and send no mail until approved. Owners may post links (not phone or account numbers).
   app.post('/api/posts', H(async (req, res) => {
     const m = await member(req);
-    if (!canPost(m, await posters(m.f.id))) throw new HttpError(403, 'Chỉ chủ họ và quản trị được đăng tin. Có thể góp ý để được đăng.');
+    if (!canPost(m, await posters(m.f.id))) throw new HttpError(403, 'Chỉ chủ họ và người quản lý được đăng tin. Có thể góp ý để được đăng.');
     const used = (await pool.query("select count(*)::int as n from posts where family_id=$1 and author_key=$2 and created_at > now() - interval '1 day'", [m.f.id, m.me])).rows[0].n;
     if (used >= RATE_PER_DAY) throw new HttpError(429, `Bạn đã đăng ${RATE_PER_DAY} tin trong 24 giờ qua. Xin đăng lại sau.`);
     const x = clean(req.body || {}, HttpError);
@@ -198,7 +198,7 @@ function mount(app, d) {
   app.post('/api/posts/:id/update', H(async (req, res) => {
     const m = await member(req);
     const p = await postRow(m.f, m, req.params.id);
-    if (p.author_key !== m.me && !m.isAdmin) throw new HttpError(403, 'Chỉ người đăng hoặc quản trị được sửa tin này.');
+    if (p.author_key !== m.me && !m.isAdmin) throw new HttpError(403, 'Chỉ người đăng hoặc người quản lý được sửa tin này.');
     const x = clean(req.body || {}, HttpError);
     const hold = CR.holdReasons(textOf(x), { allowLink: p.author_key === m.me && m.w.role === 'owner' });
     const status = p.status === 'hidden' ? 'hidden' : (hold.length || p.status === 'held' ? 'held' : 'live');
@@ -212,7 +212,7 @@ function mount(app, d) {
   // Admins only: approve a held post (it goes live and the members are told, by mail too).
   app.post('/api/posts/:id/approve', H(async (req, res) => {
     const m = await member(req);
-    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc quản trị được duyệt tin.');
+    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc người quản lý được duyệt tin.');
     const p = await postRow(m.f, m, req.params.id);
     if (p.status !== 'held') throw new HttpError(409, 'Tin này không chờ duyệt.');
     await pool.query("update posts set status='live', hold='{}', updated_at=now() where id=$1", [Number(p.id)]);
@@ -226,7 +226,7 @@ function mount(app, d) {
   // Admins only: reject a held post (soft delete).
   app.post('/api/posts/:id/reject', H(async (req, res) => {
     const m = await member(req);
-    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc quản trị được từ chối tin.');
+    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc người quản lý được từ chối tin.');
     const p = await postRow(m.f, m, req.params.id);
     if (p.status !== 'held') throw new HttpError(409, 'Tin này không chờ duyệt.');
     await pool.query('update posts set deleted_at=now() where id=$1', [Number(p.id)]);
@@ -259,7 +259,7 @@ function mount(app, d) {
   // Admins only: restore a hidden post (its reports are cleared).
   app.post('/api/posts/:id/restore', H(async (req, res) => {
     const m = await member(req);
-    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc quản trị được khôi phục tin.');
+    if (!m.isAdmin) throw new HttpError(403, 'Chỉ chủ họ hoặc người quản lý được khôi phục tin.');
     const p = await postRow(m.f, m, req.params.id);
     if (p.status !== 'hidden') throw new HttpError(409, 'Tin này không bị ẩn.');
     await pool.query("update posts set status='live', updated_at=now() where id=$1", [Number(p.id)]);
@@ -271,7 +271,7 @@ function mount(app, d) {
   app.post('/api/posts/:id/pin', H(async (req, res) => {
     const m = await member(req);
     const p = await postRow(m.f, m, req.params.id);
-    if (!m.isAdmin && p.author_key !== m.me) throw new HttpError(403, 'Chỉ người đăng hoặc quản trị được ghim tin.');
+    if (!m.isAdmin && p.author_key !== m.me) throw new HttpError(403, 'Chỉ người đăng hoặc người quản lý được ghim tin.');
     await pool.query('update posts set pinned=$3, updated_at=now() where id=$1 and family_id=$2', [Number(p.id), m.f.id, !!(req.body || {}).pinned]);
     await hist(pool, m.f.id, 'pin', { post_id: Number(p.id), pinned: !!(req.body || {}).pinned }, m.w.name || m.w.email);
     res.json({ ok: true });
@@ -281,7 +281,7 @@ function mount(app, d) {
   app.post('/api/posts/:id/delete', H(async (req, res) => {
     const m = await member(req);
     const p = await postRow(m.f, m, req.params.id);
-    if (!m.isAdmin && (p.author_key !== m.me || p.status === 'hidden')) throw new HttpError(403, 'Chỉ người đăng hoặc quản trị được xóa tin này.');
+    if (!m.isAdmin && (p.author_key !== m.me || p.status === 'hidden')) throw new HttpError(403, 'Chỉ người đăng hoặc người quản lý được xóa tin này.');
     await pool.query('update posts set deleted_at=now() where id=$1 and family_id=$2', [Number(p.id), m.f.id]);
     await hist(pool, m.f.id, 'delete', { post_id: Number(p.id), status: p.status }, m.w.name || m.w.email);
     res.json({ ok: true });

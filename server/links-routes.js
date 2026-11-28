@@ -72,7 +72,7 @@ function mount(app, d) {
         if (lk.status !== 'pending') throw new HttpError(409, 'Liên kết này đã được xử lý.');
         const wB = await who(req, lk.b_family);
         const appAdmin = CR.isAppAdmin(readSession(req)?.email, CR.appAdmins(process.env.GP_APP_ADMINS)); // an app admin decides any pending link (claim-rules canDecideLink)
-        if (!CR.canDecideLink({ roleB: wB.role, appAdmin })) throw new HttpError(wB.email || wB.code ? 403 : 401, 'Chỉ Chủ họ hoặc Quản trị của cây nhận duyệt được.');
+        if (!CR.canDecideLink({ roleB: wB.role, appAdmin })) throw new HttpError(wB.email || wB.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của cây nhận duyệt được.');
         const by = actor(wB); const status = action === 'accept' ? 'accepted' : 'rejected';
         await client.query('update person_links set status=$2, accepted_by=$3, decided_at=now() where id=$1', [id, status, by]);
         if (status === 'accepted') {
@@ -96,7 +96,7 @@ function mount(app, d) {
       const lk = (await client.query('select * from person_links where id=$1 for update', [id])).rows[0];
       if (!lk) throw new HttpError(404, 'Không tìm thấy liên kết.');
       const wA = await who(req, lk.a_family); const wB = await who(req, lk.b_family);
-      if (!L.canRemove(wA.role, wB.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Chỉ Chủ họ hoặc Quản trị của một trong hai cây gỡ được.');
+      if (!L.canRemove(wA.role, wB.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của một trong hai cây gỡ được.');
       const TR = require('./trash'); const wT = isTopRole(wA) ? wA : wB;
       await TR.brake((await findFamily(isTopRole(wA) ? lk.a_family : lk.b_family)) || { id: lk.a_family, slug: lk.a_family, name: lk.a_family }, wT);
       await client.query('delete from person_links where id=$1', [id]);

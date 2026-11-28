@@ -15,7 +15,7 @@ async function api(url, { method = 'GET', body } = {}) {
   return j;
 }
 const googleUrl = (mode) => `/api/auth/google?mode=${mode}&next=tai-khoan`;
-const ROLE = { owner: 'Chủ họ', admin: 'Quản trị', editor: 'Biên tập', member: 'Thành viên' };
+const ROLE = { owner: 'Chủ họ', admin: 'Người quản lý', editor: 'Biên tập viên', member: 'Thành viên' };
 const EVENT = {
   account_created: 'Tạo tài khoản', signin: 'Đăng nhập', reauth: 'Xác nhận lại bằng Google', session_upgraded: 'Thiết bị chuyển sang phiên mới',
   email_added: 'Thêm email, chờ xác minh', email_verified: 'Xác minh email', email_removed: 'Đã gỡ email', primary_changed: 'Đổi email chính',

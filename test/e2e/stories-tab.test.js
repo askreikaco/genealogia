@@ -193,7 +193,7 @@ test('a member (not an editor) cannot save directly: the story goes to the queue
     await page.waitForSelector('[data-st-add]');
     await page.click('[data-st-add]');
     await page.waitForSelector('dialog.evdlg [data-s="title"]');
-    assert.match(await page.textContent('dialog.evdlg'), /Quản trị sẽ duyệt/);
+    assert.match(await page.textContent('dialog.evdlg'), /Thành viên dòng họ sẽ xem và duyệt/);
     await page.fill('dialog.evdlg [data-s="title"]', 'Góp của thành viên');
     await page.fill('dialog.evdlg [data-s="body"]', 'Chuyện kể của thành viên.');
     await page.click('dialog.evdlg [data-stx-save]');

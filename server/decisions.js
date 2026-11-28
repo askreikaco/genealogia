@@ -252,7 +252,7 @@ function mount(app, d) {
       try {
         await c.query('begin');
         const el = await electorate(c, f.id, Date.now());
-        if (!el.voters.length) throw new HttpError(409, 'Chưa có Chủ họ hoặc Quản trị đang hoạt động để biểu quyết.');
+        if (!el.voters.length) throw new HttpError(409, 'Chưa có Chủ họ hoặc Người quản lý đang hoạt động để biểu quyết.');
         const { rows } = await c.query(`insert into decisions (family_id, kind, subject_ref, title, body, voters, solo, vote_rule, opened_by, closes_at)
           values ($1,'remove_person',$2,$3,$4,$5,$6,$7,$8, now() + ($9 || ' days')::interval) returning *`,
         [f.id, p.id, p.data?.name || p.id, reason, JSON.stringify(el.voters), el.solo, el.rule, w.email || w.name, String(R.RULE.windowDays)]);
@@ -262,7 +262,7 @@ function mount(app, d) {
         await c.query('commit');
       } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
       await notifyMembers(await famRow(f), { exceptEmail: w.email, title: `${actor(w)} đề nghị gỡ ${p.data?.name || p.id} khỏi gia phả`,
-        paras: [`Lý do: ${reason}`, `Biểu quyết trong ${R.RULE.windowDays} ngày. Cần 2/3 Chủ họ và Quản trị đồng ý, ít nhất 2 phiếu khác ngoài người đề nghị.`] });
+        paras: [`Lý do: ${reason}`, `Biểu quyết trong ${R.RULE.windowDays} ngày. Cần 2/3 Chủ họ và Người quản lý đồng ý, ít nhất 2 phiếu khác ngoài người đề nghị.`] });
       return res.json({ ok: true, decision: await viewOf(pool, x, w.email) });
     }
     throw new HttpError(400, 'Lựa chọn không hợp lệ.');
@@ -303,7 +303,7 @@ function mount(app, d) {
         throw new HttpError(409, 'Đã có biểu quyết đang mở cho một trong hai người.');
       }
       const el = await electorate(c, f.id, Date.now());
-      if (!el.voters.length) throw new HttpError(409, 'Chưa có Chủ họ hoặc Quản trị đang hoạt động để biểu quyết.');
+      if (!el.voters.length) throw new HttpError(409, 'Chưa có Chủ họ hoặc Người quản lý đang hoạt động để biểu quyết.');
       const resolved = { ...MR.defaultChoices(pv.keep.data, pv.drop.data), ...choices };
       const actor = actorName(w);
       const { rows } = await c.query(`insert into decisions (family_id, kind, subject_ref, title, body, voters, solo, vote_rule, opened_by, closes_at, payload)

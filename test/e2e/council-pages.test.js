@@ -42,7 +42,7 @@ test('chooser: two ways, each with its help; Nhập nhầm is off with its reaso
     await h.page.evaluate(() => C.openRemoval({ p: { id: 'P1' }, fam: 'duong', onDone() {} }));
     await h.page.waitForSelector('dialog.dcs[open]');
     const text = await h.page.textContent('dialog.dcs');
-    for (const s of ['Đề nghị gỡ', 'Chủ họ và Quản trị biểu quyết trong 7 ngày']) assert.ok(text.includes(s), s);
+    for (const s of ['Đề nghị gỡ', 'Chủ họ và Người quản lý biểu quyết trong 7 ngày']) assert.ok(text.includes(s), s);
     assert.strictEqual(await h.page.locator('[data-dcs-quick]').count(), 0, 'the fast path is hidden when not eligible');
     assert.ok(!text.includes('Không dùng được') && !text.includes('Nhập nhầm'), 'no disabled card, no reason text');
     await h.shot('council-chooser');

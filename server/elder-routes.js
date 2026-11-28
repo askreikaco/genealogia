@@ -182,7 +182,7 @@ function mount(app, d) {
       return res.json({ status: one ? 'approved' : 'waiting' });
     }
     // Second approval: a different owner or admin than the first.
-    if (needed !== 2 || !R.secondApproverOk(row.first_approver, a)) throw new HttpError(403, 'Cần một Chủ họ hoặc Quản trị khác duyệt.');
+    if (needed !== 2 || !R.secondApproverOk(row.first_approver, a)) throw new HttpError(403, 'Cần một Chủ họ hoặc Người quản lý khác duyệt.');
     const { rowCount } = await pool.query("update device_codes set approvals=2, status='approved' where id=$1 and status='pending' and approvals=1", [row.id]);
     if (!rowCount) throw new HttpError(409, 'Mã này vừa được duyệt. Thử lại.');
     await log(fam, pid, 'approve', a.email, '2 of 2');

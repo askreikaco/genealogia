@@ -45,14 +45,14 @@ async function run(name, fn) {
 async function confirmWith(server, message) {
   if (!server.server.getClientCapabilities()?.elicitation) return { supported: false, accepted: true };
   const r = await server.server.elicitInput({ message, requestedSchema: { type: 'object', properties: {
-    confirm: { type: 'boolean', title: 'Gửi yêu cầu này để quản trị duyệt?' } }, required: ['confirm'] } });
+    confirm: { type: 'boolean', title: 'Gửi yêu cầu này để người quản lý duyệt?' } }, required: ['confirm'] } });
   return { supported: true, accepted: r.action === 'accept' && r.content?.confirm === true };
 }
 
 function buildServer({ deps, tok, base }) {
   const server = new McpServer({ name: 'giapha', version: '1.0.0' }, { instructions:
     'Gia phả: tra cứu người và quan hệ, xem sách, đề xuất thay đổi. Mọi việc làm bằng quyền của người đã cho phép, ' +
-    'không hơn. Sửa dữ liệu: propose_changes (xem trước) rồi apply_changes với batch_id. Quyền quản trị chỉ tạo yêu cầu để quản trị duyệt.' });
+    'không hơn. Sửa dữ liệu: propose_changes (xem trước) rồi apply_changes với batch_id. Quyền người quản lý chỉ tạo yêu cầu để người quản lý duyệt.' });
   const ctx = { tok, deps, base };
   const allowed = new Set(P.toolsForScopes(tok.scopes));
   // Each call: the tool must be allowed for the scopes and for the account's role here, else a plain refusal.
@@ -79,14 +79,14 @@ function buildServer({ deps, tok, base }) {
     { root: ID.optional(), dir: z.enum(['down', 'up', 'both']).optional(), gen: z.number().int().min(0).max(20).optional(),
       spouses: z.boolean().optional(), status: z.enum(['all', 'living', 'dead']).optional() },
     (a) => T.getBookLink(ctx, a));
-  reg('propose_changes', 'Đề xuất thay đổi', 'Xem trước một lô thay đổi (tối đa 200). Người có quyền biên tập nhận lô xem trước để áp dụng; người khác tạo góp ý chờ quản trị duyệt.',
+  reg('propose_changes', 'Đề xuất thay đổi', 'Xem trước một lô thay đổi (tối đa 200). Người có quyền biên tập nhận lô xem trước để áp dụng; người khác tạo góp ý chờ người quản lý duyệt.',
     { changes: z.array(CHANGE).min(1).max(P.MAX_BATCH) }, (a) => T.proposeChanges(ctx, a.changes));
   reg('add_event', 'Thêm sự kiện', 'Thêm một sự kiện cho một người (đi qua cùng đường với đề xuất).',
     { person_id: ID, item: z.record(z.string(), z.any()) }, (a) => T.proposeChanges(ctx, [{ type: 'event', person_id: a.person_id, item: a.item }]));
   reg('add_relation', 'Thêm quan hệ', 'Thêm quan hệ cha mẹ-con hoặc vợ/chồng (đi qua cùng đường với đề xuất).',
     { relation: z.looseObject({ kind: z.enum(['parent_child', 'couple']) }) },
     (a) => T.proposeChanges(ctx, [{ type: 'relation', relation: { ...a.relation, action: 'add' } }]));
-  reg('suggest_person_change', 'Góp ý sửa một người', 'Góp ý sửa thông tin của một người: tạo góp ý chờ quản trị duyệt trong app. Không ghi ngay, kể cả khi mã có quyền ghi.',
+  reg('suggest_person_change', 'Góp ý sửa một người', 'Góp ý sửa thông tin của một người: tạo góp ý chờ người quản lý duyệt trong app. Không ghi ngay, kể cả khi mã có quyền ghi.',
     { person_id: ID, fields: z.record(z.string(), VALUE).describe('Trường cần sửa: name, birth_date, place, job, note, ...') },
     (a) => T.suggestPersonChange(ctx, a));
   reg('apply_changes', 'Áp dụng lô', 'Ghi một lô đã xem trước. Cần op_id mới cho mỗi lần ghi (gửi lại cùng op_id thì không ghi lần nữa).',
@@ -94,9 +94,9 @@ function buildServer({ deps, tok, base }) {
     (a) => T.applyChanges(ctx, a));
 
   // Admin actions run no change here: confirm (elicitation when supported), then a logged request for an admin's approval.
-  const adminAction = (name, title, label, shape) => reg(name, title, `${label}: chỉ tạo yêu cầu để quản trị duyệt trong app, không chạy ngay.`, shape,
+  const adminAction = (name, title, label, shape) => reg(name, title, `${label}: chỉ tạo yêu cầu để người quản lý duyệt trong app, không chạy ngay.`, shape,
     async (a) => {
-      const c = await confirmWith(server, `${label}? Yêu cầu sẽ chờ quản trị duyệt.`);
+      const c = await confirmWith(server, `${label}? Yêu cầu sẽ chờ người quản lý duyệt.`);
       return T.requestAdminAction(ctx, name, a, { elicited: c.supported, cancelled: !c.accepted });
     });
   adminAction('invite_member', 'Mời thành viên', 'Mời thành viên qua email', { email: z.email().max(200), role: ROLE_ASSIGN.optional() });

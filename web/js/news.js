@@ -75,9 +75,9 @@ export function postersCard(isOwner) {
   const opt = (v, l, h) => `<label class="vr-opt"><input type="radio" name="ptrule" value="${v}"${isOwner ? '' : ' disabled'}><span><b>${l}</b><span class="sub">${h}</span></span></label>`;
   return section('Tin họ', `
     <fieldset class="vrule"><legend>Ai được đăng tin</legend>
-      ${opt('admin', 'Chủ họ và Quản trị', 'Mặc định. Biên tập viên và thành viên góp ý qua Góp ý.')}
+      ${opt('admin', 'Chủ họ và Người quản lý', 'Mặc định. Biên tập viên và thành viên góp ý qua Góp ý.')}
       ${opt('editor', 'Thêm Biên tập viên', 'Biên tập viên cũng đăng được tin.')}</fieldset>
-    <p class="sub">Tin có liên kết, số điện thoại, số tài khoản hoặc từ không phù hợp chờ chủ họ hoặc quản trị duyệt. Mọi thay đổi ghi vào lịch sử.</p>
+    <p class="sub">Tin có liên kết, số điện thoại, số tài khoản hoặc từ không phù hợp chờ chủ họ hoặc người quản lý duyệt. Mọi thay đổi ghi vào lịch sử.</p>
     ${isOwner ? '' : '<p class="sub">Chỉ Chủ họ đổi được.</p>'}`, { variant: 'card', attrs: 'id="ptrule"' });
 }
 // Cài đặt dòng họ hook: binds the posting radios (called from council.js decorate for the settings page).
@@ -205,8 +205,8 @@ export async function detailPage(main, { fam, hf, id, getPrefs, setPrefs, isMemb
       <li>${ico('person')}<span>${p.organiser ? esc(p.organiser) + ' tổ chức' : 'Người đăng: ' + esc(p.created_by)}</span></li>
     </ul>` : `<p class="sub">Đăng bởi ${esc(p.created_by)} · ${esc(when)}</p>`;
   const badgeLine = p.status !== 'live' || p.pinned ? `<p class="sub">${p.pinned ? '<span class="tag sm">Ghim</span> ' : ''}${p.status === 'held' ? '<span class="tag sm yellow">Chờ duyệt</span>' : ''}${p.status === 'hidden' ? '<span class="tag sm yellow">Bị ẩn</span>' : ''}</p>` : '';
-  const held = p.status === 'held' ? `<div class="ntc warn" role="note"><b>Chờ duyệt</b><span class="sub">${admin || mineAuthor ? 'Chỉ chủ họ và quản trị thấy tin này cho đến khi được duyệt. ' + ((p.hold || []).map((h) => HOLD_VI[h] || h).join(', ')) : 'Tin đang chờ duyệt.'}</span></div>` : '';
-  const hidden = p.status === 'hidden' ? `<div class="ntc warn" role="note"><b>Tin bị ẩn sau báo cáo</b><span class="sub">Chủ họ và quản trị sẽ xem lại tin này.</span></div>` : '';
+  const held = p.status === 'held' ? `<div class="ntc warn" role="note"><b>Chờ duyệt</b><span class="sub">${admin || mineAuthor ? 'Chỉ chủ họ và người quản lý thấy tin này cho đến khi được duyệt. ' + ((p.hold || []).map((h) => HOLD_VI[h] || h).join(', ')) : 'Tin đang chờ duyệt.'}</span></div>` : '';
+  const hidden = p.status === 'hidden' ? `<div class="ntc warn" role="note"><b>Tin bị ẩn sau báo cáo</b><span class="sub">Chủ họ và người quản lý sẽ xem lại tin này.</span></div>` : '';
   const more = (!mineAuthor && live) || mineAuthor || admin ? `<details class="gd-more"><summary aria-label="Thêm">${ico('dots', 'ic')}</summary><div class="gd-menu">
       ${!mineAuthor && live ? '<button type="button" class="btn ter sm" id="rep">Báo cáo tin này</button>' : ''}
       ${mineAuthor || admin ? `<a class="btn ter sm" href="${esc(hf('tin-sua/' + p.id))}">Sửa tin</a>` : ''}</div></details>` : '';
@@ -276,7 +276,7 @@ function reportSheet(onSend) {
 export async function editorPage(main, { fam, hf, id = '', kind = 'notice' }) {
   let c;
   try { c = await loadPosts(fam); } catch (e) { main.innerHTML = `<h1>Tin họ</h1><p class="err">${esc(e.message)}</p>`; return; }
-  if (!c.can_post) { main.innerHTML = '<h1>Tin họ</h1><p class="sub">Chỉ chủ họ và quản trị được đăng tin. Bạn có thể góp ý để được đăng.</p>'; return; }
+  if (!c.can_post) { main.innerHTML = '<h1>Tin họ</h1><p class="sub">Chỉ chủ họ và người quản lý được đăng tin. Bạn có thể góp ý để được đăng.</p>'; return; }
   let p = id ? c.posts.find((x) => String(x.id) === String(id)) || null : null;
   if (id && !p) { const j = await api('GET', `/api/posts/${encodeURIComponent(id)}?${q(fam)}`).catch(() => null); p = j?.post || null; }
   const k = p ? p.kind : kind;
@@ -329,7 +329,7 @@ export async function editorPage(main, { fam, hf, id = '', kind = 'notice' }) {
       const j = p ? await api('POST', `/api/posts/${encodeURIComponent(id)}/update?${q(fam)}`, body) : await api('POST', `/api/posts?${q(fam)}`, body);
       bust(fam);
       try { localStorage.removeItem(draftKey); } catch { /* none */ }
-      toast(j.status === 'held' || j.held ? 'Đã gửi. Tin chờ chủ họ hoặc quản trị duyệt.' : 'Đã lưu.');
+      toast(j.status === 'held' || j.held ? 'Đã gửi. Tin chờ chủ họ hoặc người quản lý duyệt.' : 'Đã lưu.');
       location.hash = hf('tin/' + (j.id || id));
     } catch (er) { main.querySelector('#terr').textContent = er.message; }
   };

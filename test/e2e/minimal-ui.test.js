@@ -79,7 +79,7 @@ test('Cài đặt dòng họ: the succession block is on its own sub-page; one c
     await s.ctx.close();
 
     const m = await openPage(b, 'member', '#/duong/nguoi-ke-nhiem');
-    assert.match(await mainText(m.page), /Chỉ Chủ họ và Quản trị xem được trang này/);
+    assert.match(await mainText(m.page), /Chỉ Chủ họ và Người quản lý xem được trang này/);
     await m.ctx.close();
   } finally { await b.close(); }
 });

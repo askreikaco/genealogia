@@ -128,7 +128,7 @@ async function canConfirm(db, famId, email) {
 async function confirmDeceased(db, req, email, now) {
   const fam = await famRow(db, req.family_id);
   if (req.status !== 'open' || req.stage !== 'reported') throw new Refuse(409, 'Báo cáo này không còn chờ xác nhận.');
-  if (!(await canConfirm(db, req.family_id, email))) throw new Refuse(403, 'Chỉ Người được ủy thác đã chấp nhận (hoặc Quản trị, nếu chưa có) mới xác nhận được.');
+  if (!(await canConfirm(db, req.family_id, email))) throw new Refuse(403, 'Chỉ Người được ủy thác đã chấp nhận (hoặc Người quản lý, nếu chưa có) mới xác nhận được.');
   const deadline = R.noticeEnd(now);
   await tx(db, async (c) => {
     await c.query('update handover_requests set deadline_at=$2 where id=$1', [req.id, ts(deadline)]);

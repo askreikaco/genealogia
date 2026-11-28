@@ -18,7 +18,7 @@ function mount(app, d) {
     if (!s) throw new HttpError(401, 'Cần đăng nhập.');
     if (!s.email) return s.name || 'mã biên tập'; // editor code: admin everywhere
     const { rowCount } = await pool.query("select 1 from members where email=$1 and role in ('owner','admin') and status='active' limit 1", [s.email]);
-    if (!rowCount) throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị duyệt địa danh.');
+    if (!rowCount) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý duyệt địa danh.');
     return s.email;
   }
 

@@ -9,7 +9,7 @@ export const STORIES_VI = {
   tag_hint: "Người có trong câu chuyện này. Câu chuyện sẽ hiện trên hồ sơ của từng người.",
   empty: "Chưa có câu chuyện nào.",
   loading: "Đang tải câu chuyện…",
-  pending: "Câu chuyện bạn thêm sẽ chờ quản trị duyệt trước khi hiển thị.",
+  pending: "Câu chuyện bạn thêm sẽ chờ người quản lý duyệt trước khi hiển thị.",
   search_ph: "Tìm trong câu chuyện",
   who_legend: "Lọc theo người",
   who_all: "Tất cả",

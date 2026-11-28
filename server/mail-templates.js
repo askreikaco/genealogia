@@ -47,7 +47,7 @@ function ownerReminder({ family, stage, url, months }) {
   const title = `Còn ${when} nữa, ${family} sẽ bắt đầu chuyển quyền Chủ họ`;
   const paras = [`Bạn chưa đăng nhập Gia phả của ${family} trong ${months} tháng qua.`,
     `Nếu bạn vẫn giữ quyền Chủ họ, hãy đăng nhập trước khi hết thời hạn ${when}. Đăng nhập một lần là đủ, và mọi việc được giữ như cũ.`,
-    'Nếu không đăng nhập, dòng họ sẽ báo cho bạn kèm 14 ngày để hủy, rồi trao quyền cho Người được ủy thác, Quản trị hoặc Biên tập viên theo thứ tự.'];
+    'Nếu không đăng nhập, dòng họ sẽ báo cho bạn kèm 14 ngày để hủy, rồi trao quyền cho Người được ủy thác, Người quản lý hoặc Biên tập viên theo thứ tự.'];
   const button = { label: 'Đăng nhập để giữ quyền Chủ họ', url };
   return { subject: title, ...build(title, paras, button) };
 }
@@ -68,7 +68,7 @@ function handoverNotice({ family, deadline, url, reason }) {
 function handoverOffer({ family, expiresAt, url }) {
   const title = `Bạn được mời nhận quyền Chủ họ của ${family}`;
   const paras = ['Chủ họ trước chưa đăng nhập đủ lâu, và bạn là người tiếp theo trong danh sách được mời.',
-    'Nếu nhận, bạn sẽ là Chủ họ. Chủ họ trước sẽ thành Quản trị và có 90 ngày để lấy lại quyền Chủ họ.',
+    'Nếu nhận, bạn sẽ là Chủ họ. Chủ họ trước sẽ thành Người quản lý và có 90 ngày để lấy lại quyền Chủ họ.',
     `Lời mời này hết hạn lúc ${vnTime(expiresAt)} (giờ Việt Nam). Để nhận, bạn sẽ nhập mã gửi tới email này.`];
   const button = { label: 'Xem lời mời', url };
   return { subject: title, ...build(title, paras, button) };
@@ -98,7 +98,7 @@ function ownerChanged({ family, role, name, reclaimUntil, url }) {
     return { subject: title, ...build(title, paras, { label: 'Mở dòng họ', url }) };
   }
   const title = `Quyền Chủ họ của ${family} đã chuyển cho ${name || 'người khác'}`;
-  const paras = [`Bạn là Quản trị của ${family} từ bây giờ.`,
+  const paras = [`Bạn là Người quản lý của ${family} từ bây giờ.`,
     `Đến ${vnTime(reclaimUntil)} (giờ Việt Nam) bạn vẫn có thể lấy lại quyền Chủ họ bằng cách đăng nhập và chọn "Lấy lại quyền Chủ họ".`];
   return { subject: title, ...build(title, paras, { label: 'Mở Cài đặt dòng họ', url }) };
 }
@@ -106,7 +106,7 @@ function ownerChanged({ family, role, name, reclaimUntil, url }) {
 // Someone asked to take over an unattended family. The owner refuses by signing in within 30 days.
 function claimStarted({ family, claimant, deadline, url }) {
   const title = `Có người xin nhận quyền Chủ họ của ${family}`;
-  const paras = [`${claimant || 'Một thành viên'} xin nhận quyền Chủ họ vì không có Người được ủy thác, Quản trị hay Biên tập viên nào để trao.`,
+  const paras = [`${claimant || 'Một thành viên'} xin nhận quyền Chủ họ vì không có Người được ủy thác, Người quản lý hay Biên tập viên nào để trao.`,
     `Các thành viên khác sẽ được hỏi có đồng ý không. Nếu bạn vẫn giữ quyền, hãy đăng nhập trước ${vnTime(deadline)} (giờ Việt Nam) để từ chối.`];
   return { subject: title, ...build(title, paras, { label: 'Đăng nhập để từ chối', url }) };
 }
@@ -123,7 +123,7 @@ function claimWindow({ family, claimant, deadline, url }) {
 function claimObjected({ family, url }) {
   const title = `Có phản đối việc nhận quyền Chủ họ của ${family}`;
   const paras = ['Một thành viên đã phản đối việc nhận quyền Chủ họ. Việc này đã dừng và không chuyển quyền.',
-    'Quản trị có thể xem lại và quyết định bước tiếp theo.'];
+    'Người quản lý có thể xem lại và quyết định bước tiếp theo.'];
   return { subject: title, ...build(title, paras, { label: 'Mở Cài đặt dòng họ', url }) };
 }
 
@@ -132,7 +132,7 @@ function contribution({ family, approved, personName, reason, url }) {
   const title = approved ? 'Góp ý của bạn đã được duyệt' : 'Góp ý của bạn chưa được duyệt';
   const what = personName ? `về ${personName} ` : '';
   const paras = [approved ? `Cảm ơn bạn. Góp ý ${what}trong ${family} đã được duyệt và đã cập nhật.`
-    : `Cảm ơn bạn đã góp ý ${what}trong ${family}. Quản trị chưa duyệt góp ý này.${reason ? ' Lý do: ' + reason : ''}`];
+    : `Cảm ơn bạn đã góp ý ${what}trong ${family}. Người quản lý chưa duyệt góp ý này.${reason ? ' Lý do: ' + reason : ''}`];
   return { subject: title, ...build(title, paras, url ? { label: 'Mở dòng họ', url } : null) };
 }
 
@@ -140,7 +140,7 @@ function contribution({ family, approved, personName, reason, url }) {
 function joinDecision({ family, approved, url }) {
   const title = approved ? `Bạn đã được vào ${family}` : `Yêu cầu tham gia ${family} chưa được duyệt`;
   const paras = [approved ? 'Yêu cầu tham gia của bạn đã được duyệt. Bạn có thể xem và góp ý trong dòng họ.'
-    : 'Quản trị dòng họ chưa duyệt yêu cầu tham gia của bạn. Bạn vẫn có thể xem dòng họ và gửi góp ý.'];
+    : 'Người quản lý dòng họ chưa duyệt yêu cầu tham gia của bạn. Bạn vẫn có thể xem dòng họ và gửi góp ý.'];
   return { subject: title, ...build(title, paras, { label: 'Mở dòng họ', url }) };
 }
 

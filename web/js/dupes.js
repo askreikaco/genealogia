@@ -82,7 +82,7 @@ export async function openCompare(fam, keep, drop, onDone) {
       <p class="dp-err sub" id="dperr" role="alert"></p>`;
     const foot = d.querySelector('#dpfoot'); if (foot) foot.remove();
     const f2 = document.createElement('div'); f2.id = 'dpfoot'; f2.className = 'fp-foot';
-    f2.innerHTML = pv.can_propose ? `<button type="button" class="btn" id="dpgo">Đề nghị gộp</button>` : '<p class="sub">Chưa có Chủ họ hoặc Quản trị để biểu quyết.</p>';
+    f2.innerHTML = pv.can_propose ? `<button type="button" class="btn" id="dpgo">Đề nghị gộp</button>` : '<p class="sub">Chưa có Chủ họ hoặc Người quản lý để biểu quyết.</p>';
     d.appendChild(f2);
     const go = f2.querySelector('#dpgo');
     if (go) go.onclick = async () => {

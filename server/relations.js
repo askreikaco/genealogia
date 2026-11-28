@@ -84,7 +84,7 @@ const intOrNull = (v) => (v === '' || v === null || v === undefined ? null : Num
 // Returns { applied, label, info } where info holds the neutral notes for a couple (never blocking).
 async function applyRelOp(q, op, byUser, fam) {
   const R = await lib();
-  if (!(await isTable(q, fam))) throw new RelError(409, 'Dòng họ này chưa chuyển dữ liệu quan hệ. Quản trị cần chạy rel-backfill trước.');
+  if (!(await isTable(q, fam))) throw new RelError(409, 'Quan hệ của dòng họ này còn ở dạng cũ nên chưa sửa được ở đây.');
   if (!op || typeof op.op_id !== 'string' || !op.op_id || op.op_id.length > 80) throw new RelError(400, 'Thiếu mã thao tác.');
   if (!['add', 'edit', 'remove'].includes(op.action)) throw new RelError(400, 'Thao tác không hợp lệ.');
   if (!['parent_child', 'couple'].includes(op.kind)) throw new RelError(400, 'Loại quan hệ không hợp lệ.');

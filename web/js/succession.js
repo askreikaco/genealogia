@@ -88,7 +88,7 @@ export async function paintSettings(fam) {
   box.dataset.fam = fam;
   box.innerHTML = `
     ${st.handover ? `<div class="succ-bar" role="status"><span>${esc(handoverText(st.handover))}</span></div>` : ''}
-    ${st.owner_banner ? `<div class="succ-note" role="status"><b>Chưa có người nhận quyền.</b> Mời ít nhất một Người được ủy thác hoặc một Quản trị khác. Nếu Chủ họ lâu không đăng nhập, dòng họ cần người này để chuyển quyền.</div>` : ''}
+    ${st.owner_banner ? `<div class="succ-note" role="status"><b>Chưa có người nhận quyền.</b> Mời ít nhất một Người được ủy thác hoặc một Người quản lý khác. Nếu Chủ họ lâu không đăng nhập, dòng họ cần người này để chuyển quyền.</div>` : ''}
     ${admin ? `<h3>Người được ủy thác</h3>
       <p class="sub">Tối đa ${st.max_contacts} người. Khi Chủ họ lâu không đăng nhập, họ là người đầu tiên được hỏi. Người được mời chấp nhận bằng tài khoản Google có email đó.</p>
       <div class="succ-list">${contacts.length ? contacts.map((c, i) => contactRow(c, i, contacts.length, owner)).join('') : '<p class="sub">Chưa có người được ủy thác.</p>'}</div>
@@ -126,12 +126,12 @@ async function act(fam, kind, id) {
   }
   if (kind === 'back') return api('POST', `/api/handover/${Number(id)}/back`).then((r) => { drop(fam); toast(r.owner ? 'Đủ người ủng hộ. Quyền Chủ họ đã chuyển.' : `Đã ủng hộ (${r.backers})`); });
   if (kind === 'confirm') return deps.confirm('Xác nhận Chủ họ đã khuất?', 'Dòng họ sẽ bắt đầu thời hạn 14 ngày. Trong thời hạn đó, Chủ họ có thể đăng nhập để hủy.', 'Xác nhận', () => api('POST', `/api/handover/${Number(id)}/confirm`).then(() => { drop(fam); toast('Đã xác nhận'); }));
-  if (kind === 'reclaim') return deps.confirm('Lấy lại quyền Chủ họ?', 'Chủ họ hiện tại sẽ thành Quản trị.', 'Lấy lại', () => api('POST', `/api/families/${enc(fam)}/reclaim`).then(async () => { drop(fam); await deps.S.refreshMe(); toast('Bạn đã là Chủ họ'); }));
+  if (kind === 'reclaim') return deps.confirm('Lấy lại quyền Chủ họ?', 'Chủ họ hiện tại sẽ thành Người quản lý.', 'Lấy lại', () => api('POST', `/api/families/${enc(fam)}/reclaim`).then(async () => { drop(fam); await deps.S.refreshMe(); toast('Bạn đã là Chủ họ'); }));
   if (kind === 'report') return reportDialog(fam);
 }
 function reportDialog(fam) {
   deps.dialog(`<h2>Báo tin Chủ họ đã khuất</h2>
-    <p class="sub">Một Người được ủy thác (hoặc Quản trị, nếu chưa có) cần xác nhận. Sau đó dòng họ có 14 ngày trước khi chuyển quyền.</p>
+    <p class="sub">Một Người được ủy thác (hoặc Người quản lý, nếu chưa có) cần xác nhận. Sau đó dòng họ có 14 ngày trước khi chuyển quyền.</p>
     <label class="fld">Thông tin kèm theo (không bắt buộc)<textarea name="evidence" rows="3" maxlength="1000"></textarea></label>
     <label class="fld">Đường dẫn ảnh giấy báo (không bắt buộc)<input name="photo_link" type="url" maxlength="500" placeholder="https://"></label>
     <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn dng">Gửi báo cáo</button></div>`,
@@ -186,7 +186,7 @@ export async function offerView(token) {
   const signed = deps.S.signedIn();
   page(`<h1 class="keep">Nhận quyền Chủ họ ${esc(info.family)}</h1>
     <p>Chủ họ trước chưa đăng nhập đủ lâu, và bạn là người tiếp theo trong danh sách được mời.</p>
-    <p>Nếu nhận, bạn là Chủ họ. Chủ họ trước thành Quản trị và có 90 ngày để lấy lại quyền Chủ họ.</p>
+    <p>Nếu nhận, bạn là Chủ họ. Chủ họ trước thành Người quản lý và có 90 ngày để lấy lại quyền Chủ họ.</p>
     <p class="sub">Lời mời hết hạn lúc ${esc(DAYS_VN(info.expires_at))} (giờ Việt Nam).</p>
     ${signed ? '' : `<p class="succ-note">Để làm việc với tư cách Chủ họ, hãy đăng nhập bằng Google với email ${esc(info.email)}.</p><p><a class="btn ter" href="${esc(deps.googleUrl(deps.hashNext()))}">Đăng nhập bằng Google</a></p>`}
     <div class="succ-step"><button type="button" class="btn" id="off-send">Gửi mã đến ${esc(info.email)}</button></div>

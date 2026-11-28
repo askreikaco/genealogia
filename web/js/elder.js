@@ -163,7 +163,7 @@ async function approveSheet(code) {
     try {
       const r = await call('POST', '/api/device/approve', { user_code: code, person_id: chosen });
       d.querySelector('.rel-body').innerHTML = `<h2>${r.status === 'waiting' ? 'Đã duyệt lần 1' : 'Đã cho phép'}</h2>
-        <p class="sub">${r.status === 'waiting' ? 'Cần thêm một Chủ họ hoặc Quản trị duyệt.' : 'Thiết bị sẽ tự đăng nhập.'}</p>
+        <p class="sub">${r.status === 'waiting' ? 'Cần thêm một Chủ họ hoặc Người quản lý duyệt.' : 'Thiết bị sẽ tự đăng nhập.'}</p>
         <div class="row end"><button type="button" class="btn" data-cancel>Xong</button></div>`;
       d.querySelector('[data-cancel]').onclick = () => d.close();
     } catch (e) { fail(d, e.message); }

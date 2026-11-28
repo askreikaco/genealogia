@@ -18,12 +18,12 @@ export async function askDeletePerson({ p, fam, onDone }) {
   try { im = await api('GET', `/api/persons/${encodeURIComponent(p.id)}/impact?${q(fam)}`); } catch { /* offline: no preview */ }
   const name = p.data.name;
   const lose = im ? `Ảnh hưởng: ${im.descendants} con cháu, ${im.relations} quan hệ, ${im.events} sự kiện. Người này bị ẩn khỏi cây; quan hệ và sự kiện không bị xóa theo.` : 'Người này bị ẩn khỏi cây; quan hệ không bị xóa theo.';
-  const need = !im?.needsApproval ? '' : im.approvers ? ' Vì ảnh hưởng lớn, cần một Chủ họ hoặc Quản trị khác duyệt.' : ` Vì ảnh hưởng lớn và dòng họ chỉ có một người quản trị, việc xóa chạy sau ${im.delay_hours} giờ (hủy được trong Thùng rác).`;
+  const need = !im?.needsApproval ? '' : im.approvers ? ' Vì ảnh hưởng lớn, cần một Chủ họ hoặc Người quản lý khác duyệt.' : ` Vì ảnh hưởng lớn và dòng họ chỉ có một người quản lý, việc xóa chạy sau ${im.delay_hours} giờ (hủy được trong Thùng rác).`;
   const title = dangerLabel(`Xóa ${name}?`); const ok = im?.needsApproval ? 'Gửi yêu cầu xóa' : dangerLabel('Xóa người này');
   confirmDanger({ title, lose: lose + need, restore: im ? `Có thể khôi phục từ Thùng rác trong ${im.trash_days} ngày.` : 'Có thể khôi phục từ Thùng rác.', confirm: ok, typeName: name, reason: 'Lý do xóa (bắt buộc, ghi vào lịch sử)', onConfirm: async ({ reason }) => {
     const j = await api('POST', `/api/persons/${encodeURIComponent(p.id)}/delete?${q(fam)}`, { reason });
     await onDone?.();
-    if (j.pending) toast(j.needs === 'approval' ? 'Đã gửi yêu cầu xóa. Chờ một Chủ họ hoặc Quản trị khác duyệt.' : 'Đã hẹn xóa sau 24 giờ. Hủy được trong Thùng rác.');
+    if (j.pending) toast(j.needs === 'approval' ? 'Đã gửi yêu cầu xóa. Chờ một Chủ họ hoặc Người quản lý khác duyệt.' : 'Đã hẹn xóa sau 24 giờ. Hủy được trong Thùng rác.');
     else undoToast(`Đã xóa ${name} · trong Thùng rác`, async () => { await restoreTrash(fam, j.trash_id); await onDone?.(); });
   } });
 }
@@ -56,10 +56,10 @@ export function trashPage(main, { fam, isAdmin }) {
     const sec = (title, list, note) => (list.length ? `<section class="tr-sec" aria-label="${esc(title)}"><h2 class="tl-lbl">${esc(title)} (${list.length})</h2>${note ? `<p class="sub">${esc(note)}</p>` : ''}<ul class="tr-list">${list.map((t) => card(t, d)).join('')}</ul></section>` : '');
     const trash = by('trash');
     main.innerHTML = `<h1>Thùng rác</h1>
-      <p class="sub">Khôi phục trong ${d.days.trash} ngày; sau đó vào lưu trữ, Chủ họ/Quản trị khôi phục được. Dữ liệu lịch sử được giữ mãi.</p>
-      ${sec('Chờ duyệt xóa', by('pending'), 'Người có con cháu hoặc nhiều quan hệ: việc xóa cần một Chủ họ hoặc Quản trị khác duyệt.')}
+      <p class="sub">Khôi phục trong ${d.days.trash} ngày; sau đó vào lưu trữ, Chủ họ/Người quản lý khôi phục được. Dữ liệu lịch sử được giữ mãi.</p>
+      ${sec('Chờ duyệt xóa', by('pending'), 'Người có con cháu hoặc nhiều quan hệ: việc xóa cần một Chủ họ hoặc Người quản lý khác duyệt.')}
       ${trash.length ? sec('Đã xóa', trash) : '<p class="sub tr-empty">Thùng rác trống.</p>'}
-      ${d.can_archive ? sec('Lưu trữ', by('archive'), 'Chỉ Chủ họ, Quản trị thấy và khôi phục.') : ''}
+      ${d.can_archive ? sec('Lưu trữ', by('archive'), 'Chỉ Chủ họ, Người quản lý thấy và khôi phục.') : ''}
       ${d.can_archive && trash.length ? dangerZone([dangerButton('Dọn thùng rác', 'data-tr-archive="all"')], { note: 'Chuyển mọi mục trong Thùng rác vào lưu trữ.' }) : ''}`;
   };
   const load = async () => {
@@ -78,8 +78,8 @@ export function trashPage(main, { fam, isAdmin }) {
     if (b.dataset.trReject) return run(() => go('reject', 'Đã từ chối yêu cầu xóa'));
     if (b.dataset.trCancel) return run(() => go('cancel', 'Đã hủy yêu cầu xóa'));
     if (b.dataset.trApprove) return confirmDanger({ title: dangerLabel(`Xóa ${t.label}?`), lose: `Lý do của ${t.requested_by}: ${t.reason}`, restore: `Có thể khôi phục từ Thùng rác trong ${ST.d.days.trash} ngày.`, confirm: dangerLabel('Duyệt xóa'), onConfirm: () => go('approve', `Đã chuyển ${t.label} vào Thùng rác`) });
-    if (b.dataset.trArchive === 'all') return confirmDanger({ title: 'Dọn thùng rác?', lose: 'Mọi mục trong Thùng rác chuyển vào lưu trữ; chỉ Chủ họ, Quản trị khôi phục được.', restore: `Chủ họ, Quản trị khôi phục được.`, confirm: 'Dọn thùng rác', onConfirm: () => go('archive', 'Đã dọn thùng rác') });
-    if (b.dataset.trArchive) return confirmDanger({ title: `Chuyển “${t.label}” vào lưu trữ?`, lose: 'Mục này rời Thùng rác; chỉ Chủ họ, Quản trị khôi phục được.', restore: `Chủ họ, Quản trị khôi phục được.`, confirm: 'Chuyển vào lưu trữ', onConfirm: () => go('archive', 'Đã chuyển vào lưu trữ') });
+    if (b.dataset.trArchive === 'all') return confirmDanger({ title: 'Dọn thùng rác?', lose: 'Mọi mục trong Thùng rác chuyển vào lưu trữ; chỉ Chủ họ, Người quản lý khôi phục được.', restore: `Chủ họ, Người quản lý khôi phục được.`, confirm: 'Dọn thùng rác', onConfirm: () => go('archive', 'Đã dọn thùng rác') });
+    if (b.dataset.trArchive) return confirmDanger({ title: `Chuyển “${t.label}” vào lưu trữ?`, lose: 'Mục này rời Thùng rác; chỉ Chủ họ, Người quản lý khôi phục được.', restore: `Chủ họ, Người quản lý khôi phục được.`, confirm: 'Chuyển vào lưu trữ', onConfirm: () => go('archive', 'Đã chuyển vào lưu trữ') });
     if (b.dataset.trPurge) return confirmDanger({ title: dangerLabel(`Xóa vĩnh viễn “${t.label}”?`), lose: 'Dữ liệu của mục này bị xóa hẳn. Lịch sử sửa vẫn ghi lại việc xóa.', confirm: 'Xóa vĩnh viễn', typeName: t.label, onConfirm: () => go('purge', 'Đã xóa vĩnh viễn', { confirm: t.label }) });
   });
   void isAdmin;

@@ -245,7 +245,7 @@ async function warnDue() {
       if (!claim.rows.length) continue;
       const fam = { id: t.family_id, slug: t.slug, name: t.fam_name };
       await notify(fam, { kind: `warn_${stage}`, only: await warnRecipients(t.family_id, t.deleted_key), mailIfSet: true,
-        title: `Mục '${t.label}' sẽ bị xóa vĩnh viễn khỏi lưu trữ sau ${n} ngày.`, paras: [`Khôi phục (Chủ họ, Quản trị): ${D.publicUrl()}/#/${fam.slug}/thung-rac`] })
+        title: `Mục '${t.label}' sẽ bị xóa vĩnh viễn khỏi lưu trữ sau ${n} ngày.`, paras: [`Khôi phục (Chủ họ, Người quản lý): ${D.publicUrl()}/#/${fam.slug}/thung-rac`] })
         .catch((e) => console.error('trash warning failed:', e.message));
       sent[stage]++;
     }
@@ -356,7 +356,7 @@ function mount(app, d) {
       await audit(f.id, w, 'request', { person: req.params.id, trash: Number(r.trash.id) });
       notify(f, { kind: 'delete_request', personId: req.params.id, exceptEmail: w.email, only: r.others.length ? r.others : undefined, path: 'thung-rac',
         title: `${by} đề nghị xóa ${r.name}`, paras: [`Lý do: ${reason}`, `Ảnh hưởng: ${r.im.descendants} con cháu, ${r.im.relations} quan hệ, ${r.im.events} sự kiện.`,
-          r.others.length ? 'Cần một Chủ họ hoặc Quản trị khác duyệt.' : `Dòng họ chỉ có một người quản trị: việc xóa sẽ chạy sau ${DELAY_H} giờ nếu không hủy.`] }).catch(() => {});
+          r.others.length ? 'Cần một Chủ họ hoặc Người quản lý khác duyệt.' : `Dòng họ chỉ có một người quản lý: việc xóa sẽ chạy sau ${DELAY_H} giờ nếu không hủy.`] }).catch(() => {});
       return res.json({ ok: true, pending: true, trash_id: Number(r.trash.id), due_at: r.trash.due_at, needs: r.others.length ? 'approval' : 'delay' });
     }
     notify(f, { kind: 'person_deleted', personId: req.params.id, exceptEmail: w.email, title: `${r.name} đã được chuyển vào Thùng rác`, paras: [`Người xóa: ${by}`, `Lý do: ${reason}`, `Có thể khôi phục trong ${TRASH_DAYS} ngày.`] }).catch(() => {});
@@ -369,7 +369,7 @@ function mount(app, d) {
     const t = await tx(async (c) => {
       const t = await row(c, f, req.params.id);
       if (t.state !== 'pending') throw new HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
-      if (t.requested_key === actorKey(w)) throw new HttpError(403, 'Người đề nghị không tự duyệt được. Cần một Chủ họ hoặc Quản trị khác.');
+      if (t.requested_key === actorKey(w)) throw new HttpError(403, 'Người đề nghị không tự duyệt được. Cần một Chủ họ hoặc Người quản lý khác.');
       await deletePerson(c, f, t.item_id, { w: { email: t.requested_key }, by: t.requested_by, reason: t.reason, trashId: t.id });
       await c.query('update trash set decided_by=$2, decided_at=now() where id=$1', [t.id, actorName(w)]);
       await hist(c, t.person_id, 'approve', { kind: t.kind, label: t.label }, actorName(w));
@@ -393,7 +393,7 @@ function mount(app, d) {
     await tx(async (c) => {
       const t = await row(c, f, req.params.id);
       if (t.state !== 'pending') throw new HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
-      if (t.requested_key !== actorKey(w) && !top(w)) throw new HttpError(403, 'Chỉ người đề nghị, Chủ họ hoặc Quản trị hủy được.');
+      if (t.requested_key !== actorKey(w) && !top(w)) throw new HttpError(403, 'Chỉ người đề nghị, Chủ họ hoặc Người quản lý hủy được.');
       await c.query("update trash set state='cancelled', decided_by=$2, decided_at=now() where id=$1", [t.id, actorName(w)]);
       await hist(c, t.person_id, 'cancel', { kind: t.kind, label: t.label }, actorName(w));
     });
@@ -404,8 +404,8 @@ function mount(app, d) {
     const { f, w } = await role(req, 'editor');
     const t = await tx(async (c) => {
       const t = await row(c, f, req.params.id);
-      if (t.payload?.council && !top(w)) throw new HttpError(403, 'Người này được Biểu quyết gỡ: chỉ Chủ họ hoặc Quản trị khôi phục được.');
-      if (t.state === 'archive' && !top(w)) throw new HttpError(403, 'Mục trong lưu trữ: chỉ Chủ họ hoặc Quản trị khôi phục được.');
+      if (t.payload?.council && !top(w)) throw new HttpError(403, 'Người này được Biểu quyết gỡ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
+      if (t.state === 'archive' && !top(w)) throw new HttpError(403, 'Mục trong lưu trữ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
       if (!['trash', 'archive'].includes(t.state)) throw new HttpError(409, t.state === 'restored' ? 'Mục này đã được khôi phục.' : 'Mục này không còn khôi phục được.');
       if (ROLE_RANK[w.role] < ROLE_RANK[RESTORE_ROLE[t.kind]]) throw new HttpError(403, 'Tài khoản này chưa có quyền khôi phục mục này.');
       t.restored_by = actorName(w);

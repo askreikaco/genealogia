@@ -98,7 +98,7 @@ export const CLAIM_VI = {
   join_person_mine: "Người trong cây của tôi",
   join_person_other: "Người trong {family}",
   join_note: "Ghi chú (không bắt buộc)",
-  join_need_tree: "Bạn cần là Người quản lý, quản trị hoặc biên tập viên của một cây.",
+  join_need_tree: "Bạn cần là Người quản lý hoặc biên tập viên của một cây.",
   join_pick_both: "Chọn một người ở mỗi cây.",
   join_done: "Đã kết nối.",
   join_pending: "Đã gửi đề nghị. Đang chờ duyệt.",

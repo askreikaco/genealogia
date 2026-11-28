@@ -192,7 +192,7 @@ const famSelect = (id, val, list = S.scopeFams()) => `<select id="${id}" aria-la
 function famPicker(view, heading, lead, pred = () => true) {
   const used = S.getPrefs().fam_used || [];
   const recs = followedRecs().filter((f) => S.scopeFams().includes(f.id) && pred(f)).sort((a, b) => (used.indexOf(a.id) < 0 ? 1e9 : used.indexOf(a.id)) - (used.indexOf(b.id) < 0 ? 1e9 : used.indexOf(b.id)));
-  main.innerHTML = `<h1>${heading}</h1><p class="sub">${recs.length ? lead : 'Bạn chưa có quyền quản trị dòng họ nào.'}</p><div class="famrs">${recs.map((f) => famRowHtml(f, `#/${f.slug}/${view}`)).join('')}</div>`;
+  main.innerHTML = `<h1>${heading}</h1><p class="sub">${recs.length ? lead : 'Bạn chưa có quyền quản lý dòng họ nào.'}</p><div class="famrs">${recs.map((f) => famRowHtml(f, `#/${f.slug}/${view}`)).join('')}</div>`;
 }
 // theme: '' = follow system, 'light', 'dark'
 const themePref = () => S.getPrefs().theme || '';
@@ -893,7 +893,7 @@ function eventPage(pid) {
   const linkType = linked ? linked.type : '';
   const item = it || linked || eventPrefill({ types: f.types, q: f.q });
   const h = !id ? 'Thêm sự kiện' : direct ? 'Sửa sự kiện' : 'Góp ý sửa sự kiện';
-  main.innerHTML = `<h1>${esc(h)}</h1><div class="form-stack fp-form evpage"><p class="sub">${esc(p.data.name)}${direct ? '' : ' · Quản trị sẽ duyệt trước khi hiển thị.'}</p>`
+  main.innerHTML = `<h1>${esc(h)}</h1><div class="form-stack fp-form evpage"><p class="sub">${esc(p.data.name)}${direct ? '' : ' · Thành viên dòng họ sẽ xem và duyệt trước khi hiển thị.'}</p>`
     + evEditorHtml(item, { people: item.people || [], persons, id: id || '', page: true })
     + (id && direct ? dangerZone([dangerButton('Xóa sự kiện', 'data-evp-del')], { note: 'Xóa sự kiện khỏi dòng đời. Không thể hoàn tác.' }) : '')
     + '</div>';
@@ -907,7 +907,7 @@ function eventPage(pid) {
   root.querySelector('[data-evx-save]').onclick = async (e) => {
     const r = readEvx(root); if (r.error) return fail(r.error);
     const b = e.currentTarget; b.disabled = true;
-    try { const j = await evApiSave({ fam, p, kind: 'event', id, item: r.item, direct }); await done(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : 'Đã gửi góp ý. Quản trị sẽ duyệt.'); } catch (x) { b.disabled = false; fail(x.message); }
+    try { const j = await evApiSave({ fam, p, kind: 'event', id, item: r.item, direct }); await done(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : 'Đã gửi góp ý. Thành viên dòng họ sẽ xem và duyệt.'); } catch (x) { b.disabled = false; fail(x.message); }
   };
   main.querySelector('[data-evp-del]')?.addEventListener('click', () => confirmDanger({ title: 'Xóa sự kiện này?', lose: `Sự kiện “${headline(it)}” bị xóa khỏi dòng đời của ${p.data.name}.`, restore: 'Không thể hoàn tác. Lịch sử sửa vẫn ghi lại việc xóa.', confirm: 'Xóa vĩnh viễn', onConfirm: async () => { const j = await evApi('POST', `/api/events/${id}/delete?family=${encodeURIComponent(fam)}`, { op_id: evOpId() }); await done(''); undoToast('Đã xóa sự kiện · trong Thùng rác', async () => { await restoreTrash(fam, j.trash_id); evInvalidate(fam, p.id); await evLoad(fam, p.id, true).catch(() => {}); render(); }); } }));
 }
@@ -919,7 +919,7 @@ function evDialog({ kind, p, id = null, item = {}, title }) {
   const body = kind === 'event' ? evEditorHtml(item, { people: item.people || [], persons, id: id || '' })
     : storyEditorHtml(item, { summary: item.kind === 'tom_tat', persons: storyPickList(fam, p.id), people: item.people || [], photos: member });
   // a non-member's góp ý: who reviews it, and the join link
-  d.innerHTML = `<div class="form-stack"><h2>${esc(title)}</h2>${direct ? '' : member ? '<p class="sub">Quản trị sẽ duyệt trước khi hiển thị.</p>' : gopYNote(joinHrefOf(fam))}${body}</div>`;
+  d.innerHTML = `<div class="form-stack"><h2>${esc(title)}</h2>${direct ? '' : member ? '<p class="sub">Thành viên dòng họ sẽ xem và duyệt trước khi hiển thị.</p>' : gopYNote(joinHrefOf(fam))}${body}</div>`;
   document.body.append(d); d.showModal();
   if (kind === 'event') wireEvx(d.querySelector('[data-evx]'), persons, { fam });
   else if (item.kind !== 'tom_tat') wireEvx(d.querySelector('[data-stx]'), storyPickList(fam, p.id), {});
@@ -929,7 +929,7 @@ function evDialog({ kind, p, id = null, item = {}, title }) {
   const save = async (changes) => {
     try {
       const j = await evApiSave({ fam, p, kind, id, item: changes, direct });
-      close(); toast(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : member ? 'Đã gửi góp ý. Quản trị sẽ duyệt.' : PLUS_VI.toast_sent); if (direct) evInvalidate(fam, p.id); if (direct) await evLoad(fam, p.id, true).catch(() => {}); render(); return j;
+      close(); toast(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : member ? 'Đã gửi góp ý. Thành viên dòng họ sẽ xem và duyệt.' : PLUS_VI.toast_sent); if (direct) evInvalidate(fam, p.id); if (direct) await evLoad(fam, p.id, true).catch(() => {}); render(); return j;
     } catch (e) { fail(e.message); }
   };
   const evSave = d.querySelector('[data-evx-save]'); if (evSave) evSave.onclick = () => { const r = readEvx(d.querySelector('[data-evx]')); if (r.error) return fail(r.error); save(r.item); };
@@ -1174,7 +1174,7 @@ function evFormBody(st) {
     <div class="fev-add"><button type="button" class="btn ter sm" data-fev-add>+ Thêm sự kiện</button></div>
     <h4 class="tl-lbl">Câu chuyện</h4><div id="fst-list">${evStoryList(st)}</div><div id="fst-ed"></div>
     <div class="fev-add"><button type="button" class="btn ter sm" data-fst-add>+ Viết câu chuyện</button></div>
-    ${evDirect(st.fam) ? '' : '<p class="sub">Sự kiện và câu chuyện bạn thêm sẽ chờ quản trị duyệt.</p>'}</div>`;
+    ${evDirect(st.fam) ? '' : '<p class="sub">Sự kiện và câu chuyện bạn thêm sẽ chờ người quản lý duyệt.</p>'}</div>`;
 }
 function evFormLoad(st) {
   const k = evKey(st.fam, st.p.id); if (evPending.has(k)) return;
@@ -1725,11 +1725,11 @@ main.addEventListener('change', (e) => {
 });
 
 // ---------- members & roles (owner + admin) ----------
-const ROLE_LBL = { owner: 'Chủ họ', admin: 'Quản trị', editor: 'Biên tập', member: 'Thành viên', guest: 'Khách' };
+const ROLE_LBL = { owner: 'Chủ họ', admin: 'Người quản lý', editor: 'Biên tập viên', member: 'Thành viên', guest: 'Khách' };
 const ROLE_TAG = { owner: 'purple', admin: 'blue', editor: 'green', member: 'gray', guest: 'magenta' };
 const ROLE_DESC = [['owner', 'Toàn quyền, giao quyền.'], ['admin', 'Sửa trực tiếp, duyệt đóng góp, mời người.'], ['editor', 'Sửa trực tiếp, có lịch sử và hoàn tác.'], ['member', 'Xem thông tin riêng tư. Sửa = đề xuất chờ duyệt.'], ['guest', 'Chỉ xem được hồ sơ công khai. Đề xuất chờ duyệt.']];
 const roleTag = (r) => tag(ROLE_LBL[r] || r, { tone: ROLE_TAG[r] || 'gray' });
-// Roles the current user may hand out: only the owner sees Quản trị / Chủ họ.
+// Roles the current user may hand out: only the owner sees Người quản lý / Chủ họ.
 const roleChoices = (f = S.curFamily()) => (S.roleIn(f) === 'owner' ? ['owner', 'admin', 'editor', 'member'] : ['editor', 'member']);
 const roleSelect = (id, val, f = S.curFamily()) => `<select id="${id}" name="${id}" aria-label="Vai trò">${roleChoices(f).map((r) => `<option value="${r}" ${r === val ? 'selected' : ''}>${ROLE_LBL[r]}</option>`).join('')}</select>`;
 const mst = { q: '', role: '', fam: '' };
@@ -1741,7 +1741,7 @@ function claimText(m) {
   return 'Chưa có trong gia phả';
 }
 function members() {
-  if (!canAdminHere()) { main.innerHTML = `<h1>Thành viên &amp; quyền</h1><p class="sub">${S.isAll() ? 'Bạn chưa có quyền quản trị dòng họ nào.' : 'Chỉ Chủ họ và Quản trị xem được trang này.'}</p>`; return; }
+  if (!canAdminHere()) { main.innerHTML = `<h1>Thành viên &amp; quyền</h1><p class="sub">${S.isAll() ? 'Bạn chưa có quyền quản lý dòng họ nào.' : 'Chỉ Chủ họ và Người quản lý xem được trang này.'}</p>`; return; }
   const n = ROLE_DESC.length;
   main.innerHTML = `<h1>Thành viên &amp; quyền</h1>
     ${toolbar({ id: 'mq2', ph: 'Tìm theo tên hoặc email', val: mst.q, active: (mst.role ? 1 : 0) + (mst.fam ? 1 : 0), extra: `<button type="button" class="fbtn" id="minv" aria-label="Mời thành viên" title="Mời thành viên">${icon('invite')}</button>` })}
@@ -1836,7 +1836,7 @@ function join() {
   if (S.isAll()) { famPicker('join', 'Tham gia dòng họ', 'Chọn dòng họ muốn xin tham gia.'); return; }
   const a = S.myAccount();
   if (!a.email) {
-    main.innerHTML = `<h1>Tham gia dòng họ</h1>${card(`<p>Đăng nhập bằng Google để gửi yêu cầu tham gia. Quản trị sẽ duyệt.</p>
+    main.innerHTML = `<h1>Tham gia dòng họ</h1>${card(`<p>Đăng nhập bằng Google để gửi yêu cầu tham gia. Thành viên dòng họ sẽ duyệt.</p>
       ${a.google ? '<a class="btn" href="/api/auth/google?next=join">Đăng nhập bằng Google</a>' : '<p class="sub">Đăng nhập bằng Google chưa được bật.</p>'}`, { tag: 'section', cls: 'stack' })}`;
     return;
   }
@@ -1847,7 +1847,7 @@ function join() {
   }
   if (a.status === 'pending') {
     main.innerHTML = `<h1>Tham gia dòng họ</h1>${card(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      <h2>Đã gửi, chờ Quản trị duyệt</h2><p class="sub">Quản trị sẽ xem và duyệt yêu cầu. Quay lại trang này để xem kết quả. Trong lúc chờ, bạn xem được hồ sơ công khai.</p>`, { tag: 'section', cls: 'pstate', attrs: `aria-live="polite"` })}
+      <h2>Đã gửi, chờ Người quản lý duyệt</h2><p class="sub">Thành viên dòng họ sẽ xem và duyệt yêu cầu. Quay lại trang này để xem kết quả. Trong lúc chờ, bạn xem được hồ sơ công khai.</p>`, { tag: 'section', cls: 'pstate', attrs: `aria-live="polite"` })}
       <div class="form-stack">${idCard(a)}
         <div class="row btw fs-lead"><button type="button" class="btn gh" id="jback">Quay lại</button><button type="button" class="btn ter" id="jcancel">Huỷ yêu cầu</button></div></div>`;
     $('#jcancel').onclick = async () => { try { await S.cancelJoin(); await S.refreshMe(); render(); } catch (e) { alert(e.message); } };
@@ -1864,7 +1864,7 @@ function join() {
       <div class="jgroup fs-lead"><span class="fld-h">Bạn là ai trong gia phả?</span>
         <div class="jsug" id="jsug" role="listbox" aria-label="Gợi ý trong gia phả"></div></div>
       <div id="jrelw" class="fs-lead" hidden><label class="fld">Quan hệ với người đã chọn <select name="rel">${RELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label></div>
-      <p class="sub fs-lead">Quản trị sẽ xem yêu cầu này để duyệt. Thông tin riêng tư chỉ mở sau khi được duyệt.</p>
+      <p class="sub fs-lead">Thành viên dòng họ sẽ xem yêu cầu này để duyệt. Thông tin riêng tư chỉ mở sau khi được duyệt.</p>
       <p class="err fs-lead" id="jerr" hidden></p>
       <div class="row btw fs-lead"><button type="button" class="btn gh" id="jback">Quay lại</button><button class="btn" type="submit">Gửi yêu cầu</button></div>
     </form>`;
@@ -1874,7 +1874,7 @@ function join() {
     const hits = ho && ten ? searchPeople(M.all, `${ho} ${ten}`, { limit: 5 }) : [];
     const hint = !(ho && ten) ? '<span class="sub pad">Nhập họ và tên để xem gợi ý.</span>' : !hits.length ? '<span class="sub pad">Chưa thấy tên nào giống. Chọn dòng dưới nếu bạn chưa có trong gia phả.</span>' : '';
     $('#jsug').innerHTML = hint + hits.map((p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data) }, { variant: 'compact', on: pick === p.id, attrs: `role="option" aria-selected="${pick === p.id}" data-jpick="${p.id}"`, sub: esc(joinDesc(p)) })).join('')
-      + personItem({ name: 'Tôi chưa có trong gia phả' }, { variant: 'compact', sep: true, on: pick === 'none', attrs: `role="option" aria-selected="${pick === 'none'}" data-jpick="none"`, sub: esc('Quản trị sẽ xem và thêm bạn vào cây') });
+      + personItem({ name: 'Tôi chưa có trong gia phả' }, { variant: 'compact', sep: true, on: pick === 'none', attrs: `role="option" aria-selected="${pick === 'none'}" data-jpick="none"`, sub: esc('Thành viên dòng họ sẽ xem và thêm bạn vào cây') });
     $('#jrelw').hidden = !(pick && pick !== 'none');
   };
   form.addEventListener('input', paint);
@@ -1995,7 +1995,7 @@ function settings() {
 }
 // Ứng dụng AI đã kết nối: signed out, a line on what it is and a sign-in button; signed in, the apps (revoke with a confirm),
 // a "Kết nối ứng dụng AI" row that opens the connect sheet, and AI requests waiting for an admin.
-const AI_ROLE = { admin: 'quản trị', editor: 'biên tập', member: 'thành viên' };
+const AI_ROLE = { admin: 'người quản lý', editor: 'biên tập', member: 'thành viên' };
 const aiTitle = (r) => { const t = AI_ACT(r.payload, r.action); return t.charAt(0).toUpperCase() + t.slice(1); };
 const AI_ACT = (p, a) => ({ invite_member: `mời ${p.email} làm ${AI_ROLE[p.role] || p.role}`, change_role: `đổi ${p.name} thành ${AI_ROLE[p.role] || p.role}`, remove_member: `gỡ ${p.name}` })[a] || a;
 async function aiSection() {
@@ -2207,7 +2207,7 @@ function mineEdit(s, auto = false) {
   if (p) goForm({ kind: 'sua', p, patch, title, autoDraft: auto }); else goForm({ kind: 'them', patch, title, autoDraft: auto });
 }
 function mineWithdraw(s) {
-  confirmDanger({ title: 'Rút góp ý này?', lose: 'Quản trị sẽ không xem góp ý này nữa.', restore: 'Bạn có thể gửi lại sau.', confirm: 'Rút lại', onConfirm: async () => { await S.withdrawSuggestion(s.id); await loadMine(); } });
+  confirmDanger({ title: 'Rút góp ý này?', lose: 'Người quản lý sẽ không xem góp ý này nữa.', restore: 'Bạn có thể gửi lại sau.', confirm: 'Rút lại', onConfirm: async () => { await S.withdrawSuggestion(s.id); await loadMine(); } });
 }
 function mineRecovery() {
   const url = `${location.origin}/#mine?r=${S.encodeRecovery(S.receipts())}`;
@@ -2293,7 +2293,7 @@ const accCol = (i) => ACC_COL[Math.max(0, i) % ACC_COL.length];
 const activeAcc = () => (S.myAccounts().items || []).find((x) => x.active) || null;
 const accName = () => activeAcc()?.name || S.editorName() || '';
 const accWho = (a) => a.email || a.name;
-// One line per account: "Chủ họ · Họ Dương — Củ Chi". Several families: "Quản trị ở 2 dòng họ ›" expands to the list.
+// One line per account: "Chủ họ · Họ Dương — Củ Chi". Several families: "Người quản lý ở 2 dòng họ ›" expands to the list.
 function accMemLine(a) { const ms = a.memberships || []; return ms.length ? `${ROLE_LBL[ms[0].role] || ms[0].role} · ${ms[0].family.name}` : 'Chưa tham gia dòng họ nào'; }
 function accSummary(ms) { const top = TOP_ROLE.find((r) => ms.some((m) => m.role === r)); return `${ROLE_LBL[top] || ''} ở ${ms.length} dòng họ`; }
 function accRowHtml(a, i) {
@@ -2621,11 +2621,11 @@ function fpSections(st) {
   let out = `<div class="fgrid fp-main">${fpEssentials(st)}</div>`;
   if (st.p && !st.patch) out += `<div class="acc-group">${accItem({ id: 'su', title: 'Sự kiện & câu chuyện' })}</div>`; // events and stories: members' and editors' people (not new people)
   out += `<div class="fp-fold" data-fp-fold>${moreFold(FORMS_VI.more, fpFoldBody(st), fpFoldOpen(st), { disc: true })}</div>`;
-  if (st.patch) out += `${card(`<h3 class="fp-h">Ghi chú</h3><div class="fgrid"><label class="fld wide">Ghi chú (cho quản trị)<input name="suggest_note" maxlength="1000" autocomplete="off" value="${fpE(st.patch.note)}"></label></div>`, { tag: 'section', cls: 'fp-sec' })}`;
+  if (st.patch) out += `${card(`<h3 class="fp-h">Ghi chú</h3><div class="fgrid"><label class="fld wide">Ghi chú (cho người quản lý)<input name="suggest_note" maxlength="1000" autocomplete="off" value="${fpE(st.patch.note)}"></label></div>`, { tag: 'section', cls: 'fp-sec' })}`;
   if (st.contrib) out += `${card(`<h3 class="fp-h">Người góp ý</h3><div class="fgrid">
       <label class="fld">Tên của bạn<input name="by_name" maxlength="80" autocomplete="name"></label>
-      <label class="fld">SĐT / Email (để quản trị liên hệ)<input name="by_contact" maxlength="200" autocomplete="off"></label>
-      <label class="fld wide">Ghi chú (cho quản trị)<input name="suggest_note" maxlength="1000" autocomplete="off"></label></div>
+      <label class="fld">SĐT / Email (để người quản lý liên hệ)<input name="by_contact" maxlength="200" autocomplete="off"></label>
+      <label class="fld wide">Ghi chú (cho người quản lý)<input name="suggest_note" maxlength="1000" autocomplete="off"></label></div>
       <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>`, { tag: 'section', cls: 'fp-sec' })}`;
   return out;
 }
@@ -3000,11 +3000,11 @@ function formPage(arg) {
   main.innerHTML = `<h1>${esc(h)}</h1>
     <h1 class="keep fp-name">${esc(name)}</h1>
     ${st.title ? `<p class="sub">${esc(st.title)}</p>` : ''}
-    ${suggest && !patch && !S.signedIn() ? `<div class="ntc fp-guest" role="note"><b>Bạn chưa đăng nhập</b><span class="sub">Sửa của bạn sẽ gửi thành góp ý, quản trị duyệt trước khi hiện. Đăng nhập để theo dõi góp ý của mình, và sửa trực tiếp khi được cấp quyền.</span>
+    ${suggest && !patch && !S.signedIn() ? `<div class="ntc fp-guest" role="note"><b>Bạn chưa đăng nhập</b><span class="sub">Sửa của bạn sẽ gửi thành góp ý, người quản lý duyệt trước khi hiện. Đăng nhập để theo dõi góp ý của mình, và sửa trực tiếp khi được cấp quyền.</span>
       <div class="row wrap"><button type="button" class="btn sm" data-fp-login>Đăng nhập</button><button type="button" class="btn gh sm" data-fp-guest-x>Tiếp tục góp ý</button></div></div>` : ''}
     <form id="fpform" class="form-stack fp-form" novalidate>
       ${famField}
-      <p class="sub" id="fpnote"${suggest && S.signedIn() ? '' : ' hidden'}>Quản trị sẽ duyệt góp ý trước khi hiện.</p>
+      <p class="sub" id="fpnote"${suggest && S.signedIn() ? '' : ' hidden'}>Thành viên dòng họ sẽ duyệt góp ý trước khi hiện.</p>
       ${fpSections(st)}
       <p class="err" role="alert" hidden></p>
     </form>
@@ -3079,7 +3079,7 @@ function formPage(arg) {
         const note = (f.get('suggest_note') || '').trim();
         try { await S.updateSuggestion(patch.id, { changes: next, note }); }
         catch (x) { if (!fpNet(x)) throw x; return fpQueue({ type: 'update', id: patch.id, changes: next, note, label: 'Sửa góp ý' }, st); }
-        await S.draftDelete(st.draftKey); formDirty = false; toast('Đã lưu góp ý. Vẫn chờ quản trị duyệt.'); location.hash = hf('mine'); return;
+        await S.draftDelete(st.draftKey); formDirty = false; toast('Đã lưu góp ý. Vẫn chờ người quản lý duyệt.'); location.hash = hf('mine'); return;
       }
       const out = {};
       for (const [k, v] of Object.entries(vals)) if (differs(k, d, v)) out[k] = v;
@@ -3479,14 +3479,14 @@ function famSettings() {
         <label class="fld">Chữ Hán<input name="han" value="${esc(f.han || '')}" maxlength="20"></label>
         <label class="fld">Quê quán<input name="place" value="${esc(f.place || '')}" maxlength="120"></label>
         <div class="row end"><button class="btn">Lưu thông tin</button></div><p class="err" hidden></p></form>`
-        : `${famRowsHtml([['Tên', f.name], ['Chữ Hán', f.han], ['Quê quán', f.place]])}<p class="sub">Chỉ Chủ họ và Quản trị sửa được.</p>`}
+        : `${famRowsHtml([['Tên', f.name], ['Chữ Hán', f.han], ['Quê quán', f.place]])}<p class="sub">Chỉ Chủ họ và Người quản lý sửa được.</p>`}
     `, { variant: 'card' })}
     ${admin ? emblemField(f) : ''}
     ${clanCard(f, admin)}
     ${SN.originCardHtml(f, admin)}
     ${section('Ai thấy', `
       ${VIS_OPTS.map(([v, l, d]) => `<label class="radio fvis"><input type="radio" name="vis" value="${v}" ${f.visibility === v ? 'checked' : ''}${disabled}> <span><b>${l}</b><span class="sub">${d}</span></span></label>`).join('')}
-      ${admin ? '' : '<p class="sub">Chỉ Chủ họ và Quản trị đổi được.</p>'}
+      ${admin ? '' : '<p class="sub">Chỉ Chủ họ và Người quản lý đổi được.</p>'}
     `, { variant: 'card' })}
     ${LV.livingFamilyCard(f, admin)}
     ${CN.voteRuleCard(own)}
@@ -3610,7 +3610,7 @@ function gedSheet(slug, content, pv) {
 }
 // Người kế nhiệm (sub-page of Cài đặt dòng họ): trusted contacts, inactivity term, death report, claims. Admins only.
 function successionPage() {
-  if (!S.isAdmin()) { main.innerHTML = '<h1>Người kế nhiệm</h1><p class="sub">Chỉ Chủ họ và Quản trị xem được trang này.</p>'; return; }
+  if (!S.isAdmin()) { main.innerHTML = '<h1>Người kế nhiệm</h1><p class="sub">Chỉ Chủ họ và Người quản lý xem được trang này.</p>'; return; }
   main.innerHTML = `<h1>Người kế nhiệm</h1>${card(`<div id="succ-settings"><p class="sub">Đang tải…</p></div>`, { attrs: `id="succ-card"` })}`;
   SUC.paintSettings(S.curFamily());
 }

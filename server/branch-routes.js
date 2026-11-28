@@ -53,7 +53,7 @@ function mount(app, d) {
   // How many people the branch would hold, for the create sheet.
   app.get('/api/branch-trees/preview', H(async (req, res) => {
     const { home, w } = await rootAuth(req);
-    if (!top(w)) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị của cây này tạo được cây nhánh.'); }
+    if (!top(w)) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý của cây này tạo được cây nhánh.'); }
     const root = await homeRoot(home.id, req.query.person);
     const rel = await REL.readRel(pool, home.id, true);
     res.set('Cache-Control', 'no-store');
@@ -64,7 +64,7 @@ function mount(app, d) {
   app.post('/api/branch-trees', H(async (req, res) => {
     const b = req.body || {};
     const { home, w } = await rootAuth(req);
-    if (!top(w)) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị của cây này tạo được cây nhánh.'); }
+    if (!top(w)) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý của cây này tạo được cây nhánh.'); }
     needEmail(w);
     const root = await homeRoot(home.id, b.person);
     const name = BR.cleanName(b.name) || BR.cleanName(`Nhánh ${nameOf(root.data)}`);
@@ -111,7 +111,7 @@ function mount(app, d) {
     if (!br || !br.branch_home) throw new HttpError(404, 'Không tìm thấy cây nhánh.');
     const w = await who(req, br.id);
     const hw = await who(req, br.branch_home);
-    if (!(top(w) || top(hw))) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị của cây nhánh hay cây gốc gỡ được.'); }
+    if (!(top(w) || top(hw))) { needEmail(w); throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý của cây nhánh hay cây gốc gỡ được.'); }
     const client = await pool.connect();
     try {
       await client.query('begin');

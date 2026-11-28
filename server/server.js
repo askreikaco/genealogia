@@ -1152,11 +1152,11 @@ app.put('/api/me/prefs', H(async (req, res) => {
 
 // ---- join + members (per family; roles: owner > admin > editor > member; guest = no active row) ----
 const RELATIONS = ['self', 'child_of', 'spouse_of', 'grandchild_of'];
-const actorName = (w) => w.editor || w.name || w.email || 'quản trị';
+const actorName = (w) => w.editor || w.name || w.email || 'người quản lý';
 const personExists = async (id, famId) => { const { rows } = await pool.query('select 1 from persons where id=$1 and not deleted and family_id=$2', [id, famId]); return rows.length > 0; };
 // Only the owner may hand out or take away admin / owner rights.
 function checkRoleChange(actor, from, to) {
-  if ((isTop(to) || isTop(from)) && actor.role !== 'owner') throw new HttpError(403, 'Chỉ Chủ họ mới đổi được vai trò Quản trị hoặc Chủ họ.');
+  if ((isTop(to) || isTop(from)) && actor.role !== 'owner') throw new HttpError(403, 'Chỉ Chủ họ mới đổi được vai trò Người quản lý hoặc Chủ họ.');
 }
 const memberId = (req) => { const id = Number(req.params.id); if (!Number.isInteger(id) || id < 1) throw new HttpError(404, 'Không tìm thấy thành viên.'); return id; };
 const pick = (r) => (r.rows[0] || null);
@@ -1348,7 +1348,7 @@ app.patch('/api/families/:ref', H(async (req, res) => {
   if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
   const w = await who(req, f.id);
   if (!isTop(w.role)) {
-    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị mới sửa được thông tin dòng họ.');
+    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý mới sửa được thông tin dòng họ.');
     throw new HttpError(401, 'Cần đăng nhập để sửa.');
   }
   const b = req.body || {};
@@ -1426,7 +1426,7 @@ app.put('/api/families/:ref/emblem', express.raw({ type: EMBLEM_TYPES, limit: EM
   if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
   const w = await who(req, f.id);
   if (!isTop(w.role)) {
-    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị mới đổi biểu tượng.');
+    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý mới đổi biểu tượng.');
     throw new HttpError(401, 'Cần đăng nhập để đổi biểu tượng.');
   }
   const mime = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
@@ -1441,7 +1441,7 @@ app.delete('/api/families/:ref/emblem', H(async (req, res) => {
   if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
   const w = await who(req, f.id);
   if (!isTop(w.role)) {
-    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Quản trị mới đổi biểu tượng.');
+    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý mới đổi biểu tượng.');
     throw new HttpError(401, 'Cần đăng nhập để đổi biểu tượng.');
   }
   await pool.query('delete from family_emblems where family_id = $1', [f.id]);

@@ -51,7 +51,7 @@ const optHtml = (x) => calmRow({ attrs: `role="option" data-place="${x.id}"`, de
 
 // The last row of the results: add what was typed as a new place (pending; open data is looked up in the background).
 const newRow = (q) => calmRow({ attrs: 'data-new-place', dense: true, trailing: 'none', title: `Thêm “${q}” làm địa danh mới`,
-  subtitle: 'Chờ Chủ họ hoặc Quản trị xác minh. Thông tin thêm được tìm từ dữ liệu mở.' });
+  subtitle: 'Chờ Chủ họ hoặc Người quản lý xác minh. Thông tin thêm được tìm từ dữ liệu mở.' });
 function newForm(res, q) {
   res.innerHTML = `<div class="pl-new form-stack"><label>Tên địa danh<input data-new-name value="${esc(q)}" maxlength="120"></label>
     <label>Loại<select data-new-kind>${Object.entries(KIND).filter(([k]) => k !== 'country').map(([k, l]) => `<option value="${k}" ${k === 'commune' ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>

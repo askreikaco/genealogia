@@ -10,7 +10,7 @@ export const LIVING_VIS_VI = Object.freeze({
   "self_opt_names": "Hiện tên",
   "self_hint": "Ngày tháng, ảnh, nơi sống và liên hệ luôn được ẩn với người ngoài họ.",
   "confirm_title": "Hiện tên người còn sống?",
-  "fam_only_owner": "Chỉ Chủ họ và Quản trị đổi được.",
+  "fam_only_owner": "Chỉ Chủ họ và Người quản lý đổi được.",
   "self_only_linked": "Chỉ người được liên kết, người quản lý hoặc thiết bị của người này đổi được.",
   "saved": "Đã lưu."
 });

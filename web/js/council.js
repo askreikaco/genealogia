@@ -16,7 +16,7 @@ async function api(method, url, body) {
 const WHY = { 'not-mine': 'Chỉ người tạo hồ sơ mới dùng được.', 'too-old': 'Chỉ dùng được trong 24 giờ sau khi tạo hồ sơ.', 'has-links': 'Hồ sơ đã có quan hệ, sự kiện hoặc câu chuyện.' };
 const days = (n) => (n === 1 ? '1 ngày' : `${n} ngày`);
 
-const ROLE = { owner: 'Chủ họ', admin: 'Quản trị', editor: 'Biên tập', member: 'Thành viên' };
+const ROLE = { owner: 'Chủ họ', admin: 'Người quản lý', editor: 'Biên tập viên', member: 'Thành viên' };
 const IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -27,8 +27,8 @@ const IC = {
 };
 const ico = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 const RULE_OPTS = {
-  council: { label: 'Chủ họ và Quản trị', help: 'Mặc định. Chủ họ và Quản trị đang hoạt động bỏ phiếu.' },
-  council_editors: { label: 'Chủ họ, Quản trị và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.' },
+  council: { label: 'Chủ họ và Người quản lý', help: 'Mặc định. Chủ họ và Người quản lý đang hoạt động bỏ phiếu.' },
+  council_editors: { label: 'Chủ họ, Người quản lý và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.' },
   members: { label: 'Mọi thành viên đã tham gia từ 90 ngày', help: 'Mọi thành viên đang hoạt động và đã tham gia từ 90 ngày trở lên.' },
 };
 const dmy = (iso) => { const x = new Date(iso); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
@@ -81,7 +81,7 @@ export function voteCard(d, { hf } = {}) {
   const meta = open
     ? `<p class="vc-meta"><span>Lý do: ${esc(d.reason)}</span> · ${ico('clock')}<span>còn ${days(d.days_left)}</span></p>`
     : `<p class="vc-meta"><span>Lý do: ${esc(d.reason)}</span> · <span>${d.state === 'passed' ? 'Đã thông qua' : 'Không đạt'}</span></p>`;
-  const rule = `<p class="vc-rule">${ico('info')}<span>${d.solo ? 'Một Chủ họ hoặc Quản trị' : 'Cần 2/3'} · hết hạn ${dmy(d.closes_at)}</span></p>`;
+  const rule = `<p class="vc-rule">${ico('info')}<span>${d.solo ? 'Một Chủ họ hoặc Người quản lý' : 'Cần 2/3'} · hết hạn ${dmy(d.closes_at)}</span></p>`;
   // One row, three equal buttons, the same style before voting. After voting the chosen one is filled; tapping another changes it.
   const choices = `${choiceRow({ label: 'Bỏ phiếu', icon: ico, items: [
       { word: 'Đồng ý', icon: 'check', tone: 'yes', on: d.mine === 'yes', attrs: `data-dec-yes="${d.id}"` },
@@ -110,7 +110,7 @@ export async function openRemoval({ p, fam, onDone }) {
     ? `<p class="dcs-off">Đang có đề nghị gỡ người này. <a href="#/${encodeURIComponent(fam)}/bieu-quyet">Xem trong Biểu quyết</a></p>` : '';
   const quickOpt = o.quick.ok ? `<section class="dcs-opt"><h3>Nhập nhầm</h3><p class="sub">Hồ sơ bạn vừa tạo trong 24 giờ, chưa có quan hệ, sự kiện hay câu chuyện. Vào Thùng rác, hoàn tác được.</p>
         <button type="button" class="btn ter" data-dcs-quick>Nhập nhầm: gỡ ngay</button></section>` : '';
-  const voteOpt = `<section class="dcs-opt"><h3>Đề nghị gỡ</h3>${o.quick.ok ? `<p class="sub">Chủ họ và Quản trị biểu quyết trong 7 ngày. Cần 2/3 đồng ý và ít nhất ${Math.min(2, o.voters - 1)} phiếu khác ngoài bạn.</p>` : '<p class="sub">Chủ họ và Quản trị biểu quyết trong 7 ngày: cần 2/3 đồng ý.</p>'}${pending}
+  const voteOpt = `<section class="dcs-opt"><h3>Đề nghị gỡ</h3>${o.quick.ok ? `<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày. Cần 2/3 đồng ý và ít nhất ${Math.min(2, o.voters - 1)} phiếu khác ngoài bạn.</p>` : '<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày: cần 2/3 đồng ý.</p>'}${pending}
         <form data-dcs-vote ${o.decision ? 'hidden' : ''}><label>Lý do (bắt buộc)<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
         <button type="submit" class="btn">Gửi đề nghị gỡ</button></form></section>`;
   const heading = o.quick.ok ? `Chọn cách xử lý: ${esc(o.name)}` : `Đề nghị gỡ ${esc(o.name)}`;
@@ -133,7 +133,7 @@ export async function openRemoval({ p, fam, onDone }) {
     const reason = ev.currentTarget.reason.value.trim();
     try {
       await api('POST', `/api/persons/${encodeURIComponent(p.id)}/removal?${q(fam)}`, { kind: 'vote', reason });
-      close(); toast('Đã gửi đề nghị. Chủ họ và Quản trị sẽ biểu quyết.'); await onDone?.();
+      close(); toast('Đã gửi đề nghị. Chủ họ và Người quản lý sẽ biểu quyết.'); await onDone?.();
     } catch (e) { toast(e.message); }
   });
   d.showModal();
@@ -148,7 +148,7 @@ export async function decisionsPage(main, { fam }) {
     catch (e) { main.innerHTML = `<h1>Biểu quyết</h1><p class="sub">${esc(e.message)}</p>`; return; }
     const open = (j?.decisions || []).filter((x) => x.state === 'open'); const done = (j?.decisions || []).filter((x) => x.state !== 'open');
     main.innerHTML = `<h1>Biểu quyết</h1>
-      <p class="sub">Việc của dòng họ, do Chủ họ và Quản trị quyết định. Mỗi đề nghị có thời hạn 7 ngày.</p>
+      <p class="sub">Việc của dòng họ, do Chủ họ và Người quản lý quyết định. Mỗi đề nghị có thời hạn 7 ngày.</p>
       <h2 class="mg-h">Đang biểu quyết</h2>${open.length ? open.map((x) => voteCard(x)).join('') : '<p class="sub">Không có đề nghị nào đang mở.</p>'}
       <h2 class="mg-h">Đã kết thúc</h2>${done.length ? done.map((x) => voteCard(x)).join('') : '<p class="sub">Chưa có biểu quyết nào kết thúc.</p>'}`;
     bind(main, fam, paint);

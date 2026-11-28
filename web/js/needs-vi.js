@@ -4,7 +4,7 @@ export const NEEDS_VI = {
   section_review: "Cần xem lại",
   section_needs: "Cần bổ sung thông tin",
   needs_intro: "Người còn thiếu năm sinh, hoặc năm mất khi đã mất. Xếp theo ước tính hẹp nhất trước.",
-  review_intro: "Chỉ quản trị và biên tập viên thấy mục này.",
+  review_intro: "Chỉ người quản lý và biên tập viên thấy mục này.",
   rule_year_conflict: "Năm sinh mâu thuẫn với người thân",
   rule_possible_duplicate: "Có thể trùng: cùng tên, cùng cha hoặc mẹ",
   rule_missing_sex: "Chưa có giới tính",
