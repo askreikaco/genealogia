@@ -1153,3 +1153,22 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .est-why summary{cursor:pointer;color:var(--c-text-2)}
 .est-why-line{display:block}
 .cs-detail{margin-top:var(--sp-2)}
+/* Governance G3 (gov-g3.js): the badge, the lock notice, the vote sheet, the Thảo luận tab */
+.g3-badge-row{margin:var(--sp-2) 0}
+.g3-badge{display:inline-block;background:var(--c-accent-soft);color:var(--c-accent);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3);font-weight:600}
+.g3-lock{margin:var(--sp-3) 0}
+.g3-lock .btn{margin-top:var(--sp-2)}
+.g3-on{color:var(--c-ok);font-weight:600}
+.g3-vote{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0}
+.g3-threads{list-style:none;padding:0;margin:var(--sp-3) 0;display:grid;gap:var(--sp-2)}
+.g3-thread{display:grid;gap:var(--sp-3);margin-top:var(--sp-4)}
+.g3-thread h3{margin:0}
+.g3-comments{list-style:none;padding:0;margin:0;display:grid;gap:var(--sp-3)}
+.g3-c{background:var(--c-layer);border-left:var(--bw-strong) solid var(--c-border);padding:var(--sp-3) var(--sp-4);display:grid;gap:var(--sp-1)}
+.g3-c.hid{border-left-color:var(--c-warn)}
+.g3-c p{margin:0;white-space:pre-line}
+.g3-med{background:var(--c-accent-soft);color:var(--c-accent);border-radius:var(--r-pill);padding:0 var(--sp-2);margin-left:var(--sp-1)}
+.g3-hidden{font-style:italic}
+.g3-compose{display:grid;gap:var(--sp-2)}
+.g3-compose textarea{width:100%;min-height:var(--sz-field)}
+.g3-pick{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0;max-height:var(--sz-dialog);overflow:auto}

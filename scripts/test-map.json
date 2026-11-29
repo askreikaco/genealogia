@@ -26,6 +26,27 @@
         "test/e2e/gov-g2.test.js"
       ]
     },
+    "governance-g3": {
+      "paths": [
+        "server/gov-g3.js",
+        "server/gov-g3-rules.js",
+        "server/migrations/057_governance_g3.sql",
+        "server/gov-g2-rules.js",
+        "server/server.js",
+        "server/test/gov-g3-rules.test.js",
+        "server/test/gov-g3-api.test.js",
+        "web/js/gov-g3.js",
+        "web/js/gov-vi.js",
+        "web/js/app.js",
+        "web/js/store.js",
+        "web/app.css",
+        "web/sw.js",
+        "test/e2e/gov-g3.test.js"
+      ],
+      "e2e": [
+        "test/e2e/gov-g3.test.js"
+      ]
+    },
     "governance-g1": {
       "paths": [
         "server/gov-routes.js",

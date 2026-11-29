@@ -717,6 +717,9 @@ async function applyOp(client, op, byUser, famId) {
   const cur = await client.query('select data, field_ts, deleted from persons where id=$1 for update', [op.id]);
   const m = mergeOp(cur.rows[0], op);
   if (m.changes.length) {
+    // G3: a field whose change is its third flip in seven days locks (gov-g3.js); decided before this change is recorded
+    const lockNow = [];
+    for (const c of m.changes) if (await GOV3.lockDueFor(client, famId, op.id, c.field, c.new)) lockNow.push(c.field);
     await client.query(
       `insert into persons (id, data, field_ts, deleted, updated_by, family_id) values ($1,$2,$3,$4,$5,$6)
        on conflict (id) do update set data=$2, field_ts=$3, deleted=$4, updated_by=$5, updated_at=now(), version=nextval('persons_version')`,
@@ -725,6 +728,7 @@ async function applyOp(client, op, byUser, famId) {
       await client.query('insert into history (person_id, field, old_value, new_value, by_user, reason) values ($1,$2,$3,$4,$5,$6)',
         [op.id, c.field, JSON.stringify(c.old), JSON.stringify(c.new), byUser, reasonOf(op.reason) || null]);
     }
+    if (lockNow.length) await GOV3.lockFields(client, famId, op.id, lockNow, m.data?.name);
     // the photo field goes through the gallery (gallery.js): it becomes the profile photo, data.photo follows it
     if (m.changes.some((c) => c.field === 'photo')) await require('./gallery').syncPhotoField(client, famId, op.id, m.data.photo, byUser);
   }
@@ -794,6 +798,18 @@ app.post('/api/ops', opsGate, async (req, res, next) => {
       if (op.fields && op.fields._deleted === true) { rejected.push({ op_id: op.op_id, reason: 'Xóa người cần lý do: dùng “Xóa người này” (đi qua Thùng rác).' }); continue; }
       const pf = await client.query('select family_id from persons where id=$1', [op.id]);
       if (pf.rows[0] && pf.rows[0].family_id !== f.id) { rejected.push({ op_id: op.op_id, reason: 'Người này không thuộc dòng họ này.' }); continue; }
+      // G3: a verified profile, or a locked field, takes this change as a góp ý; managers and curators apply it directly
+      const gated = op.fields && typeof op.fields === 'object' ? await GOV3.gatedFields(pool, f.id, op.id, Object.keys(op.fields), w) : [];
+      if (gated.length) {
+        const sub = Object.fromEntries(gated.map((k) => [k, op.fields[k]]));
+        const cur = (await pool.query('select data from persons where id=$1', [op.id])).rows[0]?.data || {};
+        await pool.query(`insert into suggestions (person_id, changes, note, by_name, by_contact, ip_hash, receipt_hash, account_email, base, family_id, change_reason, pledged)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [op.id, sub, 'Hồ sơ đang được bảo vệ (đã xác minh hoặc mục bị khóa)', actorName(w), w.email || '', '',
+          crypto.randomBytes(16).toString('hex'), String(w.email || '').trim().toLowerCase(), baseOf(cur, sub), f.id, reasonOf(op.reason) || null, false]);
+        for (const k of gated) delete op.fields[k];
+        rejected.push({ op_id: op.op_id, reason: `Mục ${gated.join(', ')} đang được bảo vệ: thay đổi đã gửi thành góp ý để dòng họ duyệt.` });
+        if (!Object.keys(op.fields).length) continue;
+      }
       await client.query('begin');
       try {
         // A manager writing on behalf of a person (x-act-as, elder-routes.js): the history says so.
@@ -1589,6 +1605,8 @@ const GOV = require('./gov-routes'); // Governance G1: pledge, watch a profile, 
 GOV.mount(app, { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite });
 const GOV2 = require('./gov-g2'); // Governance G2: trusted people per profile, reputation, thresholds, the curator vote
 GOV2.mount(app, { pool, who, famOf, canRead, H, HttpError, readSession });
+const GOV3 = require('./gov-g3'); // Governance G3: Đã xác minh by vote, the three-flip field lock, discussion threads, mediators
+GOV3.mount(app, { pool, who, famOf, canRead, H, HttpError, sameSite });
 const claimApi = require('./claim-routes').mount(app, { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl: mail.publicUrl }); // Nhận quản lý (claim-routes.js)
 mountSuccession(app, { pool, who, readSession, findFamily, canRead, ROLE_RANK, claims: claimApi });
 // "Same person" links between family trees (links-routes.js).
@@ -1783,6 +1801,7 @@ if (require.main === module) {
   // Join links (PR B2) settle in the same sweep: a link whose 30-day notice ended with no objection is accepted (claim-engine.js settleLinks).
   const claimTick = () => claimApi.settleClaims(Date.now()).then((st) => (st.granted || st.rejected || st.trial_ended) && console.log('claims settle', JSON.stringify(st)))
     .then(() => GOV2.settleMotions(pool, Date.now()).then((st) => (st.granted || st.removed || st.rejected) && console.log('curator votes settle', JSON.stringify(st)))) // G2
+    .then(() => GOV3.settleVerify(pool, Date.now()).then((st) => (st.granted || st.removed || st.rejected) && console.log('verify votes settle', JSON.stringify(st)))) // G3
     .then(() => settleLinks(pool, Date.now()).then((st) => st.accepted && console.log('links settle', JSON.stringify(st))))
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);

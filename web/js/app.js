@@ -80,6 +80,7 @@ import { followBannerHtml, followPage } from './follow.js';
 import { fedMineInto } from './fed-suggest.js'; // F2: góp ý sent from a copy, in Góp ý của tôi
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
 import { GOV_VI as GOVV } from './gov-vi.js';
+import * as GG3 from './gov-g3.js'; // G3: Đã xác minh (vote sheet, badge), field locks, Thảo luận tab, mediators on Cài đặt
 import * as GG2 from './gov-g2.js'; // G2: người tin cậy, Góp ý của tôi (đóng góp được nhận), ngưỡng, Người hiệu đính // G1: Lý do / nguồn, theo dõi hồ sơ, cam kết
 import { ensurePledge } from './pledge.js';
 import * as WT from './watch.js';
@@ -599,6 +600,7 @@ function rowMenu(id, anchor, ctx = '') {
     ...(prof && !isCopy(p.fam || S.curFamily()) ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) && CLM.trustedCan(id) ? [['trusted', GOVV.trust_menu]] : []), // G2: Người tin cậy (managers only)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) ? [['watch', WT.isWatched(p.fam || S.curFamily(), id) ? GOVV.watch_off : GOVV.watch_on]] : []), // G1: Theo dõi hồ sơ
+    ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) ? [['verify', GOVV.verify_menu]] : []), // G3: Đã xác minh (vote sheet)
     ...(S.signedIn() ? elder.MENU_ITEMS : []),
     ...(ed ? [...(prof ? profRelItems(p) : [['edit', 'Sửa thông tin'], ['parent', 'Thêm cha / mẹ'], ['child', 'Thêm con'], ['spouse', 'Thêm vợ / chồng'], ['sibling', 'Thêm anh chị em']]), ['xlink', 'Liên kết với người ở cây khác'], ['xfed', 'Cùng một người với người ở máy chủ khác'], ['xvar', 'Thêm giá trị từ nguồn khác'], ['flag', 'Đánh dấu cần xác minh'], ['delete', dangerLabel('Gỡ khỏi gia phả…')]]
       : [...(prof ? [] : [['suggest', 'Sửa']]), ['login', 'Đăng nhập để sửa']])];
@@ -616,6 +618,7 @@ function act(k, id) {
   else if (k === 'history') historyDialog(id);
   else if (k === 'watch') toggleWatch(p.fam || S.curFamily(), id);
   else if (k === 'trusted') GG2.openTrusted(p.fam || S.curFamily(), id, p.data.name); // G2
+  else if (k === 'verify') GG3.openVerify(p.fam || S.curFamily(), id, p.data.name, { onChange: () => {}, onThread: () => document.querySelector('[data-g3-thread]')?.scrollIntoView({ block: 'start' }) }); // G3
   else if (k === 'login') loginDialog();
   else if (k === 'claim_self' || k === 'claim_desc') { if (!S.signedIn()) loginDialog(); else CLM.openPersonClaim(id, k === 'claim_desc' ? 'desc' : 'self', p.data.name, p.fam || S.curFamily()); }
   else if (elder.MENU_ITEMS.some(([x]) => x === k)) elder.personAct(k, id);
@@ -680,12 +683,16 @@ function person(id) {
   main.innerHTML = `<div class="prof">${d.photo ? `<img src="${esc(d.photo)}" alt="" class="photo">` : ''}<div><div class="row wrap">${sp ? `${tag(`${esc(inLaw(p))}`, { tone: 'purple' })}` : `${tag(`Đời ${d.gen || '?'}`, { tone: 'blue' })}`}${SEX_LABEL[d.sex] ? `<span class="tag gray sxtag">${sexMark(d.sex)}${SEX_LABEL[d.sex]}</span>` : ''}${d.sid ? `<button type="button" class="tag gray pcode" data-copy-code="${esc(formatSid(d.sid))}" title="${esc(SID_HELP)} Bấm để chép." aria-label="Mã người ${esc(formatSid(d.sid))}. Bấm để chép.">${esc(formatSid(d.sid))}</button>` : ''}${br ? `${tag(`Chi ${esc(rank(br.data))} ${esc(br.data.name)}`, { tone: 'gray' })}` : ''}${S.myPersonId() === id ? '<span class="tag green">Đây là bạn</span>' : ''}</div>
    <h1 class="big keep">${esc(rank(d))} ${esc(d.name)}</h1>${d.name_han ? `<div class="nhan nhan-h" lang="zh-Hant">${esc(d.name_han)}</div>` : ''}${vt('name') ? `<div class="var-name">${vt('name')}</div>` : ''}<div class="sub">${esc(sp ? (d.sex === 'm' ? 'chồng ' : 'vợ ') + rank(sp.data).toLowerCase() + ' ' + sp.data.name : relation(M, p))}${d.alias ? ' · ' + esc(d.alias) : ''}</div></div></div>
    ${estHeadHtml(p)}
+   <div data-g3-status></div>
    <div class="kpis">${[['Mất', d.died || (d.death_lunar ? d.death_lunar + ' ÂL' : '—'), 'c2'], ['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', ks.length, 'c5'], ['Cháu chắt', M.desc(sp ? sp.id : id) - ks.length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
    <div class="row acts2"><div class="acts2-go">${gioOf(d) ? followBar(p) : ''}<button class="btn sm" data-act="${S.isEditor() ? 'edit' : 'suggest'}" data-id="${id}">${icon('pencil')}Sửa</button></div><button class="ib" data-menu="${id}" data-menu-ctx="prof" aria-label="Thêm thao tác">⋯</button></div>
    <div data-prof-claim></div>
    ${profTabsHtml()}
-   ${profBody(p, { groups, id, d })}${profTab === 'info' ? '<div data-gal-slot></div>' : ''}`;
+   ${profBody(p, { groups, id, d })}${profTab === 'info' ? '<div data-gal-slot></div>' : ''}${profTab === 'info' ? GG3.threadSectionHtml() : ''}`; // G3: Thảo luận section (gov-g3.js)
   relWire(main, () => M);
+  const fam3 = p.fam || S.curFamily(); const toThread = () => main.querySelector('[data-g3-thread]')?.scrollIntoView({ block: 'start' }); // G3: the section sits on Thông tin
+  GG3.decorateProfile(main, fam3, id, { onThread: toThread }); // G3: the badge and the lock notices
+  GG3.mountThreadTab(main, fam3, id); // G3: Thảo luận (a section of Thông tin)
   const claimSlot = main.querySelector('[data-prof-claim]'); if (claimSlot && !isCopy(S.curFamily())) CLM.decorateProfile(claimSlot, { id, name: d.name }); // managers row, notices (claim.js)
   if (profTab === 'info') LV.decorateSelf(main, id); // P1d: the own-profile setting, at the end of the Thông tin tab (only when the server says this viewer may change it)
   if (S.isEditor()) SN.bindSurnames(main, id, d, { edit: (pid, fields) => S.edit(pid, fields) });
@@ -2027,6 +2034,8 @@ function settings() {
   main.insertAdjacentHTML('beforeend', `${section('Nhắc giỗ', `<label class="radio"><input type="checkbox" id="dgt" disabled> ${DG.toggle_label}</label><p class="sub">${DG.toggle_hint}</p><p class="sub" id="dgs" aria-live="polite"></p>`, { variant: 'card' })}`);
   main.insertAdjacentHTML('beforeend', `${section('Tài khoản', acctRow(), { variant: 'card' })}`);
   digestToggle();
+  main.insertAdjacentHTML('beforeend', `${section(GOVV.med_title, GG3.mediatorHtml(), { variant: 'card' })}`); // G3: mediator opt-in
+  GG3.wireMediator(main);
   main.querySelectorAll('input[name=thm]').forEach((r) => { r.onchange = () => setTheme(r.value); });
   main.querySelectorAll('input[name=txt]').forEach((r) => { r.onchange = () => setText(r.value); });
   main.querySelectorAll('input[name=altcal]').forEach((r) => { r.onchange = () => setAltCal(r.value); });
