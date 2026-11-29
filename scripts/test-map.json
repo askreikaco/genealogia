@@ -580,7 +580,8 @@
       ],
       "e2e": [
         "test/e2e/descendants*.test.js",
-        "test/e2e/tree-roots-order.test.js"
+        "test/e2e/tree-roots-order.test.js",
+        "test/e2e/desktop-shell.test.js"
       ]
     },
     "relations": {
@@ -872,6 +873,7 @@
       ],
       "e2e": [
         "test/e2e/hidden-controls*.test.js",
+        "test/e2e/desktop-shell.test.js",
         "test/e2e/nav-overlay*.test.js",
         "test/e2e/nav-landscape*.test.js",
         "test/e2e/keep-mounted*.test.js",

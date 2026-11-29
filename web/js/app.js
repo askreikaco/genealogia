@@ -357,6 +357,7 @@ function goBack() { if (navTrail.length > 1) history.back(); else location.hash 
 // canvas keeps its scroll position. `mounted` is the key of the view on screen; the DOM is checked too (other code
 // may have replaced main since).
 let mounted = null; let treeKeep = null;
+let treeReset = false; // Mở hết / Đóng hết (desk chart): the next draw starts at the selection, not at the old scroll
 function mountKey(view, arg, fam) {
   if (S.isAll()) return null;
   if (view === 'book') return `book|${fam}|${arg}`;
@@ -382,7 +383,7 @@ function render() {
   const refocus = render.hash === location.hash && fa?.id && main.contains(fa) && /^(INPUT|TEXTAREA)$/.test(fa.tagName)
     ? { id: fa.id, s: fa.selectionStart, e: fa.selectionEnd, v: fa.value } : null; // v: the text as typed (the new field is built from the last committed route value)
   render.hash = location.hash;
-  const cvOld = main.querySelector('#cv'); const treePos = cvOld && key === mounted ? { l: cvOld.scrollLeft, t: cvOld.scrollTop } : null;
+  const cvOld = main.querySelector('#cv'); const treePos = cvOld && key === mounted && !treeReset ? { l: cvOld.scrollLeft, t: cvOld.scrollTop } : null; treeReset = false;
   mounted = null;
   if (view === 'tim-dong-ho') { location.replace('#/' + S.ALL_FAMS + '/tree'); return; } // old find-page link: the all-families tree
   if (!famGate(view)) return;
@@ -3240,8 +3241,8 @@ function treeDesk(jump) {
    <button class="btn ter sm" id="qs2">Tìm người</button><span class="grow"></span>
    <span class="seg"><button class="on" id="mchart">Sơ đồ</button><button id="mlist">Danh sách</button></span>
    <button class="btn gh sm" id="oall">Mở hết</button><button class="btn gh sm" id="call">Đóng hết</button></div>
-   <div class="tdesk"><div class="canvas" id="cv"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div>${chartSvg(M, L, sel, zoom, (LK.ensure(S.curFamily()), LK.linkedIds(S.curFamily())))}
-     <div class="clg"><span><i class="m"></i>Nam</span><span><i class="f"></i>Nữ</span><span><b class="badge">+6</b> bấm để mở nhánh</span></div></div>
+   <div class="tdesk"><div class="tleft"><div class="clg"><span><i class="m"></i>Nam</span><span><i class="f"></i>Nữ</span><span><b class="badge">+6</b> bấm để mở nhánh</span></div>
+     <div class="canvas" id="cv"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div>${chartSvg(M, L, sel, zoom, (LK.ensure(S.curFamily()), LK.linkedIds(S.curFamily())))}</div></div>
    <aside class="tside"><div class="row"><span class="tag blue">Đời ${d.gen || '?'}</span>${S.isEditor() ? `<button class="btn gh sm" data-act="edit" data-id="${p.id}" style="margin-left:auto">Sửa</button>` : ''}</div>
      <h2 class="big">${esc(d.name)}</h2><span class="sub">${esc([rank(d), relation(M, p)].filter(Boolean).join(' · '))}</span>
      <div class="kpis s">${[['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', M.kids(p.id).length, 'c5'], ['Cháu chắt', M.desc(p.id) - M.kids(p.id).length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
@@ -3251,15 +3252,17 @@ function treeDesk(jump) {
   $('#chi').onchange = (e) => { setChi(e.target.value); render(); };
   $('#mlist')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'list'); render(); });
   $('#qs2').onclick = () => focusTimSearch();
-  $('#oall').onclick = () => { M.ps.forEach((x) => M.kids(x.id).length && open.add(x.id)); saveOpen(); render(); };
-  $('#call').onclick = () => { open.clear(); M.ps.forEach((x) => open.add('!' + x.id)); saveOpen(); render(); };
+  $('#oall').onclick = () => { M.ps.forEach((x) => M.kids(x.id).length && open.add(x.id)); saveOpen(); treeReset = true; render(); };
+  $('#call').onclick = () => { open.clear(); M.ps.forEach((x) => open.add('!' + x.id)); saveOpen(); treeReset = true; render(); };
   const cv = $('#cv'); const svg = cv.querySelector('svg');
   const setZ = (z) => { zoom = Math.max(0.3, Math.min(1.6, z)); render(); };
   $('#zin').onclick = () => setZ(zoom + 0.15); $('#zout').onclick = () => setZ(zoom - 0.15);
   $('#zfit').onclick = () => setZ(Math.min(1.2, (cv.clientWidth - 24) / (L.w + 8)));
-  // keep the selected box in view; drag to pan
+  // keep the selected box in view (block and inline start, one spacing token from the edge); drag to pan. No selection on
+  // screen: the canvas starts at the top-left (the root).
   if (treeKeep) { cv.scrollLeft = treeKeep.l; cv.scrollTop = treeKeep.t; } // same selection: keep where the reader was
-  const sb = !treeKeep && svg.querySelector('.cbx.sel'); if (sb) { const r = sb.getBoundingClientRect(), c = cv.getBoundingClientRect(); cv.scrollLeft += r.left - c.left - c.width / 2 + r.width / 2; cv.scrollTop += r.top - c.top - 80; }
+  const sp5 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-5')) || 16;
+  const sb = !treeKeep && svg.querySelector('.cbx.sel'); if (sb) { const r = sb.getBoundingClientRect(), c = cv.getBoundingClientRect(); cv.scrollLeft += r.left - c.left - sp5; cv.scrollTop += r.top - c.top - sp5; }
   let drag = null;
   cv.onpointerdown = (e) => { if (e.target.closest('.cbx,button')) return; drag = { x: e.clientX, y: e.clientY, l: cv.scrollLeft, t: cv.scrollTop }; cv.setPointerCapture(e.pointerId); };
   cv.onpointermove = (e) => { if (drag) { cv.scrollLeft = drag.l - (e.clientX - drag.x); cv.scrollTop = drag.t - (e.clientY - drag.y); } };
