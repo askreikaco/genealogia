@@ -11,8 +11,8 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { checkTree, checkReview, needsRows, SEVERITY, REVIEW_RULES, key } = require('./consistency-rules');
 
-const MEMBERS = ['owner', 'admin', 'editor', 'member'];
-const EDIT = ['owner', 'admin', 'editor'];
+const MEMBERS = ['owner', 'admin', 'curator', 'editor', 'member'];
+const EDIT = ['owner', 'admin', 'curator', 'editor'];
 
 // The web engine is an ES module (pure rules, shared with the browser): loaded once, on first use.
 let engines = null;

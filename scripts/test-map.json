@@ -1,5 +1,31 @@
 {
   "modules": {
+    "governance-g2": {
+      "paths": [
+        "server/gov-g2.js",
+        "server/gov-g2-rules.js",
+        "server/migrations/056_governance_g2.sql",
+        "server/claim-routes.js",
+        "server/server.js",
+        "server/ai-perm.js",
+        "server/decision-rules.js",
+        "server/links-rules.js",
+        "server/test/gov-g2-rules.test.js",
+        "server/test/gov-g2-api.test.js",
+        "web/js/gov-g2.js",
+        "web/js/gov-vi.js",
+        "web/js/app.js",
+        "web/js/store.js",
+        "web/js/plus.js",
+        "web/js/claim.js",
+        "web/app.css",
+        "web/sw.js",
+        "test/e2e/gov-g2.test.js"
+      ],
+      "e2e": [
+        "test/e2e/gov-g2.test.js"
+      ]
+    },
     "governance-g1": {
       "paths": [
         "server/gov-routes.js",

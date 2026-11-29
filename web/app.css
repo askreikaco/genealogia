@@ -1074,6 +1074,18 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .claim-banner{display:grid;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .cl-line{margin:0;font-size:var(--fs-2);line-height:var(--lh-2);color:var(--c-text)}
 .claim-prof{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0 var(--sp-4)}
+/* G2: the trusted list, the reputation line (own number), the suggestion row, the curator vote cards */
+.trust-list,.g2-list{list-style:none;margin:var(--sp-2) 0;padding:0;display:grid;gap:var(--sp-2)}
+.trust-row{display:flex;align-items:center;gap:var(--sp-2)}
+.trust-row .grow{display:grid;min-width:0}
+.g2-rep{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0}
+.g2-rep-n{margin:0}
+.g2-sug{margin:var(--sp-1) 0 var(--sp-2) var(--sp-4)}
+.g2-motion{display:grid;gap:var(--sp-2);margin:var(--sp-2) 0}
+.g2-motion h3{margin:0}
+.g2-vote{margin-top:var(--sp-1)}
+.g2-thr{margin-top:var(--sp-4)}
+.g2-prop{margin:var(--sp-3) 0}
 .cl-acts{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}
 .cl-pick{display:grid;gap:var(--sp-2)}
 .cl-res{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}

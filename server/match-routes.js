@@ -11,8 +11,8 @@ const RULES = require('./match-rules');
 
 const yearOf = (v) => { const m = /(\d{4})/.exec(String(v || '')); return m ? m[1] : ''; };
 const years = (d) => [yearOf(d.born || d.birth_date), yearOf(d.died || d.death_date)].filter(Boolean).join('–');
-const EDIT = ['owner', 'admin', 'editor'];
-const MEMBERS = ['owner', 'admin', 'editor', 'member']; // see living people (the same set as the client's isMember)
+const EDIT = ['owner', 'admin', 'curator', 'editor'];
+const MEMBERS = ['owner', 'admin', 'curator', 'editor', 'member']; // see living people (the same set as the client's isMember)
 
 function mount(app, d) {
   const { pool, who, famOf, findFamily, canRead, H, HttpError, propose } = d;

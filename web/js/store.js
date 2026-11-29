@@ -81,11 +81,11 @@ export const roleIn = (f) => (f === 'tat-ca' ? 'guest' : codeSession() ? 'admin'
 // One permission table for the UI (the server checks again). can(role, action) is the only place that lists roles.
 const ADMIN = ['owner', 'admin'];
 // edit: may change people directly; admin: invites and admin-only views; review: the suggestions inbox; members: members and join requests
-const PERM = { edit: ['owner', 'admin', 'editor'], admin: ADMIN, review: ADMIN, members: ADMIN };
+const PERM = { edit: ['owner', 'admin', 'curator', 'editor'], admin: ADMIN, review: ADMIN, members: ADMIN };
 export const can = (role, action) => (PERM[action] || []).includes(role);
 export const isEditor = () => can(roleIn(curFam), 'edit');
 export const isAdmin = () => can(roleIn(curFam), 'admin');
-export const isMember = () => ['owner', 'admin', 'editor', 'member'].includes(roleIn(curFam)); // sees private fields
+export const isMember = () => ['owner', 'admin', 'curator', 'editor', 'member'].includes(roleIn(curFam)); // sees private fields
 export const isOwner = () => roleIn(curFam) === 'owner';
 export const myRole = () => roleIn(curFam);
 export const signedIn = () => !!(me.email || me.editor);

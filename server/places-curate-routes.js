@@ -29,7 +29,7 @@ function mount(app, d) {
     if (!R.KINDS.includes(b.kind)) throw new HttpError(400, 'Loại địa danh không hợp lệ.');
     if (b.parent_id != null && b.parent_id !== '' && !R.isId(b.parent_id)) throw new HttpError(400, 'Mã đơn vị cha không hợp lệ.');
     const f = await famOf(req); const w = await who(req, f.id);
-    if (!canRead(f, w) || !['owner', 'admin', 'editor'].includes(w.role)) throw new HttpError(w.email || w.code ? 403 : 401, 'Cần quyền biên tập để thêm địa danh.');
+    if (!canRead(f, w) || !['owner', 'admin', 'curator', 'editor'].includes(w.role)) throw new HttpError(w.email || w.code ? 403 : 401, 'Cần quyền biên tập để thêm địa danh.');
     const parent = b.parent_id ? Number(b.parent_id) : null;
     const by = w.editor || w.email || w.name || 'biên tập';
     const client = await pool.connect();

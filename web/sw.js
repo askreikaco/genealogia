@@ -78,7 +78,7 @@ const SHELL = [
   '/js/store.js',
   '/js/succession.js',
   '/js/claim.js',
-  '/js/claim-vi.js', '/js/gov-vi.js', '/js/pledge.js', '/js/watch.js',
+  '/js/claim-vi.js', '/js/gov-vi.js', '/js/gov-g2.js', '/js/pledge.js', '/js/watch.js',
   '/js/treechart.js',
   '/js/ui.js',
   '/js/person-item.js',

@@ -22,7 +22,7 @@ function mount(app, d) {
   // suggestions (match-routes.js), so a suggested link follows exactly the same checks and statuses.
   async function propose(req, fA, wA, b) {
     if (FR.copyBlock(fA)) throw new HttpError(409, FR.copyBlock(fA)); // F1b: no link from a copy (before any role check)
-    if (!['owner', 'admin', 'editor'].includes(wA.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Cần quyền biên tập ở cây này.');
+    if (!['owner', 'admin', 'curator', 'editor'].includes(wA.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Cần quyền biên tập ở cây này.');
     b = b || {};
     if (!L.isPid(b.person) || !L.isPid(b.other_person)) throw new HttpError(400, 'Thiếu người cần liên kết.');
     const fB = await findFamily(b.other_family); if (!fB) throw new HttpError(404, 'Không tìm thấy cây kia.');
@@ -203,7 +203,7 @@ function mount(app, d) {
         objections: r.obj_n, nowMs });
       const publicPending = ['notice', 'due', 'objected'].includes(stage);
       const decide = r.status === 'pending' && !hereA && L.canDecide(w.role);
-      if (r.status === 'pending' && !decide && !publicPending && !['owner', 'admin', 'editor'].includes(w.role)) continue;
+      if (r.status === 'pending' && !decide && !publicPending && !['owner', 'admin', 'curator', 'editor'].includes(w.role)) continue;
       if (!canRead(fo, wo)) continue; // the other tree is not readable to this viewer: not named at all
       // The other side's record is shown as links always did; a public notice still reaches the viewer as a redacted row
       // (no name, no reason, no years) when the other side's record is not theirs to see (living, not a member there).
@@ -234,7 +234,7 @@ function mount(app, d) {
     const { rows } = await pool.query("select id, data, self_visibility from persons where family_id=$1 and not deleted", [f.id]);
     // P1d: a living person is listed to a non-member only when they show as name only ('names': their name, sex and
     // generation; no years, no alias). A placeholder (private) is not listed: a name match would reveal that they exist.
-    const member = ['owner', 'admin', 'editor', 'member'].includes(w.role);
+    const member = ['owner', 'admin', 'curator', 'editor', 'member'].includes(w.role);
     const named = (r) => !member && !isDead(r.data) && effectiveLiving(famLiv, r.self_visibility) === 'names';
     const items = rows.filter((r) => (member || isDead(r.data) || named(r)) && (fold(r.data.name).includes(q) || (!named(r) && fold(r.data.alias).includes(q)))).slice(0, 20)
       .map((r) => (named(r)

@@ -264,7 +264,7 @@ function wirePicker(root) {
   });
 }
 export function openJoinSheet(fam) {
-  const mine = deps.S.followedFams().filter((f) => f !== fam && ['owner', 'admin', 'editor'].includes(deps.S.roleIn(f)));
+  const mine = deps.S.followedFams().filter((f) => f !== fam && ['owner', 'admin', 'curator', 'editor'].includes(deps.S.roleIn(f)));
   if (!mine.length) { toast(V.join_need_tree); return; }
   const d = deps.dialog(`<h2>${esc(V.join_title)}</h2>
     <p class="sub">${esc(fmt(V.join_intro, { family: deps.S.familyName(fam) }))}</p>
@@ -297,6 +297,8 @@ export async function personState(id, { fresh = false } = {}) {
   return st;
 }
 const pdrop = (id) => pcache.delete(id);
+// G2: may this viewer open the trusted list (Người tin cậy) on this profile? From the cached state (decorateProfile fills it)
+export const trustedCan = (id) => !!pcache.get(id)?.st?.can_trust;
 // The ⋯ entries on a profile: the one that fits the person's life. Guests see it too (it asks them to sign in).
 export function profileClaimItems(p) {
   const dead = isDeadData(p);

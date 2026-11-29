@@ -193,7 +193,7 @@ async function whoFor(s, famId = DEFAULT_FAMILY) {
   } else if (s) {
     const emails = s.aid ? [...new Set([s.email, ...await ACC.emailsOf(pool, s.aid)])] : [s.email];
     const { rows } = await pool.query(`select id, role, status, person_id, name, email from members where family_id = $2 and (email = any($1) or ($3::uuid is not null and account_id = $3::uuid))
-      order by (status = 'active') desc, array_position(array['owner','admin','editor','member'], role), (email = $4) desc limit 1`, [emails, famId, s.aid || null, s.email]);
+      order by (status = 'active') desc, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], role), (email = $4) desc limit 1`, [emails, famId, s.aid || null, s.email]);
     const m = rows[0]; const active = !!m && m.status === 'active';
     w = { role: active ? m.role : 'guest', status: m ? m.status : null, person_id: active ? m.person_id : null,
       email: s.email, name: (m && m.name) || s.name || s.email, editor: active ? (m.name || s.name || s.email) : null, code: false,
@@ -385,7 +385,7 @@ const accountsView = async (s) => {
       const emails = acc.aid ? [...new Set([acc.email, ...await ACC.emailsOf(pool, acc.aid)])] : [acc.email];
       const { rows } = await pool.query(`select distinct on (f.name, f.id) m.role, f.id, f.slug, f.name, f.han from members m join families f on f.id = m.family_id
         where (m.email = any($1) or ($2::uuid is not null and m.account_id = $2::uuid)) and m.status = 'active'
-        order by f.name, f.id, array_position(array['owner','admin','editor','member'], m.role)`, [emails, acc.aid || null]);
+        order by f.name, f.id, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], m.role)`, [emails, acc.aid || null]);
       memberships = rows.map((r) => ({ role: r.role, family: { id: r.id, slug: r.slug, name: r.name, han: r.han || '' } }));
     }
     const name = acc.k === 'c' ? 'Mã biên tập' : (acc.name || acc.email);
@@ -898,8 +898,11 @@ app.post('/api/suggest', async (req, res, next) => {
     const w = await who(req, f.id);
     // A person manager (Người quản lý hồ sơ) of this person: a field change or an event applies at once, as an editor's
     // would. A relation joins two people, so it still waits for the family's editors (review endpoints below).
-    if (!isRel && personId && w.email && !w.code && await PM.isManager(pool, f.id, personId, w.email)) {
-      const by = `${w.name || w.email} · người quản lý hồ sơ`;
+    // G2: a trusted person of this profile (Người tin cậy, listed by a manager or a family owner or admin) applies the same way.
+    const managerHere = !isRel && personId && w.email && !w.code && await PM.isManager(pool, f.id, personId, w.email);
+    const trustedHere = !managerHere && !isRel && personId && w.email && !w.code && await GOV2.isTrusted(pool, f.id, personId, w.email);
+    if (managerHere || trustedHere) {
+      const by = `${w.name || w.email} · ${managerHere ? 'người quản lý hồ sơ' : 'người tin cậy'}`;
       const why = reasonOf(b.reason);
       bookCache.clear();
       const client = await pool.connect();
@@ -1295,8 +1298,10 @@ const MEMBER_ROWS = `select m.id, m.email, m.name, m.role, m.status, m.person_id
 app.get('/api/members', need('admin'), H(async (req, res) => {
   const f = await famOf(req); const w = await who(req, f.id);
   const { rows } = await pool.query(`${MEMBER_ROWS} where m.family_id=$1 and m.status <> 'removed' order by (m.status='pending') desc, m.role, m.created_at`, [f.id]);
+  const G2 = await GOV2.membersExtras(pool, f.id); // G2: the Biên tập viên suggestion (a manager decides) and the thresholds
+  for (const r of rows) r.editor_suggest = G2.suggest.has(String(r.email || '').toLowerCase());
   res.set('Cache-Control', 'no-store');
-  res.json({ items: rows, counts: { pending: rows.filter((r) => r.status === 'pending').length }, me: w.role, family: f.id });
+  res.json({ items: rows, counts: { pending: rows.filter((r) => r.status === 'pending').length }, me: w.role, family: f.id, thresholds: G2.thresholds });
 }));
 // Approve a join request: role (default member), optional person link (null = not in the tree yet).
 app.post('/api/members/:id/approve', need('admin'), H(async (req, res) => {
@@ -1582,6 +1587,8 @@ app.post('/api/families/:ref/leave', H(async (req, res) => {
 const { reasonOf } = require('./gov-rules');
 const GOV = require('./gov-routes'); // Governance G1: pledge, watch a profile, notices of a change
 GOV.mount(app, { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite });
+const GOV2 = require('./gov-g2'); // Governance G2: trusted people per profile, reputation, thresholds, the curator vote
+GOV2.mount(app, { pool, who, famOf, canRead, H, HttpError, readSession });
 const claimApi = require('./claim-routes').mount(app, { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl: mail.publicUrl }); // Nhận quản lý (claim-routes.js)
 mountSuccession(app, { pool, who, readSession, findFamily, canRead, ROLE_RANK, claims: claimApi });
 // "Same person" links between family trees (links-routes.js).
@@ -1775,6 +1782,7 @@ if (require.main === module) {
   // Overlapping runs are safe: each claim row is locked with skip locked.
   // Join links (PR B2) settle in the same sweep: a link whose 30-day notice ended with no objection is accepted (claim-engine.js settleLinks).
   const claimTick = () => claimApi.settleClaims(Date.now()).then((st) => (st.granted || st.rejected || st.trial_ended) && console.log('claims settle', JSON.stringify(st)))
+    .then(() => GOV2.settleMotions(pool, Date.now()).then((st) => (st.granted || st.removed || st.rejected) && console.log('curator votes settle', JSON.stringify(st)))) // G2
     .then(() => settleLinks(pool, Date.now()).then((st) => st.accepted && console.log('links settle', JSON.stringify(st))))
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);

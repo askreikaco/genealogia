@@ -213,6 +213,7 @@ function mount(app, d) {
       managers_count: mgrs.length,
       managers: members ? mgrs.map((m) => ({ name: m.name || 'Thành viên', role: m.role })) : null,
       managed_by_me: managed,
+      can_trust: !!email && !w.code ? (managed || ['owner', 'admin'].includes(w.role)) : !!w.code, // G2: the ⋯ "Người tin cậy" (managers and family owners, admins)
       pending_suggestions: managed ? Number((await pool.query("select count(*)::int n from suggestions where person_id = $1 and family_id = $2 and status = 'pending'", [p.id, f.id])).rows[0].n) : 0,
     });
   }));

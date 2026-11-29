@@ -35,7 +35,7 @@ const DAY = 86400e3;
 const LINK_NOTICE_MS = 30 * DAY;
 const OBJECT_MIN = 20;  // characters, after trimming
 const OBJECT_MAX = 500;
-const MEMBER_ROLES = ['member', 'editor', 'admin', 'owner'];
+const MEMBER_ROLES = ['member', 'editor', 'curator', 'admin', 'owner'];
 const isMember = (role) => MEMBER_ROLES.includes(role);
 
 // The stage of one pending link now. lk: { status, noticeEndMs (epoch ms or null), objections (count) }.

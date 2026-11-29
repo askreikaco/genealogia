@@ -63,7 +63,7 @@ function mount(app, d) {
     const { rows: sess } = await pool.query('select id, label, ip_prefix, created_at, last_seen_at from sessions where account_id = $1 and revoked_at is null order by last_seen_at desc limit 50', [c.aid]);
     const { rows: ev } = await pool.query('select kind, detail, ip_prefix, ua, at from account_events where account_id = $1 order by at desc limit 20', [c.aid]);
     const { rows: fam } = await pool.query(`select distinct on (f.id) f.id, f.slug, f.name, m.role from members m join families f on f.id = m.family_id
-      where m.status = 'active' and (m.account_id = $1 or m.email = any($2)) order by f.id, array_position(array['owner','admin','editor','member'], m.role)`, [c.aid, emails]);
+      where m.status = 'active' and (m.account_id = $1 or m.email = any($2)) order by f.id, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], m.role)`, [c.aid, emails]);
     res.json({
       id: acct.id, name: acct.name || c.acc.name || '', created_at: acct.created_at,
       fresh: A.fresh(c.at), fresh_until: c.at ? c.at + A.REAUTH_MS : 0,

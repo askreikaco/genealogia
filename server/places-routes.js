@@ -11,7 +11,7 @@ const BRN = require('./branch-routes'); // a branch lists its scope (people of a
 function mount(app, d) {
   const { pool, readSession, who, famOf, canRead, H, HttpError, seeLife } = d;
   const statusOk = (req) => (readSession(req) ? ['verified', 'pending'] : ['verified']);
-  const MEMBER_ROLES = ['owner', 'admin', 'editor', 'member']; // who may see a living person (the client's isMember)
+  const MEMBER_ROLES = ['owner', 'admin', 'curator', 'editor', 'member']; // who may see a living person (the client's isMember)
 
   // Current full label: the place's name today plus its open-ended parents, nearest first.
   async function labels(ids) {
@@ -88,7 +88,7 @@ function mount(app, d) {
 
   // ---- a person's place fields -> places (the text as written stays in persons.data, never rewritten) ----
   const personRow = async (q, id) => (await q.query('select id, family_id, deleted, data from persons where id=$1', [id])).rows[0] || null;
-  const isEditor = (w) => ['owner', 'admin', 'editor'].includes(w.role);
+  const isEditor = (w) => ['owner', 'admin', 'curator', 'editor'].includes(w.role);
   const actor = (w) => w.editor || w.email || w.name || 'khách';
   // The person, in the family the request names, readable by the viewer (404 otherwise: no probing other families).
   async function personFor(req, q = pool) {

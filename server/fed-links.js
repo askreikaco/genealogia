@@ -269,7 +269,7 @@ function mount(app, deps) {
   async function proposerSide(req, b) {
     const fA = await famOf(req); const wA = await who(req, fA.id);
     const block = R.copyBlock(fA); if (block) throw new HttpError(409, block);
-    if (!['owner', 'admin', 'editor'].includes(wA.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Cần quyền biên tập ở cây này.');
+    if (!['owner', 'admin', 'curator', 'editor'].includes(wA.role)) throw new HttpError(wA.email || wA.code ? 403 : 401, 'Cần quyền biên tập ở cây này.');
     if (fA.visibility !== 'public' || !fA.allow_mirrors) throw new HttpError(403, 'Cây này cần công khai và cho phép sao lưu để liên kết với máy chủ khác.');
     if (!ownOrigin()) throw new HttpError(409, 'Máy chủ này chưa có địa chỉ công khai (PUBLIC_URL).');
     const { rows } = await pool.query('select id, uid, family_id, data, deleted from persons where id = $1', [String(b.person || '')]);

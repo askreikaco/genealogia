@@ -38,8 +38,8 @@ const norm = (e) => (e ? String(e).trim().toLowerCase() : null);
 // activeDays; never signed in: from joining) applies to every option.
 const VOTE_RULES = {
   council: { label: 'Chủ họ và Người quản lý', help: 'Mặc định. Chủ họ và Người quản lý đang hoạt động bỏ phiếu.', roles: ['owner', 'admin'], tenureDays: 0 },
-  council_editors: { label: 'Chủ họ, Người quản lý và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.', roles: ['owner', 'admin', 'editor'], tenureDays: 0 },
-  members: { label: 'Mọi thành viên đã tham gia từ 90 ngày', help: 'Mọi thành viên đang hoạt động và đã tham gia từ 90 ngày trở lên.', roles: ['owner', 'admin', 'editor', 'member'], tenureDays: 90 },
+  council_editors: { label: 'Chủ họ, Người quản lý và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.', roles: ['owner', 'admin', 'curator', 'editor'], tenureDays: 0 },
+  members: { label: 'Mọi thành viên đã tham gia từ 90 ngày', help: 'Mọi thành viên đang hoạt động và đã tham gia từ 90 ngày trở lên.', roles: ['owner', 'admin', 'curator', 'editor', 'member'], tenureDays: 90 },
 };
 const DEFAULT_VOTE_RULE = 'council';
 
@@ -59,7 +59,7 @@ function voterSet({ members, rule = DEFAULT_VOTE_RULE, deceased = new Set(), now
 // it passes at the window end unless one of them votes NO. Returns the electorate for that case.
 const soloElectorate = (members, deceased, nowMs, days = ACTIVE_DAYS()) => {
   const cutoff = nowMs - days * DAY; const dead = new Set([...deceased].map(norm));
-  return [...new Set(members.filter((m) => ['owner', 'admin', 'editor'].includes(m.role) && m.status === 'active' && !!norm(m.email)
+  return [...new Set(members.filter((m) => ['owner', 'admin', 'curator', 'editor'].includes(m.role) && m.status === 'active' && !!norm(m.email)
     && !dead.has(norm(m.email)) && (m.lastSeenMs ?? m.baselineMs ?? 0) >= cutoff).map((m) => norm(m.email)))];
 };
 

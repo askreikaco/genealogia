@@ -3,8 +3,8 @@
 // The AI never acts above the signed-in person: a scope can only lower the role, never raise it.
 'use strict';
 
-// Same order as server.js (guest < member < editor < admin < owner).
-const ROLE_RANK = { guest: 0, member: 1, editor: 2, admin: 3, owner: 4 };
+// Same order as server.js (guest < member < editor < curator < admin < owner).
+const ROLE_RANK = { guest: 0, member: 1, editor: 2, curator: 3, admin: 4, owner: 5 }; // curator (G2): an editor's rights, chosen by a member vote; below admin
 const SCOPES = ['read', 'suggest', 'write', 'admin'];
 // The highest role a scope lets an AI act with. read/suggest stop at member: they can see what a member sees, and
 // suggest; they never edit.

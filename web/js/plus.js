@@ -13,7 +13,7 @@ export function srcSave(f) { try { localStorage.setItem(SRCF_KEY, JSON.stringify
 export const gopYNote = (joinHref) => `<p class="sub">${esc(PLUS_VI.note_member)}</p><p><a class="btn ter sm" href="${esc(joinHref)}">${esc(PLUS_VI.join)}</a></p>`;
 // The join page's hash for a family (the same link the app's own "Tham gia" uses).
 // Members (who review and may edit) versus everyone else (who suggest).
-export const isMemberRole = (r) => ['owner', 'admin', 'editor', 'member'].includes(r);
+export const isMemberRole = (r) => ['owner', 'admin', 'curator', 'editor', 'member'].includes(r);
 export const joinHrefOf = (fam) => `#${fam && fam !== 'duong' ? '/' + fam + '/' : ''}join`;
 
 // Tư liệu toolbar: search · Bộ lọc · "+" (the add sheet with two actions).
