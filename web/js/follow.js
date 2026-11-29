@@ -4,14 +4,19 @@ import { esc } from './model.js';
 import { toast } from './ui.js';
 import { FOLLOW_VI as V } from './follow-vi.js';
 import { FED_SUGGEST_VI as G } from './fed-suggest-vi.js';
+import { FED_GRACE_VI as GV } from './fed-grace-vi.js';
 
 const hostOf = (u) => { try { return new URL(u).host; } catch { return String(u || ''); } };
 const when = (t) => (t ? new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
 const fill = (s, k, v) => s.replace(`{${k}}`, v);
+const dateVn = (t) => (t ? new Date(t).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
 // The banner of a read-only copy: '' for any other tree. signedIn: the sync button is drawn only for a signed-in viewer.
 export function followBannerHtml(f, { signedIn = false } = {}) {
   if (!f?.read_only) return '';
+  // F1c: the home has been silent for the grace period. The claim entry is drawn by claim.js under this line.
+  if (f.orphaned_at) return `<section class="btree-bar follow-bar" data-follow-orphan>`
+    + `<p>${esc(fill(GV.orphan_banner, 'date', dateVn(f.remote_down_since || f.orphaned_at)))}</p></section>`;
   const host = hostOf(f.remote_home);
   const title = fill(V.banner, 'host', esc(host));
   const synced = f.remote_synced_at ? fill(V.synced_at, 'time', esc(when(f.remote_synced_at))) : V.never_synced;

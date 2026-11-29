@@ -314,6 +314,9 @@ async function applyPage(pool, copy, page, media = new Map(), now = new Date()) 
 
 // Reads the home's pages from the cursor to the end (or MAX_PAGES_PER_SYNC) and applies each. Throws on failure.
 async function syncFollow(pool, row, { now = new Date() } = {}) {
+  // F1c: a community-held copy (orphaned) whose home answers again goes back to the home's state (fed-grace.js homeBack).
+  const orphan = (await pool.query('select orphaned_at from families where id = $1', [row.local_family_id])).rows[0];
+  if (orphan?.orphaned_at) return require('./fed-grace').homeBack(pool, row, { now });
   const home = row.home_url;
   const copy = { id: row.local_family_id, home, host: new URL(home).host, mode: row.mode, followId: row.id };
   let cursor = row.cursor; let pages = 0; let items = 0;

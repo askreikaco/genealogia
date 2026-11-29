@@ -189,7 +189,7 @@ async function retryDue(pool, { now = Date.now() } = {}) {
     try {
       const res = await postSigned(`${r.home_url}/fed/inbox`, Buffer.from(r.body, 'utf8'), r.signature);
       if (okStatus(res.status)) await pool.query("update fed_outbox set status = 'sent', sent_at = now() where id = $1", [r.id]);
-      else if (res.status < 500) await pool.query("update fed_outbox set status = 'rejected', result_note = $2, result_at = now() where id = $1", [r.id, res.json?.error || 'Cây gốc không nhận góp ý này.']);
+      else if (res.status < 500 && res.status !== 429) await pool.query("update fed_outbox set status = 'rejected', result_note = $2, result_at = now() where id = $1", [r.id, res.json?.error || 'Cây gốc không nhận góp ý này.']);
       else throw new Error(String(res.status));
     } catch {
       if (r.attempts + 1 >= REPLY_MAX_TRIES) await pool.query("update fed_outbox set status = 'rejected', attempts = attempts + 1, result_note = $2, result_at = now() where id = $1", [r.id, 'Không gửi được về cây gốc.']);
@@ -197,6 +197,44 @@ async function retryDue(pool, { now = Date.now() } = {}) {
     }
   }
   return { replies_due: due, replies_sent: sent, queued_due: out };
+}
+
+// ---------- COPY: one góp ý to the home ----------
+// Signs and keeps one góp ý in fed_outbox, then sends it. Used by the form's route and by the home-return sends (fed-grace.js).
+// id: the message id (a fixed id makes a resend a no-op: 'duplicate'). keepRefused: a refusal stays in the outbox as
+// 'rejected' with the home's reason (else the row is removed and the caller answers the error); a 429 stays queued then.
+// Returns { status: 'sent' | 'queued' | 'refused' | 'duplicate', code?, note?, origin_id, receipt? }. Content checks are the caller's.
+async function sendToHome(pool, { famId, home, homeInbox, familyUid, personUid = null, changes, byName = '', note = '', id = null,
+  keepRefused = false, kind = 'field', summary = '' }) {
+  const own = ownOrigin();
+  if (!own) return { status: 'refused', code: 409, note: 'Máy chủ này chưa có địa chỉ công khai (PUBLIC_URL).' };
+  if (!homeInbox) return { status: 'refused', code: 409, note: 'Cây gốc không nhận góp ý từ máy chủ khác.' };
+  const msg = { type: 'suggestion', id: id || crypto.randomUUID(), family_uid: familyUid, person_uid: personUid, changes,
+    author: { name: str(byName, 80) }, note: str(note, 1000), sender: own, reply_to: `${own}/fed/inbox` };
+  const shape = checkShape(msg); if (shape) return { status: 'refused', code: 400, note: shape };
+  const body = Buffer.from(JSON.stringify(msg), 'utf8');
+  const header = SIG.sign(body, await signingKey(pool), SIG.keyIdFor(own));
+  const receipt = crypto.randomBytes(24).toString('base64url');
+  const { rows: ins } = await pool.query(
+    `insert into fed_outbox (family_id, home_url, origin_id, kind, summary, body, signature, receipt_hash, status, attempts)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', 0) on conflict (origin_id) do nothing returning id`,
+    [famId, home, msg.id, kind, String(summary).slice(0, 200), body.toString('utf8'), header, sha(receipt)]);
+  if (!ins[0]) return { status: 'duplicate', origin_id: msg.id };
+  const rowId = ins[0].id;
+  let r = null;
+  try { r = await postSigned(`${home}/fed/inbox`, body, header); } catch { r = null; }
+  if (r && r.status >= 400 && r.status < 500 && !(r.status === 429 && keepRefused)) {
+    const reason = r.json?.error || 'Cây gốc không nhận góp ý này.';
+    if (keepRefused) await pool.query("update fed_outbox set status = 'rejected', result_note = $2, result_at = now() where id = $1", [rowId, reason]);
+    else await pool.query('delete from fed_outbox where id = $1', [rowId]);
+    return { status: 'refused', code: r.status === 429 ? 429 : 400, note: reason, origin_id: msg.id };
+  }
+  if (r && okStatus(r.status)) {
+    await pool.query("update fed_outbox set status = 'sent', sent_at = now() where id = $1", [rowId]);
+    return { status: 'sent', origin_id: msg.id, receipt };
+  }
+  await pool.query('update fed_outbox set attempts = 1, last_fail_at = now() where id = $1', [rowId]);
+  return { status: 'queued', origin_id: msg.id, receipt };
 }
 
 // ---------- routes ----------
@@ -249,32 +287,14 @@ function mount(app, deps) {
       if (!rows[0]) throw new HttpError(400, 'Người này không có trong dữ liệu.');
       personUid = rows[0].remote_id; personName = rows[0].data?.name || '';
     }
-    const msg = { type: 'suggestion', id: crypto.randomUUID(), family_uid: rf[0].family_uid, person_uid: personUid, changes,
-      author: { name: str(b.by_name, 80) }, note: str(b.note, 1000), sender: own, reply_to: `${own}/fed/inbox` };
-    const shape = checkShape(msg); if (shape) throw new HttpError(400, shape);
     const err = hasOwn(changes, '_ev') && !personUid ? 'Chọn người cần góp ý sự kiện.' : await checkContent(changes, deps);
     if (err) throw new HttpError(400, err);
-    const body = Buffer.from(JSON.stringify(msg), 'utf8');
-    const header = SIG.sign(body, await signingKey(pool), SIG.keyIdFor(own));
     const kind = hasOwn(changes, '_ev') ? changes._ev.kind : 'field';
     const summary = `${kind === 'field' ? 'Sửa' : kind === 'event' ? 'Sự kiện' : 'Câu chuyện'}: ${personName || changes.name || 'người mới'}`.slice(0, 200);
-    const receipt = crypto.randomBytes(24).toString('base64url');
-    const { rows: ins } = await pool.query(
-      `insert into fed_outbox (family_id, home_url, origin_id, kind, summary, body, signature, receipt_hash, status, attempts)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', 0) returning id`,
-      [f.id, rf[0].home_url, msg.id, kind, summary, body.toString('utf8'), header, sha(receipt)]);
-    let r = null;
-    try { r = await postSigned(`${rf[0].home_url}/fed/inbox`, body, header); } catch { r = null; }
-    if (r && r.status >= 400 && r.status < 500) {
-      await pool.query('delete from fed_outbox where id = $1', [ins[0].id]);
-      throw new HttpError(r.status === 429 ? 429 : 400, r.json?.error || 'Cây gốc không nhận góp ý này.');
-    }
-    if (r && okStatus(r.status)) {
-      await pool.query("update fed_outbox set status = 'sent', sent_at = now() where id = $1", [ins[0].id]);
-      return res.json({ ok: true, sent: true, fed: true, origin_id: msg.id, receipt });
-    }
-    await pool.query('update fed_outbox set attempts = 1, last_fail_at = now() where id = $1', [ins[0].id]);
-    res.json({ ok: true, sent: false, queued: true, fed: true, origin_id: msg.id, receipt });
+    const out = await sendToHome(pool, { famId: f.id, home: rf[0].home_url, homeInbox: rf[0].home_inbox, familyUid: rf[0].family_uid,
+      personUid, changes, byName: b.by_name, note: b.note, kind, summary });
+    if (out.status === 'refused') throw new HttpError(out.code, out.note);
+    res.json({ ok: true, sent: out.status === 'sent', ...(out.status === 'sent' ? {} : { queued: true }), fed: true, origin_id: out.origin_id, receipt: out.receipt });
   }));
 
   // COPY: the device's own sends and their status. Only the receipts the device holds are read (POST, not GET).
@@ -293,4 +313,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, checkShape, originOf, retryDue, decided, sendReply, acceptSuggestion, SENDER_LIMIT, COPY_LIMIT };
+module.exports = { mount, checkShape, originOf, retryDue, decided, sendReply, acceptSuggestion, sendToHome, SENDER_LIMIT, COPY_LIMIT };

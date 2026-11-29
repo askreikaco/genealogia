@@ -161,7 +161,7 @@ module.exports = function mountSuccession(app, ctx) {
   // evidence); unowned or abandoned -> the claim path (evidence required, 30-day notice, app-admin approval).
   app.post('/api/families/:ref/claim', SH(async (req, res) => {
     const fam = await famByRef(req); const w = await who(req, fam.id);
-    const copy = require('./fed-remote').copyBlock(fam); if (copy) throw new Refuse(409, copy); // F1b: a copy takes no claim
+    const copy = require('./fed-grace').claimBlock(fam); if (copy) throw new Refuse(409, copy); // F1b: a copy takes no claim (F1c: except a community-held one)
     const now = Date.now();
     const tree = await claims.stateOf(pool, fam.id, now);
     const route = CR.routeClaim({ state: tree.state, signedIn: !!w.email, isOwner: w.role === 'owner', hasOpen: false,

@@ -73,7 +73,7 @@ const SHELL = [
   '/js/lunar.js', '/js/calendars.js', '/js/calendars-vi.js', '/js/plus.js', '/js/plus-vi.js', '/js/date-field.js', '/js/person-date.js', '/js/pdate-vi.js', '/js/gedcom-vi.js', '/js/digest-vi.js',
   '/js/model.js',
   '/js/relgraph.js',
-  '/js/relui.js', '/js/moved-notice.js', '/js/moved-vi.js', '/js/mirror-settings.js', '/js/mirror-vi.js', '/js/follow.js', '/js/follow-vi.js', '/js/fed-suggest.js', '/js/fed-suggest-vi.js',
+  '/js/relui.js', '/js/moved-notice.js', '/js/moved-vi.js', '/js/mirror-settings.js', '/js/mirror-vi.js', '/js/follow.js', '/js/follow-vi.js', '/js/fed-suggest.js', '/js/fed-suggest-vi.js', '/js/fed-grace-vi.js',
   '/js/addflow.js',
   '/js/store.js',
   '/js/succession.js',

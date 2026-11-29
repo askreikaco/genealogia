@@ -140,6 +140,7 @@ function sameSite(req, res, next) {
 // that email in THAT family, read on every request so a removal or role change applies at once. No active row = guest.
 const FED = require('./fed-remote'); // F1b: read-only copies of trees on other servers (fed-remote.js)
 const FI = require('./fed-inbox'); // F2: góp ý across servers (fed-inbox.js)
+const FG = require('./fed-grace'); // F1c: the 90-day grace: orphaned copies, the return (fed-grace.js)
 const { ROLE_RANK } = require('./ai-perm'); // one order for web and AI (guest < member < editor < admin < owner)
 const ROLES = ['owner', 'admin', 'editor', 'member'];
 const isTop = (r) => r === 'owner' || r === 'admin';
@@ -156,7 +157,7 @@ async function findFamily(ref) {
   const r = String(ref || '');
   if (!/^[a-z0-9-]{1,60}$/.test(r)) return null;
   const { rows } = await pool.query('select * from families where id=$1 or slug=$1 order by (id=$1) desc limit 1', [r]);
-  return rows[0] || null;
+  return rows[0] ? FG.flipOne(pool, rows[0]) : null; // F1c: a copy past its grace period is community-held from this read on
 }
 // P1d: a family's living_visibility ('private' | 'names') by id (a branch reads its home tree's setting).
 async function famLivingOf(id) { const { rows } = await pool.query('select living_visibility from families where id = $1', [id]); return rows[0]?.living_visibility || 'private'; }
@@ -1361,8 +1362,9 @@ let fuzzyMod = null;
 const fuzzy = async () => fuzzyMod || (fuzzyMod = await import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'fuzzy.js')).href));
 // One family as the API shows it. $1 = the signed-in email (or null): my_role is that account's active role here.
 const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color, f.visibility, f.updated_at, f.moved_to, f.moved_at, f.allow_mirrors,
-    f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country, f.read_only, f.remote_home,
+    f.short_name, f.founder_person_id, f.origin_place, f.branch_gen, f.branch_order, f.country, f.read_only, f.remote_home, f.orphaned_at,
     (select max(rf.last_ok_at) from remote_follows rf where rf.local_family_id = f.id) as remote_synced_at,
+    (select coalesce(max(rf.last_ok_at), min(rf.created_at)) from remote_follows rf where rf.local_family_id = f.id) as remote_down_since,
     (select bool_or(rf.home_inbox) from remote_follows rf where rf.local_family_id = f.id) as remote_inbox,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,
@@ -1384,6 +1386,7 @@ function originGate(r, role) {
 app.get('/api/families', H(async (req, res) => {
   const q = str(req.query.q, 80);
   const email = readSession(req)?.email || null;
+  await FG.flipDue(pool).catch((e) => console.error('federation grace failed:', e.message)); // F1c: copies past the grace period
   const { rows } = await pool.query(`${FAM_SELECT} order by f.name`, [email]);
   const fz = await fuzzy();
   const qt = fz.tokens(q);
@@ -1717,7 +1720,8 @@ if (require.main === module) {
     .catch((e) => console.error('claims settle failed:', e.message));
   setTimeout(claimTick, 170e3); setInterval(claimTick, 3600e3);
   // Federation F1b: hourly sync of the copies that follow a tree elsewhere (fed-remote.js; failures back off).
-  const fedTick = () => FED.syncDue(pool).then((st) => st.due && console.log('federation sync', JSON.stringify(st))).catch((e) => console.error('federation sync failed:', e.message))
+  const fedTick = () => FG.flipDue(pool).catch((e) => console.error('federation grace failed:', e.message)) // F1c: first, so a copy past its grace is community-held
+    .then(() => FED.syncDue(pool)).then((st) => st.due && console.log('federation sync', JSON.stringify(st))).catch((e) => console.error('federation sync failed:', e.message))
     .then(() => FI.retryDue(pool)).then((st) => (st.replies_due || st.queued_due) && console.log('federation inbox', JSON.stringify(st))).catch((e) => console.error('federation inbox failed:', e.message));
   setTimeout(fedTick, 240e3); setInterval(fedTick, 3600e3);
 }

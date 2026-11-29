@@ -76,6 +76,30 @@
         "test/e2e/fed-inbox.test.js"
       ]
     },
+    "federation-f1c": {
+      "paths": [
+        "server/fed-grace.js",
+        "server/fed-remote.js",
+        "server/fed-inbox.js",
+        "server/claim-engine.js",
+        "server/claim-routes.js",
+        "server/succession-routes.js",
+        "server/migrations/052_fed_grace.sql",
+        "server/server.js",
+        "server/test/fed-grace.test.js",
+        "server/test/fed-follow.test.js",
+        "server/test/fed-inbox.test.js",
+        "web/js/follow.js",
+        "web/js/fed-grace-vi.js",
+        "web/js/claim.js",
+        "web/js/app.js",
+        "web/sw.js",
+        "docker/env.example"
+      ],
+      "e2e": [
+        "test/e2e/fed-grace.test.js"
+      ]
+    },
     "federation-f1a": {
       "paths": [
         "server/fed-feed.js",

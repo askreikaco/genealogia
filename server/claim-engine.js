@@ -5,6 +5,7 @@
 'use strict';
 const CR = require('./claim-rules');
 const PM = require('./person-managers');
+const FG = require('./fed-grace'); // F1c: a granted claim on an orphaned copy makes it editable
 
 const num = (v) => (v == null ? null : Number(v));
 // A claim row with its timestamps as epoch ms (null when unset).
@@ -46,6 +47,7 @@ function create({ pool, mail, T, publicUrl }) {
   // the trial keeps the membership it already has and just records the vote.
   async function grant(q, c, rule, note) {
     if (c.scope === 'person') return grantPerson(q, c, rule, note);
+    await FG.unlockForClaim(q, c.family_id);
     const by = `rule:${rule}`;
     const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
     const who = c.claimant_name || c.claimant_email;
@@ -80,6 +82,7 @@ function create({ pool, mail, T, publicUrl }) {
   // claim is a 12-month trial (trial_until on the row, which ends the row's rights). A manager row that was already
   // there (added by an editor) is kept as it is and the claim records that, so a recall does not remove it.
   async function grantPerson(q, c, rule, note) {
+    await FG.unlockForClaim(q, c.family_id);
     const by = `rule:${rule}`;
     const nowMs = Date.now();
     const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];

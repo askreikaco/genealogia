@@ -395,7 +395,7 @@ function render() {
   // Guests have no decisions (the API needs a member): no request from a guest's person or Thùng rác page (cold-load 401).
   if (S.isMember() && !S.isAll()) CN.decorate(view, main, { fam: S.curFamily(), hf, personId: route().arg });
   if (view === 'cai-dat-dong-ho') NW.decorateSettings(main, S.curFamily());
-  if (view === 'tree' && !S.isAll()) CLM.decorate(main, { fam: S.curFamily(), copy: isCopy(S.curFamily()) }); // Nhận quản lý banner (claim.js)
+  if (view === 'tree' && !S.isAll()) CLM.decorate(main, { fam: S.curFamily(), copy: isCopy(S.curFamily()), orphaned: !!S.familyMeta(S.curFamily())?.orphaned_at }); // Nhận quản lý banner (claim.js)
   { const h = main.querySelector(':scope > h1, :scope > .row > h1'); const n = NAV.find((x) => x[0] === (view === 'person' ? 'list' : view)); const pp = view === 'person' && M.byId.get(arg); $('#cbtitle').textContent = pp ? 'Hồ sơ' : h ? h.textContent : n ? n[1] : view === 'more' ? 'Thêm' : ''; }
   famBar();
   SUC.succBar();

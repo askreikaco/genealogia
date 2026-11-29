@@ -14,7 +14,7 @@ const { isDead } = require('./core');
 
 function mount(app, d) {
   const { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl } = d;
-  const FR = require('./fed-remote'); // F1b: a read-only copy takes no claims (copyBlock)
+  const FG = require('./fed-grace'); // F1c: a read-only copy takes no claim, except a community-held (orphaned) one (claimBlock)
   const admins = () => CR.appAdmins(process.env.GP_APP_ADMINS);
   const emailOf = (req) => CR.norm(readSession(req)?.email) || null;
   const requireAdmin = (req) => {
@@ -34,7 +34,7 @@ function mount(app, d) {
     return { name: String(f.name || 'tep').slice(0, 120), type: String(f.type || ''), bytes: buf.length, buf };
   };
   const loadClaim = async (q, id) => ENG.normRow((await q.query(`select ${ENG.SELECT_CLAIM} from tree_claims where id = $1`, [id])).rows[0]) || null;
-  const familyRow = async (id) => (await pool.query('select id, slug, name, visibility, read_only from families where id = $1', [id])).rows[0];
+  const familyRow = async (id) => (await pool.query('select id, slug, name, visibility, read_only, orphaned_at from families where id = $1', [id])).rows[0];
   const sendFile = (res, f) => res.set('cache-control', 'no-store').set('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`).type(f.mime).send(f.data);
 
   // Active owners of a tree with their death / activity facts, then the tree state (claim-rules.treeState).
@@ -77,7 +77,7 @@ function mount(app, d) {
       from tree_claims where family_id = $1 and scope = 'tree' and status in ('notice', 'voting') order by id`, [f.id])).rows
       .map((r) => ({ ...r, notice_ms: Number(r.notice_ms), vote_ms: r.vote_ms == null ? null : Number(r.vote_ms) }));
     const mine = email ? rows.find((r) => r.claimant_email === email) : null;
-    const block = FR.copyBlock(f) || CR.claimBlock({ state: st.state, signedIn: !!email && !w.code, isOwner: w.role === 'owner', hasOpen: !!mine });
+    const block = FG.claimBlock(f) || CR.claimBlock({ state: st.state, signedIn: !!email && !w.code, isOwner: w.role === 'owner', hasOpen: !!mine });
     const notice0 = CR.publicNotice(rows.map((r) => ({ status: r.status, notice_until: r.notice_ms, abandoned: r.abandoned })), nowMs);
     const latest = rows.filter((r) => r.status === 'notice' && r.notice_ms > nowMs).sort((a, b) => b.notice_ms - a.notice_ms)[0];
     const notice = notice0 ? { ...notice0, id: Number(latest.id) } : null;
@@ -94,7 +94,7 @@ function mount(app, d) {
   // Open a claim (one path for both entries: POST /api/claims and the routed POST /api/families/:ref/claim).
   // Gate: relation, evidence text (40+ characters) and one file. Refused while a handover is open or the viewer has a claim.
   async function openTreeClaim(f, w, email, { relation = '', relation_note = '', evidence = '', file = null, name = '' } = {}) {
-    const copy = FR.copyBlock(f); if (copy) throw new HttpError(409, copy);
+    const copy = FG.claimBlock(f); if (copy) throw new HttpError(409, copy);
     const bad = CR.relationBlock({ relation, note: relation_note }) || CR.evidenceBlock({ evidence, file, needFile: true });
     if (bad) throw new HttpError(400, bad);
     const client = await pool.connect();
@@ -220,7 +220,7 @@ function mount(app, d) {
   // The notice runs 30 days (self) or 90 days (descendant); the managers of the person are told in the app.
   app.post('/api/persons/:id/claims', H(async (req, res) => {
     const { p, f, w, email, dead } = await personFor(req, req.params.id);
-    const copy = FR.copyBlock(f); if (copy) throw new HttpError(409, copy);
+    const copy = FG.claimBlock(f); if (copy) throw new HttpError(409, copy);
     if (!email || w.code) throw new HttpError(401, 'Cần đăng nhập bằng Google để nhận quản lý hồ sơ.');
     const b = req.body || {};
     const kind = dead ? 'descendant' : 'self';
@@ -252,6 +252,23 @@ function mount(app, d) {
       await client.query('commit');
       res.json({ ok: true, id, kind, notice_until: until });
     } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
+  }));
+
+  // In-app notices of the claim kind for this viewer in this family, unread (F1c: the home-return notice reaches the
+  // managers here). Read once: POST /api/notices/read marks the listed ones read.
+  app.get('/api/notices', H(async (req, res) => {
+    const f = await famOf(req); const email = emailOf(req);
+    res.set('cache-control', 'no-store');
+    if (!email) return res.json({ items: [] });
+    const { rows } = await pool.query(`select id, body, created_at from notices where email = $1 and family_id = $2 and kind = 'claim'
+      and read_at is null order by id desc limit 5`, [email, f.id]);
+    res.json({ items: rows.map((r) => ({ id: String(r.id), body: r.body, at: r.created_at })) });
+  }));
+  app.post('/api/notices/read', H(async (req, res) => {
+    const f = await famOf(req); const email = emailOf(req);
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x) => String(x)).filter((x) => /^\d{1,18}$/.test(x)).slice(0, 50);
+    if (email && ids.length) await pool.query('update notices set read_at = now() where email = $1 and family_id = $2 and id::text = any($3::text[]) and read_at is null', [email, f.id, ids]);
+    res.json({ ok: true });
   }));
 
   // An objection: signed in, with its own evidence (40+ characters; a file is optional). It opens or joins the vote.

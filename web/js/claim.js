@@ -7,6 +7,7 @@
 import { esc } from './model.js';
 import { toast } from './ui.js';
 import { CLAIM_VI as V } from './claim-vi.js';
+import { FED_GRACE_VI as GV } from './fed-grace-vi.js';
 import { confirmDanger, dangerButton } from './danger.js';
 
 const deps = { dialog: null, render: () => {}, S: null, fieldLabel: (k) => k };
@@ -83,15 +84,30 @@ export function bannerHtml(st, fam) {
   return `<div class="ntc claim-banner" role="status">${lines.join('')}${acts.length ? `<div class="cl-acts">${acts.join('')}</div>` : ''}</div>`;
 }
 
+// The unread notices of the claim kind for this viewer in this family (F1c: a copy's managers are told when its home is back).
+// Read on the close button (POST /api/notices/read). Nothing for a guest or when there are none.
+async function noticesHtml(fam) {
+  let items = [];
+  try { items = (await api('GET', `/api/notices?family=${enc(fam)}`)).items || []; } catch { return ''; }
+  if (!items.length) return '';
+  return `<div class="ntc claim-notices" role="status" data-notices>${items.map((n) => `<p class="cl-line">${esc(n.body)}</p>`).join('')}`
+    + `<div class="cl-acts"><button type="button" class="btn ter sm" data-notices-read="${esc(items.map((n) => n.id).join(','))}">${esc(GV.notice_close)}</button></div></div>`;
+}
+
 // Decorates the tree page (app.js calls it after every paint of the tree view).
-// copy: a read-only copy of a tree on another server (F1b) takes no claim and no link: no banner is drawn at all.
-export async function decorate(main, { fam, copy = false }) {
-  main.querySelector(':scope > .claim-banner')?.remove();
-  if (copy) return;
-  let st;
-  try { st = await claimState(fam); } catch { return; }
-  const html = bannerHtml(st, fam);
-  if (html) main.insertAdjacentHTML('afterbegin', html);
+// copy: a read-only copy of a tree on another server (F1b) takes no claim and no link, so it gets no claim banner; a copy
+// the community holds (orphaned, F1c) gets the claim entry under its banner (orphaned: true).
+export async function decorate(main, { fam, copy = false, orphaned = false }) {
+  main.querySelector(':scope > .claim-banner, :scope > .claim-notices')?.remove();
+  const notes = await noticesHtml(fam);
+  let html = '';
+  if (!copy || orphaned) {
+    try { html = bannerHtml(await claimState(fam), fam) || ''; } catch { html = ''; }
+  }
+  const out = `${notes}${html}`;
+  if (!out) return;
+  const anchor = main.querySelector(':scope > [data-follow-orphan], :scope > [data-follow-copy]');
+  if (anchor) anchor.insertAdjacentHTML('afterend', out); else main.insertAdjacentHTML('afterbegin', out);
 }
 
 // The relation's note field exists only while the relation is Khác (no hidden field left in the page).
@@ -385,6 +401,12 @@ let wired = false;
 export function wire() {
   if (wired) return; wired = true;
   document.addEventListener('click', async (ev) => {
+    const rd = ev.target.closest('[data-notices-read]');
+    if (rd) {
+      rd.disabled = true;
+      const ids = rd.dataset.noticesRead.split(',').filter(Boolean);
+      return api('POST', '/api/notices/read', { ids }).then(() => rd.closest('[data-notices]')?.remove()).catch(() => { rd.disabled = false; });
+    }
     const open = ev.target.closest('[data-claim-open]');
     if (open) return openClaimSheet(open.dataset.fam);
     const join = ev.target.closest('[data-join-open]');
