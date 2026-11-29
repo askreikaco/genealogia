@@ -135,7 +135,7 @@ test('tree: the desktop chart keeps its canvas scroll after a sync re-render', {
   const { ctx, page, errors } = await open(browser, '/duong/tree', { width: 1280, height: 900 });
   t.after(() => ctx.close());
   await page.waitForSelector('#cv');
-  for (let i = 0; i < 3; i++) await page.click('#zin'); // zoom in with the app's own control so the canvas can scroll
+  for (let i = 0; i < 5; i++) await page.click('#zin'); // zoom in with the app's own control so the canvas can scroll (five steps: the canvas padding is one token now)
   await page.waitForSelector('#cv');
   const scrollable = await page.evaluate(() => { const cv = document.querySelector('#cv'); return cv.scrollWidth > cv.clientWidth + 50 || cv.scrollHeight > cv.clientHeight + 50; });
   assert.ok(scrollable, 'the tree canvas can scroll in this data');

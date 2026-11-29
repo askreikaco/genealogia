@@ -39,6 +39,6 @@ function personOption(p, { attrs = '', sub = '', on = false, sep = false, tag = 
 }
 
 // Cây row: a div with the indent (--d). The link covers the name line and the sub line; action (the toggle) is a sibling.
-function personTree(p, { depth = 0, href = '', sub = '', badge = '', hit = false, action = '' }) {
-  return `<div class="tn ${sexClass(p.sex || '')}${hit ? ' hit' : ''}" style="--d:${depth}"><a href="${esc(href)}" class="tnm"><b>${esc(titleOf(p, ' · '))}${sexMark(p.sex || '')}</b>${badge}<span class="sub">${sub}</span></a>${action}</div>`;
+function personTree(p, { depth = 0, href = '', sub = '', badge = '', hit = false, on = false, attrs = '', action = '' }) {
+  return `<div class="tn ${sexClass(p.sex || '')}${hit ? ' hit' : ''}${on ? ' sel' : ''}" ${attrs} style="--d:${depth}"><a href="${esc(href)}" class="tnm"><b>${esc(titleOf(p, ' · '))}${sexMark(p.sex || '')}</b>${badge}<span class="sub">${sub}</span></a>${action}</div>`;
 }

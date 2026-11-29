@@ -8,8 +8,8 @@ const BW = 168, BH = 70, HG = 18, VG = 34, IND = 20, SG = 8;
 
 // Children of a person. When two or more spouses are recorded and the children name their mother/father spouse
 // (other_parent), each spouse is a box of her own with her children under it; otherwise the children hang from the person.
-function spouseGroups(M, p) {
-  const sps = M.inlaws(p.id) || []; const kids = M.kids(p.id);
+function spouseGroups(M, p, keep) {
+  const sps = M.inlaws(p.id) || []; const kids = M.kids(p.id).filter((k) => !keep || keep.has(k.id));
   if (sps.length < 2 || !kids.some((k) => k.data.other_parent)) return null;
   const gs = sps.map((s) => ({ sp: s, kids: kids.filter((k) => k.data.other_parent === s.id) }));
   const rest = kids.filter((k) => !sps.some((s) => s.id === k.data.other_parent));
@@ -17,13 +17,14 @@ function spouseGroups(M, p) {
   return gs;
 }
 
-export function chartLayout(M, root, isOpen) {
+// keep (a Set of ids, or null): only these children are drawn (the search's set); the +N count still counts them all.
+export function chartLayout(M, root, isOpen, keep = null) {
   const nodes = []; const paths = []; const meas = new Map();
   // Layout nodes: { key, p, kids(), kidCount, spouse, grouped }. Person nodes open/close; spouse nodes are always open.
   const personNode = (p) => {
-    const gs = spouseGroups(M, p);
+    const gs = spouseGroups(M, p, keep);
     return { key: p.id, p, kidCount: M.kids(p.id).length, grouped: !!gs,
-      kids: () => (!isOpen(p) ? [] : gs ? gs.map((g) => spouseNode(p, g)) : M.kids(p.id).map(personNode)) };
+      kids: () => (!isOpen(p) ? [] : gs ? gs.map((g) => spouseNode(p, g)) : M.kids(p.id).filter((c) => !keep || keep.has(c.id)).map(personNode)) };
   };
   const spouseNode = (p, g) => ({ key: 's:' + p.id + ':' + (g.sp ? g.sp.id : '-'), p: g.sp || { id: '', data: { name: 'Chưa rõ', sex: 'f' } },
     spouse: true, kidCount: 0, grouped: false, kids: () => g.kids.map(personNode) });

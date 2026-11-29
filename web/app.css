@@ -89,14 +89,15 @@ main.wide{max-width:none}
 
 .seg{display:inline-flex;background:var(--c-layer-sel)}.seg button{min-height:32px;padding:0 var(--sp-4);border:0;background:none;cursor:pointer;color:var(--c-text-2)}.seg button.on{background:var(--c-text);color:var(--c-bg);font-weight:600}
 .tdesk{display:grid;grid-template-columns:1fr 340px;gap:var(--sp-5);height:calc(100vh - 48px - 120px);min-height:520px}
-.canvas{position:relative;overflow:auto;background:var(--c-layer);border:1px solid var(--c-border);cursor:grab;padding:var(--sp-6)}
+.canvas{position:relative;overflow:auto;background:var(--c-layer);border:1px solid var(--c-border);cursor:grab;padding:var(--sp-4)}
 .canvas:active{cursor:grabbing}
-.zbar{position:sticky;top:0;left:100%;float:right;display:flex;flex-direction:column;background:var(--c-layer);border:1px solid var(--c-border);z-index:var(--z-page)}
+/* the zoom bar stays in the canvas's visible top-right corner: a zero-height sticky row, its bar absolute inside it */
+.zwrap{position:sticky;top:0;left:0;height:0;z-index:var(--z-page)}
+.zbar{position:absolute;top:0;right:0;display:flex;flex-direction:column;background:var(--c-layer);border:1px solid var(--c-border)}
 .zbar button{width:36px;height:36px;border:0;border-bottom:1px solid var(--c-border);background:none;cursor:pointer;font-size:var(--fs-3);color:var(--c-text)}
-/* tree column: the line legend sits in flow above the canvas, so it never covers a card */
-.tleft{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0}
-.clg{justify-self:start;display:inline-flex;gap:var(--sp-5);font-size:var(--fs-1);color:var(--c-text-2);background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-4)}
-.clg i{display:inline-block;width:10px;height:10px;margin-right:var(--sp-2);vertical-align:middle}.clg i.m{background:var(--c-sex-m)}.clg i.f{background:var(--c-sex-f);border-radius:var(--r-round)}
+/* the list card of the desktop tree: scrolls like the chart, without the chart's grab cursor */
+.canvas.tlist{cursor:auto;padding:var(--sp-4)}
+.tn.sel{background:var(--c-accent-soft)}
 .tchart{display:block;font-family:var(--sans)}
 .tchart .cl{fill:none;stroke:var(--c-border-strong);stroke-width:1}
 .cbx{cursor:pointer}.cbx .b{fill:var(--c-bg);stroke:var(--c-border)}.cbx .s{fill:var(--c-border-strong)}.cbx.m .s{fill:var(--c-sex-m)}.cbx.f .s{fill:var(--c-sex-f)}

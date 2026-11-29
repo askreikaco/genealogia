@@ -581,7 +581,9 @@
       "e2e": [
         "test/e2e/descendants*.test.js",
         "test/e2e/tree-roots-order.test.js",
-        "test/e2e/desktop-shell.test.js"
+        "test/e2e/desktop-shell.test.js",
+        "test/e2e/tree-unified.test.js",
+        "test/e2e/follow-tree.test.js"
       ]
     },
     "relations": {

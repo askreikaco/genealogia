@@ -97,14 +97,16 @@ async function noticesHtml(fam) {
 // Decorates the tree page (app.js calls it after every paint of the tree view).
 // copy: a read-only copy of a tree on another server (F1b) takes no claim and no link, so it gets no claim banner; a copy
 // the community holds (orphaned, F1c) gets the claim entry under its banner (orphaned: true).
+// Several tree paints can overlap (a sync, a store change, a resize): each call removes the old notices only after its awaits,
+// in the same step as its insert, so the page ends with one copy whichever call finishes last.
 export async function decorate(main, { fam, copy = false, orphaned = false }) {
-  main.querySelector(':scope > .claim-banner, :scope > .claim-notices')?.remove();
   const notes = await noticesHtml(fam);
   let html = '';
   if (!copy || orphaned) {
     try { html = bannerHtml(await claimState(fam), fam) || ''; } catch { html = ''; }
   }
   const out = `${notes}${html}`;
+  main.querySelectorAll(':scope > .claim-banner, :scope > .claim-notices').forEach((el) => el.remove());
   if (!out) return;
   const anchor = main.querySelector(':scope > [data-follow-orphan], :scope > [data-follow-copy]');
   if (anchor) anchor.insertAdjacentHTML('afterend', out); else main.insertAdjacentHTML('afterbegin', out);

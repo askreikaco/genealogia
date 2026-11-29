@@ -81,19 +81,19 @@ test('the notice starts where the side nav ends, expanded and rail (1600x900, si
   } finally { await browser.close(); }
 });
 
-test('after Mở hết the selected card is in the canvas viewport; the legend is outside the canvas and covers no card', { skip }, async () => {
+test('after Mở hết the selected card is in the canvas viewport; no legend box sits over the canvas (the legend is in the ⋯ sheet)', { skip }, async () => {
   const browser = await launch();
   try {
     const s = await openTree(browser, false);
     try {
-      await s.page.click('#oall');
+      // Mở hết lives in the ⋯ menu of the one toolbar (the separate buttons were removed with the unified tree page)
+      await s.page.click('#tmore');
+      await s.page.getByText('Mở hết', { exact: true }).click();
       await s.page.waitForTimeout(300);
       const b = await boxes(s.page);
       assert.ok(b.sel, 'the selected card is drawn');
       assert.ok(hit(b.sel, b.canvas), `selected card ${JSON.stringify(b.sel)} intersects canvas ${JSON.stringify(b.canvas)}`);
-      assert.ok(b.legend, 'legend shown');
-      assert.ok(b.legend.b <= b.canvas.t, 'legend sits above the canvas, not over it');
-      for (const c of b.cards.filter((c) => hit(c, b.canvas))) assert.ok(!hit(c, b.legend), 'no visible card under the legend');
+      assert.ok(!b.legend, 'the inline legend box is gone; the legend is reached from the ⋯ menu');
       assert.deepStrictEqual(s.errors, []);
     } finally { await s.ctx.close(); }
   } finally { await browser.close(); }

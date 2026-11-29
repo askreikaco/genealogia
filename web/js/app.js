@@ -95,9 +95,14 @@ const main = $('#main');
 // Views that are not about one family: no family prefix in the hash, no follow bar, no family in the preferences.
 const NO_FAM = ['tai-khoan', 'dang-nhap-2fa', 'offer', 'trusted', 'lap-gia-pha', 'cach-goi', 'ho', 'nhan-quan-ly'];
 let M = withEst(build());
-const open = new Set(JSON.parse(localStorageGet('gp_open') || '[]'));
+// Mở hết / Đóng hết state is per visit: sessionStorage. A reload is a fresh visit (3 generations); the old localStorage copy is dropped.
+const visitReload = (() => { try { return performance.getEntriesByType('navigation')[0]?.type === 'reload'; } catch { return false; } })();
+try { localStorage.removeItem('gp_open'); if (visitReload) sessionStorage.removeItem('gp_open'); } catch {}
+const open = new Set(JSON.parse(sessionGet('gp_open') || '[]'));
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+function sessionGet(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
+function sessionSet(k, v) { try { sessionStorage.setItem(k, v); } catch {} }
 
 const IC = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
@@ -394,7 +399,7 @@ function render() {
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
   else {
-    setUntag(null); if (!cayHere) main.innerHTML = ''; main.classList.remove('bookm'); main.classList.toggle('wide', view === 'tree' && isDesk() && (localStorageGet('gp_tmode') || 'chart') === 'chart' || view === 'map');
+    setUntag(null); if (!cayHere) main.innerHTML = ''; main.classList.remove('bookm'); main.classList.toggle('wide', view === 'tree' && isDesk() || view === 'map');
     treeKeep = treePos; v(arg); treeKeep = null;
   }
   mounted = key;
@@ -475,56 +480,84 @@ function treeLinesSheet() {
   d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
   d.showModal();
 }
+// ---------- tree (Cây): one page for Sơ đồ and Danh sách ----------
+// Desktop: the shared toolbar, then the card (chart or list) beside the side panel of the selected person (treeDesk).
+// Phone: the list only (tree). Open branches on desktop: the focus rule (the path to the selection, its children and
+// grandchildren; a manual +N opens one branch). Phone: the two-level default.
+const hitsOf = (q) => (q ? new Set(M.all.filter((p) => fold(p.data.name + ' ' + (p.data.alias || '')).includes(q)).map((p) => baseOf(M, p).id)) : null);
+// A search (or a jump to one person): each match with its ancestors, its children and grandchildren. Nothing else is drawn.
+function searchShow(hits) {
+  const show = new Set();
+  for (const id of hits) { let p = M.byId.get(id); while (p) { show.add(p.id); p = M.byId.get(p.data.parent); } }
+  for (const id of hits) for (const c of M.kids(id)) { show.add(c.id); for (const g of M.kids(c.id)) show.add(g.id); }
+  return show;
+}
+// A new selection starts from the default view: the manual opens of the last one are cleared.
+function pickSel(id) { localStorageSet('gp_sel', id); open.clear(); saveOpen(); }
+const saveOpen = () => sessionSet('gp_open', JSON.stringify([...open]));
+// The tree's header (both modes): the notices, the one toolbar (search, Bộ lọc, +, and on desktop the Sơ đồ / Danh sách switch and ⋯),
+// the active filter tags and the filter sheet with the Chi select.
+function treeHead({ arg = '', jump = '', chi, desk = false, mode = 'chart' }) {
+  const seg = desk ? `<span class="seg"><button type="button" id="mchart" class="${mode === 'chart' ? 'on' : ''}" aria-pressed="${mode === 'chart'}">Sơ đồ</button><button type="button" id="mlist" class="${mode === 'list' ? 'on' : ''}" aria-pressed="${mode === 'list'}">Danh sách</button></span>` : '';
+  const branches = branchesOf(M);
+  return `${isCopy(S.curFamily()) ? '' : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}${soonBanner()}
+    ${toolbar({ id: 'q', ph: 'Tìm trong cây', val: jump ? '' : arg, active: chi ? 1 : 0, add: isCopy(S.curFamily()) ? '' : addBtn('data-add="list"', 'Thêm người'), extra: `${seg}${iconButton({ icon: 'more', label: 'Tùy chọn cây', attrs: 'id="tmore" aria-haspopup="menu"' })}` })}
+    ${ltags(chi && M.byId.get(chi) ? [['chi', 'Chi ' + rank(M.byId.get(chi).data) + ' ' + M.byId.get(chi).data.name]] : [])}
+    ${fpanel(`<label>Chi<select id="chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select></label>`)}`;
+}
+// The tree's rows (Danh sách): the people in order, each with its spouses, its children when open, and the cards around them.
+// Shared by the phone tree and the desktop list card. desk: each row selects (data-sel) and the selected row is marked.
+function treeRowsHtml({ show, hits, jump, inlawJump, chi, plain, isOpen, desk, sel }) {
+  const out = []; const up = plain ? upperCards() : { html: '', any: false };
+  if (up.html) out.push(up.html);
+  const walk = (p, depth) => {
+    if (show.size && !show.has(p.id)) return;
+    const ks = M.kids(p.id); const open_ = isOpen(p, depth);
+    const d = p.data;
+    const sub = [depth ? '' : 'Đời ' + (d.gen || '?'), yearsHtmlOf(p), d.gio_lunar || d.death_lunar ? 'Giỗ ' + esc(d.gio_lunar || d.death_lunar) + ' ÂL' : ''].filter(Boolean).join(' · ');
+    const toggle = ks.length ? `<button class="tg ${open_ ? 'op' : ''}" data-tg="${p.id}" aria-expanded="${open_}" aria-label="${open_ ? 'Đóng' : 'Mở'} nhánh">${open_ ? '−' : '+' + ks.length}</button>` : '';
+    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
+    for (const s of (M.inlaws(p.id).length ? M.inlaws(p.id).map((q) => ({ n: q.data.spouse_n, name: q.data.name, note: years(q.data), id: q.id })) : spousesOf(d))) out.push(`<${s.id ? 'a href="' + hf('person/' + s.id) + '"' : 'div'} class="tsp${s.id && s.id === inlawJump ? ' hit' : ''} ${d.sex === 'f' ? 'm' : 'f'}" style="--d:${depth}"><span class="tsl">${d.sex === 'f' ? 'Chồng' : 'Vợ'}${spousesOf(d).length > 1 ? ' ' + s.n : ''}</span><b>${esc(s.name)}</b>${s.note ? `<span class="sub">${esc(s.note)}</span>` : ''}</${s.id ? 'a' : 'div'}>` + (plain ? spouseTree(s, depth) : ''));
+    if (plain) out.push(lowerCards(p, depth));
+    if (open_ && ks.length) out.push(`<div class="tgen" style="--d:${depth + 1}">Đời ${(d.gen || 0) + 1} · ${ks.length} người con</div>`);
+    if (open_) for (const c of ks) walk(c, depth + 1);
+  };
+  for (const r of chi && M.byId.get(chi) ? [M.byId.get(chi)] : M.roots) walk(r, 0);
+  if (plain) out.push(maybeCards());
+  return out.join('') || '<p class="sub">Không tìm thấy.</p>';
+}
+// The controls both modes share: Chi, the ⋯ menu, the search box (the route keeps the query). keep: the desktop path to the
+// selection, which Đóng hết leaves open (null on phone).
+function treeWire({ desk, arg, keep }) {
+  setUntag(() => { setChi(''); if (desk) pickSel(M.roots[0].id); render(); });
+  $('#chi').onchange = (e) => { setChi(e.target.value); pickSel(e.target.value || M.roots[0].id); render(); };
+  $('#mchart')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'chart'); render(); });
+  $('#mlist')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'list'); render(); });
+  $('#tmore').onclick = (e) => { e.stopPropagation(); popMenu(e.currentTarget, [['Mở hết', () => { M.ps.forEach((p) => M.kids(p.id).length && open.add(p.id)); saveOpen(); treeReset = true; render(); }], ['Đóng hết', () => { open.clear(); if (keep) M.ps.forEach((p) => M.kids(p.id).length && !keep.has(p.id) && open.add('!' + p.id)); saveOpen(); treeReset = true; render(); }], ['Ý nghĩa các đường nối', treeLinesSheet]], '<span class="dot m"></span> Nam · <span class="dot f"></span> Nữ · <b class="badge">+6</b> nhánh đóng'); };
+  $('#tr')?.querySelector('[data-tier-more]')?.addEventListener('click', () => { localStorageSet('gp_tier', tierOpen() ? '0' : '1'); render(); });
+  $('#q').oninput = (e) => { clearTimeout(tree.t); tree.t = setTimeout(() => {
+    const v = e.target.value;
+    if (desk) { const first = hitsOf(fold(v).trim()); pickSel(first && first.size ? [...first][0] : localStorageGet('gp_sel') || M.roots[0].id); }
+    history.replaceState(null, '', hf('tree/' + encodeURIComponent(v))); render(); const i = $('#q'); i.focus({ preventScroll: true }); i.setSelectionRange(v.length, v.length); }, 250); };
+}
 function tree(arg) {
   if (S.isAll()) { cayPage(); return; }
   const q = fold(arg || '').trim();
   const jump0 = arg.startsWith('@') ? arg.slice(1) : '';
   const inlawJump = M.byId.get(jump0)?.data.spouse_of ? jump0 : ''; // dâu / rể: show their spouse's place in the tree
   const jump = inlawJump ? M.byId.get(jump0).data.spouse_of : jump0;
-  const mode = localStorageGet('gp_tmode') || 'chart';
-  if (isDesk() && mode === 'chart' && !(q && !jump)) return treeDesk(jump);
-  const chi = S.getPrefs().filters?.chi || '';
-  const branches = branchesOf(M);
   BT.ensureInfo(S.curFamily()); BT.ensureBranches(S.curFamily());
-  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${isCopy(S.curFamily()) ? "" : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}
-    ${soonBanner()}${toolbar({ id: 'q', ph: 'Tìm trong cây', val: jump ? '' : arg, active: chi ? 1 : 0, extra: `${isDesk() ? '<span class="seg"><button id="mchart">Sơ đồ</button><button class="on" id="mlist">Danh sách</button></span>' : ''}${iconButton({ icon: 'more', label: 'Tùy chọn cây', attrs: 'id="tmore" aria-haspopup="menu"' })}` })}
-    ${ltags(chi && M.byId.get(chi) ? [['chi', 'Chi ' + rank(M.byId.get(chi).data) + ' ' + M.byId.get(chi).data.name]] : [])}
-    ${fpanel(`<label>Chi<select id="chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select></label>`)}
-    <div class="tree" id="tr"></div>`;
-  setUntag(() => { setChi(''); render(); });
-  $('#mchart')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'chart'); render(); });
+  if (isDesk()) return treeDesk({ arg, q, jump, inlawJump });
+  const chi = S.getPrefs().filters?.chi || '';
+  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${treeHead({ arg, jump, chi })}<div class="tree" id="tr"></div>`;
   if (jump) { let p = M.byId.get(jump); while (p) { open.add(p.id); p = M.byId.get(p.data.parent); } saveOpen(); }
-  const hits = q && !jump ? new Set(M.all.filter((p) => fold(p.data.name + ' ' + (p.data.alias || '')).includes(q)).map((p) => baseOf(M, p).id)) : jump ? new Set([jump]) : null;
-  const show = new Set();
-  if (hits) for (const id of hits) { let p = M.byId.get(id); while (p) { show.add(p.id); p = M.byId.get(p.data.parent); } }
-  if (hits) for (const id of hits) for (const c of M.kids(id)) { show.add(c.id); open.add(id); for (const g of M.kids(c.id)) { show.add(g.id); open.add(c.id); } }
-  const out = []; const plain = !chi && !hits; const up = plain ? upperCards() : { html: '', any: false };
-  if (up.html) out.push(up.html);
-  const walk = (p, depth) => {
-    if (show.size && !show.has(p.id)) return;
-    const ks = M.kids(p.id); const isOpen = hits && !jump ? true : open.has(p.id) || depth < 2 && !open.has('!' + p.id);
-    const d = p.data;
-    const sub = [depth ? '' : 'Đời ' + (d.gen || '?'), yearsHtmlOf(p), d.gio_lunar || d.death_lunar ? 'Giỗ ' + esc(d.gio_lunar || d.death_lunar) + ' ÂL' : ''].filter(Boolean).join(' · ');
-    const toggle = ks.length ? `<button class="tg ${isOpen ? 'op' : ''}" data-tg="${p.id}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Đóng' : 'Mở'} nhánh">${isOpen ? '−' : '+' + ks.length}</button>` : '';
-    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
-    for (const s of (M.inlaws(p.id).length ? M.inlaws(p.id).map((q) => ({ n: q.data.spouse_n, name: q.data.name, note: years(q.data), id: q.id })) : spousesOf(d))) out.push(`<${s.id ? 'a href="' + hf('person/' + s.id) + '"' : 'div'} class="tsp${s.id && s.id === inlawJump ? ' hit' : ''} ${d.sex === 'f' ? 'm' : 'f'}" style="--d:${depth}"><span class="tsl">${d.sex === 'f' ? 'Chồng' : 'Vợ'}${spousesOf(d).length > 1 ? ' ' + s.n : ''}</span><b>${esc(s.name)}</b>${s.note ? `<span class="sub">${esc(s.note)}</span>` : ''}</${s.id ? 'a' : 'div'}>` + (plain ? spouseTree(s, depth) : ''));
-    if (plain) out.push(lowerCards(p, depth));
-    if (isOpen && ks.length) out.push(`<div class="tgen" style="--d:${depth + 1}">Đời ${(d.gen || 0) + 1} · ${ks.length} người con</div>`);
-    if (isOpen) for (const c of ks) walk(c, depth + 1);
-  };
-  const startAt = chi && M.byId.get(chi) ? [M.byId.get(chi)] : M.roots;
   if (chi) open.add(chi);
-  for (const r of startAt) walk(r, 0);
-  if (plain) out.push(maybeCards());
-  const html = out.join('');
-  $('#tr').innerHTML = html || '<p class="sub">Không tìm thấy.</p>';
-  $('#tr').querySelector('[data-tier-more]')?.addEventListener('click', () => { localStorageSet('gp_tier', tierOpen() ? '0' : '1'); render(); });
-  $('#chi').onchange = (e) => { setChi(e.target.value); render(); };
-  $('#tmore').onclick = (e) => { e.stopPropagation(); popMenu(e.currentTarget, [['Mở hết', () => { M.ps.forEach((p) => M.kids(p.id).length && open.add(p.id)); saveOpen(); render(); }], ['Đóng hết', () => { open.clear(); saveOpen(); render(); }], ['Ý nghĩa các đường nối', treeLinesSheet], ...(S.isEditor() ? [['Thêm người', () => startAdd({})]] : [])], '<span class="dot m"></span> Nam · <span class="dot f"></span> Nữ · <b class="badge">+6</b> nhánh đóng'); };
+  const hits = jump ? new Set([jump]) : hitsOf(q);
+  const show = hits ? searchShow(hits) : new Set();
+  $('#tr').innerHTML = treeRowsHtml({ show, hits, jump, inlawJump, chi, plain: !chi && !hits, isOpen: (p, depth) => (hits ? true : open.has(p.id) || depth < 2 && !open.has('!' + p.id)), desk: false, sel: '' });
+  treeWire({ desk: false, arg, keep: null });
   if (jump) { const el = $(inlawJump ? '#tr .tsp.hit' : '#tr .tn.hit'); el?.scrollIntoView({ block: 'center' }); }
-  $('#q').oninput = (e) => { clearTimeout(tree.t); tree.t = setTimeout(() => { history.replaceState(null, '', hf('tree/' + encodeURIComponent(e.target.value))); render(); const i = $('#q'); i.focus({ preventScroll: true }); const v = i.value; i.setSelectionRange(v.length, v.length); }, 250); };
 }
-const saveOpen = () => localStorageSet('gp_open', JSON.stringify([...open]));
 main.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tg]'); if (t) { const id = t.dataset.tg; const wasOpen = t.classList.contains('op') || t.getAttribute('aria-expanded') === 'true'; if (wasOpen) { open.delete(id); open.add('!' + id); } else { open.add(id); open.delete('!' + id); } saveOpen(); render(); return; }
   const a = e.target.closest('[data-act]'); if (a) { act(a.dataset.act, a.dataset.id); return; }
@@ -3225,53 +3258,71 @@ document.addEventListener('click', (e) => {
 });
 // ---------- desktop tree chart (design D1) ----------
 let zoom = null;
-function treeDesk(jump) {
+// Desktop tree (Sơ đồ and Danh sách, one page): the card on the left (chart or list), the side panel of the selected person.
+// Focus rule: the path to the selection, the selection and its children are open; a search draws only its set.
+// Scrolls the canvas only as far as needed to show el (one spacing token from the edge). A visible element moves nothing,
+// so the tree starts at its left and top edges when the root is selected.
+function revealInCanvas(cv, el) {
+  if (!el) return;
+  const m = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-4')) || 16;
+  const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect();
+  if (r.left < c.left + m) cv.scrollLeft -= c.left + m - r.left; else if (r.right > c.right - m) cv.scrollLeft += r.right - c.right + m;
+  if (r.top < c.top + m) cv.scrollTop -= c.top + m - r.top; else if (r.bottom > c.bottom - m) cv.scrollTop += r.bottom - c.bottom + m;
+}
+function treeDesk({ arg, q, jump, inlawJump }) {
   if (!M.roots.length) { main.innerHTML = '<p class="sub">Đang tải dữ liệu…</p>'; return; }
   const chi = S.getPrefs().filters?.chi || '';
-  const branches = branchesOf(M);
-  const root = (chi && M.byId.get(chi)) || M.roots[0];
+  const mode = localStorageGet('gp_tmode') || 'chart';
+  const hits = jump ? new Set([jump]) : hitsOf(q);
+  const show = hits ? searchShow(hits) : new Set();
+  let root = (chi && M.byId.get(chi)) || M.roots[0];
   let sel = jump || localStorageGet('gp_sel') || root.id; if (!M.byId.get(sel)) sel = root.id;
-  for (const q of lineage(M, M.byId.get(sel))) open.add(q.id);
-  const rootGen = root.data.gen || 1;
-  const isOpen = (p) => open.has(p.id) || (p.data.gen || 0) - rootGen < 2 && !open.has('!' + p.id);
-  const L = chartLayout(M, root, isOpen);
-  if (zoom == null) zoom = Math.max(0.5, Math.min(1, ((main.clientWidth || innerWidth) - 340 - 16 - 48) / (L.w + 8)));
-  const p = M.byId.get(sel); const d = p.data;
-  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${isCopy(S.curFamily()) ? "" : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}<div class="lbar"><select id="chi" aria-label="Chọn chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select>
-   <button class="btn ter sm" id="qs2">Tìm người</button><span class="grow"></span>
-   <span class="seg"><button class="on" id="mchart">Sơ đồ</button><button id="mlist">Danh sách</button></span>
-   <button class="btn gh sm" id="oall">Mở hết</button><button class="btn gh sm" id="call">Đóng hết</button></div>
-   <div class="tdesk"><div class="tleft"><div class="clg"><span><i class="m"></i>Nam</span><span><i class="f"></i>Nữ</span><span><b class="badge">+6</b> bấm để mở nhánh</span></div>
-     <div class="canvas" id="cv"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div>${chartSvg(M, L, sel, zoom, (LK.ensure(S.curFamily()), LK.linkedIds(S.curFamily())))}</div></div>
+  if (hits && hits.size && !hits.has(sel)) sel = [...hits][0]; // the first match is the selection
+  if (hits && hits.size) root = lineage(M, M.byId.get([...hits][0]))[0] || root;
+  const selP = M.byId.get(sel); const keep = new Set(lineage(M, selP).map((p) => p.id));
+  const focus = new Set(keep); for (const c of M.kids(sel)) focus.add(c.id);
+  const isOpen = hits ? () => true : (p) => open.has(p.id) || (focus.has(p.id) && !open.has('!' + p.id));
+  const linked = (LK.ensure(S.curFamily()), LK.linkedIds(S.curFamily()));
+  let L = null; let body;
+  if (hits && !hits.size) body = '<p class="sub">Không tìm thấy.</p>';
+  else if (mode === 'list') body = `<div class="canvas tlist" id="cv"><div class="tree" id="tr">${treeRowsHtml({ show, hits, jump, inlawJump, chi, plain: !chi && !hits, isOpen, desk: true, sel })}</div></div>`;
+  else {
+    L = chartLayout(M, root, isOpen, hits ? show : null);
+    if (zoom == null) zoom = Math.max(0.85, Math.min(1, ((main.clientWidth || innerWidth) - 340 - 16 - 48) / (L.w + 8)));
+    body = `<div class="canvas" id="cv"><div class="zwrap"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div></div>${chartSvg(M, L, sel, zoom, linked)}</div>`;
+  }
+  const p = selP; const d = p.data;
+  main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${treeHead({ arg, jump, chi, desk: true, mode })}
+   <div class="tdesk">${body}
    <aside class="tside"><div class="row"><span class="tag blue">Đời ${d.gen || '?'}</span>${S.isEditor() ? `<button class="btn gh sm" data-act="edit" data-id="${p.id}" style="margin-left:auto">Sửa</button>` : ''}</div>
      <h2 class="big">${esc(d.name)}</h2><span class="sub">${esc([rank(d), relation(M, p)].filter(Boolean).join(' · '))}</span>
      <div class="kpis s">${[['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', M.kids(p.id).length, 'c5'], ['Cháu chắt', M.desc(p.id) - M.kids(p.id).length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
      <dl class="facts cd">${[['Sinh', d.born], ['Mất', d.died], [d.sex === 'f' ? 'Chồng' : 'Vợ', d.spouse], ['Nơi sống', d.place], ['Tên khác', d.alias]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
      <h3>Dòng dõi</h3><ol class="tl">${lineage(M, p).map((q) => `<li><a href="${hf(`tree/@${q.id}`)}"><b>${esc(q.data.name)}</b></a><span class="sub">Đời ${q.data.gen || '?'}${q.data.place ? ' · ' + esc(q.data.place.split('→').pop().trim()) : ''}</span></li>`).join('')}</ol>
      <a class="btn sm" href="${hf(`person/${p.id}`)}">Mở hồ sơ đầy đủ</a></aside></div>`;
-  $('#chi').onchange = (e) => { setChi(e.target.value); render(); };
-  $('#mlist')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'list'); render(); });
-  $('#qs2').onclick = () => focusTimSearch();
-  $('#oall').onclick = () => { M.ps.forEach((x) => M.kids(x.id).length && open.add(x.id)); saveOpen(); treeReset = true; render(); };
-  $('#call').onclick = () => { open.clear(); M.ps.forEach((x) => open.add('!' + x.id)); saveOpen(); treeReset = true; render(); };
-  const cv = $('#cv'); const svg = cv.querySelector('svg');
-  const setZ = (z) => { zoom = Math.max(0.3, Math.min(1.6, z)); render(); };
-  $('#zin').onclick = () => setZ(zoom + 0.15); $('#zout').onclick = () => setZ(zoom - 0.15);
-  $('#zfit').onclick = () => setZ(Math.min(1.2, (cv.clientWidth - 24) / (L.w + 8)));
-  // keep the selected box in view (block and inline start, one spacing token from the edge); drag to pan. No selection on
-  // screen: the canvas starts at the top-left (the root).
+  treeWire({ desk: true, arg, keep });
+  const cv = $('#cv'); const svg = cv?.querySelector('svg');
+  if (!cv) return;
+  if (svg) {
+    const setZ = (z) => { zoom = Math.max(0.5, Math.min(1.6, z)); render(); };
+    $('#zin').onclick = () => setZ(zoom + 0.15); $('#zout').onclick = () => setZ(zoom - 0.15);
+    $('#zfit').onclick = () => setZ(Math.min(1.2, (cv.clientWidth - 24) / (L.w + 8)));
+  }
+  // keep the selected card or row in view (block and inline start, one spacing token from the edge); the chart pans by drag.
+  // No selection on screen: the canvas starts at the top-left (the root).
   if (treeKeep) { cv.scrollLeft = treeKeep.l; cv.scrollTop = treeKeep.t; } // same selection: keep where the reader was
-  const sp5 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-5')) || 16;
-  const sb = !treeKeep && svg.querySelector('.cbx.sel'); if (sb) { const r = sb.getBoundingClientRect(), c = cv.getBoundingClientRect(); cv.scrollLeft += r.left - c.left - sp5; cv.scrollTop += r.top - c.top - sp5; }
-  let drag = null;
-  cv.onpointerdown = (e) => { if (e.target.closest('.cbx,button')) return; drag = { x: e.clientX, y: e.clientY, l: cv.scrollLeft, t: cv.scrollTop }; cv.setPointerCapture(e.pointerId); };
-  cv.onpointermove = (e) => { if (drag) { cv.scrollLeft = drag.l - (e.clientX - drag.x); cv.scrollTop = drag.t - (e.clientY - drag.y); } };
-  cv.onpointerup = () => { drag = null; };
+  else revealInCanvas(cv, cv.querySelector('.cbx.sel, .tn.sel'));
+  if (svg) {
+    let drag = null;
+    cv.onpointerdown = (e) => { if (e.target.closest('.cbx,button')) return; drag = { x: e.clientX, y: e.clientY, l: cv.scrollLeft, t: cv.scrollTop }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => { if (drag) { cv.scrollLeft = drag.l - (e.clientX - drag.x); cv.scrollTop = drag.t - (e.clientY - drag.y); } };
+    cv.onpointerup = () => { drag = null; };
+  }
 }
 main.addEventListener('click', (e) => {
   if (e.target.closest('[data-tg]')) return;
-  const g = e.target.closest('.cbx[data-sel]'); if (!g) return;
-  localStorageSet('gp_sel', g.dataset.sel); history.replaceState(null, '', hf('tree')); render();
+  const g = e.target.closest('.cbx[data-sel], .tn[data-sel]'); if (!g) return;
+  e.preventDefault(); pickSel(g.dataset.sel); history.replaceState(null, '', hf('tree')); render();
 });
 main.addEventListener('keydown', (e) => { const g = e.target.closest?.('.cbx[data-sel]'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
 addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => route().view === 'tree' && render(), 200); });
