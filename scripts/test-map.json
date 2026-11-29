@@ -149,7 +149,8 @@
         "web/sw.js",
         "server/test/fed-remote.test.js",
         "server/test/fed-follow.test.js",
-        "server/test/fed-feed.test.js"
+        "server/test/fed-feed.test.js",
+        "server/test/fed-discovery.test.js"
       ],
       "e2e": [
         "test/e2e/follow-tree.test.js"

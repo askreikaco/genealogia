@@ -106,10 +106,22 @@ async function safeFetch(raw, { accept = 'application/json', maxBytes = MAX_PAGE
 }
 
 // ---------- well-known and feed ----------
+// Discovery: the well-known document, or the same document at /fed/server when the host's proxy answers .well-known with 404
+// (federation-routes.js serves both). Only a 404 or a non-JSON answer moves on to the next path; anything else is final.
+// Both paths go through safeFetch (SSRF guard, timeout, size cap, no redirects).
+const DISCOVERY_PATHS = ['/.well-known/giapha', '/fed/server'];
+async function fetchDiscovery(origin) {
+  for (const p of DISCOVERY_PATHS) {
+    const r = await safeFetch(`${origin}${p}`);
+    if (r.status === 404) continue;
+    if (r.status !== 200) throw new FedError(502, 'Máy chủ đó không phải Gia Phả hoặc đang lỗi.');
+    let j; try { j = JSON.parse(r.buf.toString('utf8')); } catch { continue; }
+    if (j && typeof j === 'object') return j;
+  }
+  throw new FedError(502, 'Máy chủ đó không có mục khám phá (/.well-known/giapha hoặc /fed/server).');
+}
 async function fetchWellKnown(origin) {
-  const r = await safeFetch(`${origin}/.well-known/giapha`);
-  if (r.status !== 200) throw new FedError(502, 'Máy chủ đó không phải Gia Phả hoặc đang lỗi.');
-  let j; try { j = JSON.parse(r.buf.toString('utf8')); } catch { throw new FedError(502, 'Máy chủ đó trả lời không đúng.'); }
+  const j = await fetchDiscovery(origin);
   if (j.software !== 'genealogia' || typeof j.public_key !== 'string' || typeof j.server_url !== 'string') throw new FedError(502, 'Máy chủ đó trả lời không đúng.');
   // The home names itself (server_url) and must be the address we asked: its feed key id is that name.
   if (j.server_url.replace(/\/+$/, '') !== origin) throw new FedError(502, 'Máy chủ đó khai một địa chỉ khác với địa chỉ bạn nhập.');
@@ -350,6 +362,6 @@ async function syncDue(pool, { now = Date.now(), force = false } = {}) {
 }
 
 module.exports = {
-  READ_ONLY_MSG, COPY_CLAIM_MSG, copyBlock, FedError, parseAddress, guardUrl, isBlockedIp, safeFetch, fetchWellKnown, fetchFeedPage,
+  READ_ONLY_MSG, COPY_CLAIM_MSG, copyBlock, FedError, parseAddress, guardUrl, isBlockedIp, safeFetch, fetchDiscovery, DISCOVERY_PATHS, fetchWellKnown, fetchFeedPage,
   backoffMs, isDue, checkItem, orderItems, fetchPhotos, applyPage, syncFollow, syncDue, MAX_PAGE_BYTES, MAX_PHOTO_BYTES,
 };

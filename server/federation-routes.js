@@ -1,5 +1,6 @@
 // Federation F0 routes (server-identity.js keeps the key; migrations/048 the columns).
-//   GET    /.well-known/giapha          public, cached 1 h: software, version, server_url (PUBLIC_URL), public_key (PEM),
+//   GET    /.well-known/giapha          (and the same document at /fed/server, for hosts whose proxy 404s .well-known)
+//                                       public, cached 1 h: software, version, server_url (PUBLIC_URL), public_key (PEM),
 //                                       feed (null until F1), moved: [{ uid, slug, moved_to }] for families that moved away,
 //                                       families: [{ uid, slug, name }] for the trees a server may copy (F1b)
 //                                       inbox: the góp ý address of this server (F2)
@@ -37,7 +38,8 @@ function checkMovedUrl(raw) {
 function mount(app, deps) {
   const { pool, who, findFamily, H, HttpError, getVersion } = deps;
 
-  app.get('/.well-known/giapha', H(async (req, res) => {
+  // One handler, two paths: the same bytes, the same cache header, the same key (other servers fall back to /fed/server, fed-remote.js).
+  app.get(['/.well-known/giapha', '/fed/server'], H(async (req, res) => {
     const public_key = await publicKeyPem(pool);
     const { rows } = await pool.query("select uid, slug, moved_to from families where moved_to is not null and visibility <> 'private' order by slug");
     // families: the trees a server may copy (public and allow_mirrors) so "@slug@host" resolves to a uid (F1b)

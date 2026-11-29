@@ -88,6 +88,10 @@ test('well-known: shape, one-hour cache, the public key only; no private key in 
   assert.deepEqual(Object.keys(r.json).sort(), ['families', 'feed', 'inbox', 'moved', 'public_key', 'server_url', 'software', 'version']);
   assert.equal(r.json.software, 'genealogia');
   assert.equal(r.json.server_url, PUBLIC);
+  const alt = await call('GET', '/fed/server'); // the same document at the second path (fed-remote.js falls back to it)
+  assert.equal(alt.status, 200);
+  assert.equal(alt.headers.get('cache-control'), 'public, max-age=3600');
+  assert.deepEqual(alt.json, r.json);
   assert.equal(r.json.feed, PUBLIC + '/fed/families/{uid}/feed');
   assert.equal(typeof r.json.version, 'string');
   assert.match(r.json.public_key, /^-----BEGIN PUBLIC KEY-----/);
