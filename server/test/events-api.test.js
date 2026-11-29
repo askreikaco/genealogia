@@ -110,11 +110,11 @@ test('retried op is applied once; bad dates are refused', { skip }, async () => 
 });
 
 test('guest suggestion for a deceased person is reviewed and then applied; living person is refused', { skip }, async () => {
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'quan_ngu', date_from: '1955', place: 'Tây Ninh' }) } }, by_name: 'Khách' });
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'quan_ngu', date_from: '1955', place: 'Tây Ninh' }) } }, by_name: 'Khách' });
   assert.equal(sug.status, 200, sug.text);
-  const refused = await call('POST', '/api/suggest', { family: FAM, person_id: LIVING, changes: { _ev: { action: 'add', kind: 'event', item: ev() } } });
+  const refused = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: LIVING, changes: { _ev: { action: 'add', kind: 'event', item: ev() } } });
   assert.equal(refused.status, 403);
-  const bad = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'x' }) } } });
+  const bad = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'x' }) } } });
   assert.equal(bad.status, 400);
   const list = await call('GET', `/api/suggestions?family=${FAM}`, undefined, editorCookie);
   const item = list.json.items.find((x) => x.person_id === DEAD && x.ev_label);

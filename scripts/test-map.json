@@ -47,6 +47,42 @@
         "test/e2e/gov-g3.test.js"
       ]
     },
+    "governance-polish": {
+      "paths": [
+        "server/gov-g3.js",
+        "server/gov-rules.js",
+        "server/gov-routes.js",
+        "server/gio-digest.js",
+        "server/mail-templates.js",
+        "server/digest-vi.js",
+        "server/fed-grace.js",
+        "server/fed-inbox.js",
+        "server/migrations/058_fed_not_sent.sql",
+        "server/claim-routes.js",
+        "server/server.js",
+        "server/test/gov-rules.test.js",
+        "server/test/gov-g1-api.test.js",
+        "server/test/gov-g3-api.test.js",
+        "server/test/gio-digest.test.js",
+        "server/test/fed-not-sent.test.js",
+        "server/test/fed-not-sent-db.test.js",
+        "web/js/pledge.js",
+        "web/js/store.js",
+        "web/js/relui.js",
+        "web/js/gov-g2.js",
+        "web/js/gov-g3.js",
+        "web/js/gov-vi.js",
+        "web/js/digest-vi.js",
+        "web/js/app.js",
+        "web/sw.js",
+        "test/e2e/gov-polish.test.js"
+      ],
+      "e2e": [
+        "test/e2e/gov-polish.test.js",
+        "test/e2e/gov-g3.test.js",
+        "test/e2e/gov-g1.test.js"
+      ]
+    },
     "governance-g1": {
       "paths": [
         "server/gov-routes.js",

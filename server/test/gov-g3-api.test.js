@@ -171,3 +171,33 @@ test('mediators: opt in, invite at most two, a mediator comments with a badge, a
   await call('POST', '/api/me/mediator?family=' + FAM, { on: false }, ck.med2);
   assert.equal((await call('GET', '/api/me/mediator?family=' + FAM, undefined, ck.med2)).json.on, false, 'opt out');
 });
+
+test('claim threads: the claimant and the objectors take part without membership; a manager may invite; a pledge is asked first', { skip }, async () => {
+  const CL = mail('claimant'); const OB = mail('objector'); const ST = mail('stranger'); const NOP = mail('nopledge');
+  ck.cl = await session(CL); ck.ob = await session(OB); ck.st = await session(ST);
+  await pool.query("insert into members (email, name, role, status, family_id) values ($1,'nop','member','active',$2)", [NOP, FAM]);
+  ck.nop = (await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: NOP, name: 'nop', pledged: false }) })).headers.get('set-cookie').split(';')[0];
+  const claim = await pool.query(`insert into tree_claims (family_id, claimant_email, claimant_name, evidence, abandoned, notice_until,
+    relation, relation_note, scope, person_id, kind) values ($1,$2,'Người nhận','Tôi là con của người này, có giấy khai sinh.',false, now() + interval '30 days',
+    'self','','person',$3,'self') returning id`, [FAM, CL, P2]);
+  const id = claim.rows[0].id;
+  assert.equal((await call('POST', tt(`/api/persons/${P2}/threads`), { key: `claim:${id}` }, ck.st)).status, 403, 'a stranger cannot open it');
+  const opened = await call('POST', tt(`/api/persons/${P2}/threads`), { key: `claim:${id}` }, ck.cl);
+  assert.equal(opened.status, 200, JSON.stringify(opened.json));
+  const tid = opened.json.id;
+  assert.equal((await call('GET', `/api/threads/${tid}?family=${FAM}`, undefined, ck.cl)).status, 200, 'the claimant reads it');
+  assert.equal((await call('GET', `/api/threads/${tid}?family=${FAM}`, undefined, ck.ob)).status, 403, 'an objector who has not objected cannot');
+  await pool.query("insert into claim_objections (claim_id, objector_email, objector_name, evidence) values ($1,$2,'Người góp ý','Có người khác đã nhận.')", [id, OB]);
+  assert.equal((await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Tôi góp ý về đơn này.' }, ck.ob)).status, 200, 'an objector comments');
+  assert.equal((await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Đây là đơn của tôi.' }, ck.cl)).status, 200, 'the claimant comments');
+  const mine = (await call('GET', tt(`/api/persons/${P2}/gov`), undefined, ck.cl)).json;
+  assert.equal(mine.claim_threads[0].id, tid, 'the claimant sees the thread in the list');
+  assert.equal((await call('POST', `/api/threads/${tid}/mediators?family=${FAM}`, { emails: [M.med3] }, ck.cl)).status, 403, 'a claimant who is not a manager cannot invite');
+  assert.equal((await call('POST', `/api/threads/${tid}/mediators?family=${FAM}`, { emails: [M.med3] }, ck.mgr)).status, 409, 'a manager gets past the rule: volunteers only');
+  // G1 on the community writes: a signed-in member who has not agreed is held (428) until the pledge is given
+  const held = await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Chưa cam kết.' }, ck.nop);
+  assert.equal(held.status, 428); assert.equal(held.json.error, 'Cần đồng ý cam kết đóng góp trước.');
+  assert.equal((await call('POST', '/api/me/pledge', {}, ck.nop)).status, 200);
+  assert.equal((await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Đã cam kết.' }, ck.nop)).status, 200, 'after the pledge');
+});

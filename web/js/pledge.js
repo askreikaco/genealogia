@@ -26,6 +26,22 @@ function askPledge() {
   });
 }
 
+// The server holds a write until the pledge is agreed (428, "Cần đồng ý cam kết đóng góp trước."). The person is asked once
+// (the same dialog), and the same request goes again. Returns the last response; a 428 stays when the person says no.
+export async function retryOn428(send) {
+  const r = await send();
+  if (r.status !== 428) return r;
+  if (!(await askAgain())) return r;
+  return send();
+}
+// Asks again after a 428: the device flag is set, and a signed-in account keeps the time on the server (POST /api/me/pledge).
+export async function askAgain() {
+  if (!(await askPledge())) return false;
+  try { localStorage.setItem(KEY, '1'); } catch {}
+  fetch('/api/me/pledge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+  return true;
+}
+
 // Resolves true when the person has agreed (now or before). The caller stops its save on false.
 export async function ensurePledge() {
   if (pledgedFlag()) return true;

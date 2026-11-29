@@ -161,7 +161,7 @@ test('person fields: a changed parent/spouse key is refused in a table family; t
 });
 
 test('suggestions: a guest proposes a relation (review), an editor approves it: history "Đề xuất ... duyệt"', { skip }, async () => {
-  const pending = await call('POST', '/api/suggest', { family: FAM, person_id: W1(), changes: { _rel: { action: 'add', kind: 'couple', a_id: W1(), b_id: ID.P012 ? ID.P012 : ID.P008, cp_kind: 'ban_doi' } }, by_name: 'Khách thử ' + TAG });
+  const pending = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: W1(), changes: { _rel: { action: 'add', kind: 'couple', a_id: W1(), b_id: ID.P012 ? ID.P012 : ID.P008, cp_kind: 'ban_doi' } }, by_name: 'Khách thử ' + TAG });
   assert.equal(pending.status, 200, pending.text);
   const list = await call('GET', `/api/suggestions?family=${FAM}&status=pending`, undefined, editorCookie);
   const item = list.json.items.find((x) => x.id === pending.json.id);
@@ -177,7 +177,7 @@ test('suggestions: a guest proposes a relation (review), an editor approves it: 
 
 test('suggestions: a cycle is refused when it is sent, before anyone reviews it', { skip }, async () => {
   // C1 is G1's parent, so making G1 the parent of C1 closes a loop
-  const r = await call('POST', '/api/suggest', { family: FAM, changes: { _rel: { action: 'add', kind: 'parent_child', parent_id: G1(), child_id: C1(), pc_kind: 'ruot' } }, by_name: 'Khách' }, undefined);
+  const r = await call('POST', '/api/suggest', { pledged: true, family: FAM, changes: { _rel: { action: 'add', kind: 'parent_child', parent_id: G1(), child_id: C1(), pc_kind: 'ruot' } }, by_name: 'Khách' }, undefined);
   assert.equal(r.status, 409);
   assert.match(r.json.error, /tổ tiên/);
 });

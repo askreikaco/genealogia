@@ -70,9 +70,9 @@ test.after(async () => {
 test('member: no direct write (403); the story goes to the suggestion queue; a guest may suggest text (200)', { skip }, async () => {
   const direct = await call('POST', `/api/stories?family=${FAM}`, { op_id: op(1), person_id: DEAD, story: story() }, memberCookie);
   assert.equal(direct.status, 403);
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story() } }, by_name: 'x' }, memberCookie);
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story() } }, by_name: 'x' }, memberCookie);
   assert.equal(sug.status, 200, sug.text);
-  const guest = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story() } }, by_name: 'Khách' });
+  const guest = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story() } }, by_name: 'Khách' });
   assert.equal(guest.status, 200, guest.text);
   // the guest's text-only story joins the queue beside the member's
   const q = await call('GET', `/api/suggestions?family=${FAM}`, undefined, editorCookie);
@@ -126,7 +126,7 @@ test('living tagged person: guests get no such story on their profile and no nam
 });
 
 test('the teller who is a living person is hidden from guests (created_by_hidden); members see the name', { skip }, async () => {
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD2, changes: { _ev: { action: 'add', kind: 'story', item: story({ title: 'Của người sống' }) } } }, tellerCookie);
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD2, changes: { _ev: { action: 'add', kind: 'story', item: story({ title: 'Của người sống' }) } } }, tellerCookie);
   assert.equal(sug.status, 200, sug.text);
   const q = await call('GET', `/api/suggestions?family=${FAM}`, undefined, editorCookie);
   const item = q.json.items.find((x) => x.ev_label && /Của người sống/.test(x.ev_label));
@@ -141,7 +141,7 @@ test('the teller who is a living person is hidden from guests (created_by_hidden
 test('a tag never crosses families (422 direct, 400 suggestion); an unknown person is refused too', { skip }, async () => {
   const direct = await call('POST', `/api/stories?family=${FAM}`, { op_id: op(5), person_id: DEAD, story: story({ people: [ABROAD] }) }, editorCookie);
   assert.equal(direct.status, 422, direct.text);
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story({ people: [ABROAD] }) } } }, memberCookie);
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: story({ people: [ABROAD] }) } } }, memberCookie);
   assert.equal(sug.status, 400, sug.text);
   const ghost = await call('POST', `/api/stories?family=${FAM}`, { op_id: op(6), person_id: DEAD, story: story({ people: ['N' + TAG + 'zzzz9'] }) }, editorCookie);
   assert.equal(ghost.status, 422);
@@ -157,9 +157,9 @@ test('a summary tags nobody', { skip }, async () => {
 
 test('guest story: text and links only; photos are refused for non-members (400), members may attach them', { skip }, async () => {
   const withPhoto = story({ photos: ['https://example.test/a.jpg'] });
-  const guestPhoto = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: withPhoto } }, by_name: 'Khách' });
+  const guestPhoto = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: withPhoto } }, by_name: 'Khách' });
   assert.equal(guestPhoto.status, 400);
   assert.equal(guestPhoto.json.error, 'Khách chỉ gửi được chữ và đường dẫn; đăng nhập và tham gia dòng họ để tải ảnh.');
-  const memberPhoto = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: withPhoto } }, by_name: 'x' }, memberCookie);
+  const memberPhoto = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'story', item: withPhoto } }, by_name: 'x' }, memberCookie);
   assert.equal(memberPhoto.status, 200, memberPhoto.text);
 });

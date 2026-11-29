@@ -77,6 +77,27 @@ function openUnsub(token, secret = process.env.GP_DIGEST_SECRET || '') {
   try { const j = JSON.parse(Buffer.from(body, 'base64url').toString()); return j.v === 1 && typeof j.e === 'string' ? j.e : null; } catch { return null; }
 }
 
+// Watch changes for the digest (pure): rows { id, name, seeDetails, changed } of the profiles the account watches. Only the changed
+// ones are listed; a name is given only when the account may see that person (the same rule as the watch notices).
+function watchItems(rows) {
+  return rows.filter((r) => r.changed).map((r) => ({ id: r.id, name: r.seeDetails && r.name ? r.name : '' }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+const WATCH_DAYS = 7;
+
+// The watched profiles with a watch notice in the last seven days (the notices the watchers got, see gov-routes.js).
+async function watchChangesFor(pool, email, now) {
+  const EV = require('./events');
+  const R = await EV.rules();
+  const { rows: mem } = await pool.query("select family_id from members where email = $1 and status = 'active'", [email]);
+  const members = new Set(mem.map((m) => m.family_id));
+  const { rows } = await pool.query(`select p.id, p.family_id, p.data from person_watches w join persons p on p.id = w.person_id and p.family_id = w.family_id
+    where w.email = $1 and not p.deleted and exists (select 1 from notices n where n.email = $1 and n.kind = 'watch:' || p.id and n.created_at > $2)`,
+  [email, new Date(now.getTime() - WATCH_DAYS * 864e5)]);
+  return watchItems(rows.map((r) => ({ id: r.id, name: (r.data || {}).name || '', changed: true,
+    seeDetails: R.canSeeEventsOf(r.data || {}, { member: members.has(r.family_id), familyReadable: true }) })));
+}
+
 // The persons an account may get a digest for: followed (user_prefs.prefs.follows), in a family it can read.
 async function followedPersons(pool, email, prefs) {
   const follows = Array.isArray(prefs?.follows) ? prefs.follows.filter((x) => typeof x === 'string') : [];
@@ -89,11 +110,12 @@ async function followedPersons(pool, email, prefs) {
   return rows;
 }
 
-// One account's digest (or null when nothing falls in the window).
+// One account's digest: { items (giỗ in the window), watch (watched profiles changed this week) }, or null when both are empty.
 async function digestFor(pool, email, now, lunar) {
   const { rows } = await pool.query('select prefs from user_prefs where email = $1', [email]);
   const items = digestItems(await followedPersons(pool, email, rows[0]?.prefs || {}), lunar, now);
-  return items.length ? items : null;
+  const watch = await watchChangesFor(pool, email, now);
+  return items.length || watch.length ? { items, watch } : null;
 }
 
 // Sends the weekly digest once per slot. Returns { slot, sent, skipped } or null when this slot already ran.
@@ -109,13 +131,13 @@ async function runDigestIfDue(pool, now = new Date(), { mailer = mail, lunar = n
   const stats = { slot: slot.toISOString(), sent: 0, skipped: 0 };
   const { rows: accts } = await pool.query('select email from user_prefs where gio_digest and (gio_digest_sent_at is null or gio_digest_sent_at < $1)', [new Date(now.getTime() - WEEK_GUARD_MS)]);
   for (const { email } of accts) {
-    const items = await digestFor(pool, email, now, lm);
+    const d = await digestFor(pool, email, now, lm);
     const token = signUnsub(email, secret);
-    if (!items || !token) { stats.skipped++; continue; }
+    if (!d || !token) { stats.skipped++; continue; }
     const got = await pool.query('update user_prefs set gio_digest_sent_at = $2 where email = $1 and gio_digest and (gio_digest_sent_at is null or gio_digest_sent_at < $3) returning email',
       [email, now, new Date(now.getTime() - WEEK_GUARD_MS)]);
     if (!got.rowCount) { stats.skipped++; continue; }
-    const msg = T.gioDigest({ items, copy, unsubUrl: `${mail.publicUrl()}/api/digest/unsubscribe?t=${token}` });
+    const msg = T.gioDigest({ items: d.items, watch: d.watch, copy, unsubUrl: `${mail.publicUrl()}/api/digest/unsubscribe?t=${token}` });
     const r = await mailer.send(pool, { kind: 'gio_digest', to: email, dedupeKey: `gio-digest:${email}:${slot.toISOString().slice(0, 10)}`, ...msg });
     if (r.status === 'sent') stats.sent++;
     else { stats.skipped++; await pool.query('update user_prefs set gio_digest_sent_at = null where email = $1', [email]); }
@@ -153,4 +175,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount, digestItems, weekSlot, signUnsub, openUnsub, runDigestIfDue, digestFor, loadLunar, WINDOW_DAYS };
+module.exports = { mount, digestItems, watchItems, weekSlot, signUnsub, openUnsub, runDigestIfDue, digestFor, loadLunar, WINDOW_DAYS, WATCH_DAYS };

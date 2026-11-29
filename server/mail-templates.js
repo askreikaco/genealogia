@@ -203,12 +203,15 @@ function newsNotice({ family, title, paras = [], url }) {
 }
 // Giỗ reminder (N1, gio-digest.js): the next 14 days for the followed people. items: [{ name, day: 'YYYY-MM-DD', lunar: 'd/m' }].
 // copy: the Vietnamese strings (digest-vi.js); the unsubscribe link is signed (gio-digest.js).
-function gioDigest({ items, copy, unsubUrl }) {
-  const title = copy.email_subject;
-  const paras = [copy.email_intro, ...items.map((it) => {
+function gioDigest({ items = [], watch = [], copy, unsubUrl }) {
+  const title = items.length ? copy.email_subject : copy.watch_subject;
+  const paras = [];
+  if (items.length) paras.push(copy.email_intro, ...items.map((it) => {
     const [y, m, d] = it.day.split('-');
     return `${d}/${m}/${y}: ${it.name} (${copy.email_item_lunar.replace('{lunar}', it.lunar)})`;
-  })];
+  }));
+  // Hồ sơ bạn theo dõi có thay đổi (G1 watch): a name only where the reader may see the person
+  if (watch.length) paras.push(copy.watch_title, ...watch.map((w) => (w.name ? copy.watch_item.replace('{name}', w.name) : copy.watch_item_hidden)));
   const button = { label: copy.email_unsub_button, url: unsubUrl };
   // the plain link follows the unsubscribe sentence in the footer (the button above does the same job)
   return { subject: title, ...build(title, paras, button, `${copy.email_unsub_text} ${unsubUrl}`) };

@@ -23,7 +23,7 @@ async function call(method, p, body, cookie) {
   const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json };
 }
-const session = async (email) => (await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, name: email }) })).headers.get('set-cookie').split(';')[0];
+const session = async (email, pledged = true) => (await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, name: email, pledged }) })).headers.get('set-cookie').split(';')[0];
 
 test.before(async () => {
   if (skip) return;
@@ -32,6 +32,7 @@ test.before(async () => {
   const dir = path.join(__dirname, '..', 'migrations');
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) await pool.query(fs.readFileSync(path.join(dir, f), 'utf8'));
   await pool.query("insert into families (id, slug, name, han, visibility) values ($1,$1,'Họ G1 Thử','',  'public')", [FAM]);
+  await pool.query("insert into relation_migrations (family_id, migrated_by) values ($1, 'test') on conflict do nothing", [FAM]); // relation writes need the table form
   await pool.query(`insert into persons (id, data, updated_by, family_id) values
     ($1, $3, 'test', $4), ($2, $5, 'test', $4)`, [LIVING, DECEASED,
     { name: 'Lê Thị Sống', sex: 'f', born: '1990' }, FAM, { name: 'Dương Văn Mất', sex: 'm', born: '1930', died: '1990' }]);
@@ -39,7 +40,7 @@ test.before(async () => {
     ($2,'editor','editor','active',$4), ($3,'watcher','member','active',$4)`, [OWNER, EDITOR, WATCHER, FAM]);
   const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.on('listening', r));
   base = `http://127.0.0.1:${srv.address().port}`; close = () => new Promise((r) => srv.close(r));
-  for (const e of [OWNER, EDITOR, WATCHER, OUTSIDER]) ck[e] = await session(e);
+  for (const e of [OWNER, EDITOR, WATCHER, OUTSIDER]) ck[e] = await session(e, e !== EDITOR); // EDITOR has not agreed to the pledge yet
 });
 test.after(async () => { if (skip) return; if (close) await close(); if (pool) await pool.end(); });
 
@@ -126,4 +127,44 @@ test('reason on a life event (an editor writes it at once): kept on its history 
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const rows = await q("select reason from history where person_id=$1 and by_user=$2 and reason is not null order by at desc limit 1", [DECEASED, 'editor']);
   assert.equal(rows[0] && rows[0].reason, 'Ông cháu kể lại');
+});
+
+test('pledge gate: a signed-in account writes after the pledge (428 before); a guest góp ý needs pledged: true', { skip }, async () => {
+  const NEWCOMER = `g1.new.${TAG}@example.test`;
+  await pool.query("insert into members (email, name, role, status, family_id) values ($1,'newcomer','editor','active',$2)", [NEWCOMER, FAM]);
+  const cookie = await session(NEWCOMER, false);
+  const held = await call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-428-' + TAG, id: LIVING, fields: { job: 'Thử 428' } }] }, cookie);
+  assert.equal(held.status, 428, 'an editor who has not agreed is held'); assert.equal(held.json.error, 'Cần đồng ý cam kết đóng góp trước.');
+  const guest = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Khách chưa cam kết' }, by_name: 'Khách', reason: 'Nghe kể' });
+  assert.equal(guest.status, 428); assert.equal(guest.json.error, 'Cần đồng ý cam kết đóng góp trước.');
+  const agreed = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Khách đồng ý' }, by_name: 'Khách', reason: 'Nghe kể', pledged: true });
+  assert.equal(agreed.status, 200, JSON.stringify(agreed.json));
+  const acct = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Tài khoản' }, by_name: 'Tài khoản', reason: 'Nghe kể', pledged: true }, cookie);
+  assert.equal(acct.status, 428, 'a signed-in sender needs pledged_at: a flag in the body does not count');
+  assert.equal((await call('POST', '/api/me/pledge', {}, cookie)).status, 200);
+  const edited = await call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-428b-' + TAG, id: LIVING, fields: { job: 'Thử sau cam kết' } }] }, cookie);
+  assert.equal(edited.status, 200, 'after the pledge the same edit goes through');
+  const after = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DECEASED, changes: { note: 'Tài khoản sau cam kết' }, by_name: 'Tài khoản', reason: 'Nghe kể' }, cookie);
+  assert.equal(after.status, 200, JSON.stringify(after.json));
+});
+
+test('watch notice on a relation change and on an event delete (one per person per day, the same privacy)', { skip }, async () => {
+  const A = 'P' + String(crypto.randomInt(10000, 99999) + 2); const B = 'P' + String(crypto.randomInt(10000, 99999) + 3);
+  await pool.query("insert into persons (id, data, updated_by, family_id) values ($1, $3, 'test', $4), ($2, $3, 'test', $4)",
+    [A, B, { name: 'Trần Văn Quan', sex: 'm', born: '1930', died: '1990' }, FAM]);
+  await call('POST', `/api/persons/${A}/watch${q1}`, { on: true }, ck[WATCHER]);
+  const rel = await call('POST', `/api/relations${q1}`, { action: 'add', kind: 'parent_child', parent_id: DECEASED, child_id: A, pc_kind: 'ruot', op_id: 'g1-rel-' + TAG }, ck[EDITOR]);
+  assert.equal(rel.status, 200, JSON.stringify(rel.json));
+  const [{ n: nRel }] = await q("select count(*)::int n from notices where email=$1 and kind=$2", [WATCHER, 'watch:' + A]);
+  assert.equal(nRel, 1, 'a relation change notifies the watcher of the person it joins');
+  await call('POST', `/api/persons/${B}/watch${q1}`, { on: true }, ck[WATCHER]);
+  const ev = await call('POST', `/api/events${q1}`, { op_id: 'g1-evd-' + TAG, person_id: B, event: { type: 'mat', date_text: '1990', place: '', description: 'Thử xóa', people: [], sources: [], photos: [], is_preferred: true } }, ck[EDITOR]);
+  assert.equal(ev.status, 200, JSON.stringify(ev.json));
+  const [{ n: n0 }] = await q("select count(*)::int n from notices where email=$1 and kind=$2", [WATCHER, 'watch:' + B]);
+  assert.equal(n0, 1, 'the add notifies');
+  await q('delete from notices where email=$1 and kind=$2', [WATCHER, 'watch:' + B]);
+  const del = await call('POST', `/api/events/${ev.json.event.id}/delete${q1}`, { op_id: 'g1-evdel-' + TAG }, ck[EDITOR]);
+  assert.equal(del.status, 200, JSON.stringify(del.json));
+  const [{ n: n1 }] = await q("select count(*)::int n from notices where email=$1 and kind=$2", [WATCHER, 'watch:' + B]);
+  assert.equal(n1, 1, 'an event delete notifies the watcher too');
 });

@@ -10,6 +10,7 @@
 const CR = require('./claim-rules');
 const ENG = require('./claim-engine');
 const PM = require('./person-managers');
+const GV3 = require('./gov-g3'); // a profile claim's thread (claim:<id>): the claimant and the objectors take part (G3 threads)
 const { isDead } = require('./core');
 
 function mount(app, d) {
@@ -248,6 +249,7 @@ function mount(app, d) {
       const id = Number(ins.rows[0].id);
       await client.query('insert into tree_claim_files (claim_id, name, mime, size, data) values ($1,$2,$3,$4,$5)', [id, file.name, file.type, file.bytes, file.buf]);
       await eng.event(client, id, email, 'open', kind === 'self' ? 'đây là tôi' : 'con cháu người này');
+      await GV3.openThread(client, f.id, p.id, `claim:${id}`, 'Đơn nhận quản lý', { owner: email, auto: true });
       const mgrs = (await PM.activeOf(client, f.id, p.id)).map((m) => m.email);
       if (mgrs.length) await eng.notify(client, f.id, mgrs, `Có đơn nhận quản lý hồ sơ ${p.data?.name || ''} đang chờ góp ý.`);
       await client.query('commit');
@@ -299,6 +301,7 @@ function mount(app, d) {
       if (file) await client.query('insert into claim_objection_files (objection_id, name, mime, size, data) values ($1,$2,$3,$4,$5)', [oid, file.name, file.type, file.bytes, file.buf]);
       if (c.status !== 'voting') await client.query(`update tree_claims set status = 'voting', vote_until = ${at(nowMs + CR.VOTE_MS)} where id = $1`, [id]);
       await eng.event(client, id, email, 'objection', `góp ý: ${name}`);
+      if (c.person_id) await GV3.openThread(client, c.family_id, c.person_id, `claim:${id}`, 'Đơn nhận quản lý', { owner: c.claimant_email, auto: true });
       await eng.notify(client, c.family_id, [c.claimant_email], 'Đơn của bạn có góp ý. Dòng họ sẽ bỏ phiếu trong 30 ngày.');
       await client.query('commit');
       res.json({ ok: true, id: oid, status: 'voting' });

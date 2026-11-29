@@ -15,5 +15,9 @@ module.exports = {
   "unsub_done_title": "Đã tắt email nhắc giỗ",
   "unsub_done_text": "Bạn sẽ không nhận email nhắc giỗ hằng tuần nữa. Bạn có thể bật lại trong Cài đặt.",
   "unsub_bad_title": "Liên kết không hợp lệ",
-  "unsub_bad_text": "Liên kết này không còn hợp lệ. Hãy mở Cài đặt trong Gia phả để tắt email nhắc giỗ."
+  "unsub_bad_text": "Liên kết này không còn hợp lệ. Hãy mở Cài đặt trong Gia phả để tắt email nhắc giỗ.",
+  "watch_title": "Hồ sơ bạn theo dõi có thay đổi",
+  "watch_item": "{name} vừa được cập nhật trong 7 ngày qua.",
+  "watch_item_hidden": "Một hồ sơ bạn theo dõi vừa được cập nhật trong 7 ngày qua.",
+  "watch_subject": "Hồ sơ bạn theo dõi có thay đổi"
 };

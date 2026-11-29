@@ -83,3 +83,28 @@ test('the unsubscribe token opens only for the account it was signed for', () =>
   assert.equal(GD.signUnsub('a@example.test', ''), null, 'no secret, no link');
   assert.equal(GD.openUnsub(t, ''), null, 'no secret, nothing opens');
 });
+
+test('watch changes in the digest: only the changed profiles, a name only where the reader may see the person', () => {
+  const rows = [
+    { id: 'P2', name: 'Trần Văn B', seeDetails: true, changed: true },
+    { id: 'P1', name: 'Lê Thị A', seeDetails: false, changed: true },
+    { id: 'P3', name: 'Nguyễn C', seeDetails: true, changed: false },
+  ];
+  assert.deepEqual(GD.watchItems(rows), [{ id: 'P1', name: '' }, { id: 'P2', name: 'Trần Văn B' }]);
+  assert.deepEqual(GD.watchItems([]), []);
+  assert.equal(GD.WATCH_DAYS, 7);
+});
+
+test('the digest mail: the watch section appears with its own subject when there is no giỗ; a hidden name stays hidden', () => {
+  const T = require('../mail-templates');
+  const copy = require('../digest-vi');
+  const onlyWatch = T.gioDigest({ items: [], watch: [{ id: 'P1', name: '' }, { id: 'P2', name: 'Trần Văn B' }], copy, unsubUrl: 'https://x.test/u' });
+  assert.equal(onlyWatch.subject, copy.watch_subject);
+  assert.ok(onlyWatch.text.includes(copy.watch_title));
+  assert.ok(onlyWatch.text.includes(copy.watch_item_hidden));
+  assert.ok(onlyWatch.text.includes('Trần Văn B vừa được cập nhật'));
+  assert.ok(!onlyWatch.text.includes('Giỗ'), 'no giỗ line');
+  const both = T.gioDigest({ items: [{ day: '2027-02-06', name: 'Thử Một', lunar: '1/1' }], watch: [{ id: 'P2', name: 'Trần Văn B' }], copy, unsubUrl: 'https://x.test/u' });
+  assert.equal(both.subject, copy.email_subject, 'the giỗ subject stays when there is a giỗ');
+  assert.ok(both.text.includes('Thử Một') && both.text.includes(copy.watch_title));
+});

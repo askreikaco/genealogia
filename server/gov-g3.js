@@ -6,6 +6,7 @@
 const RG = require('./gov-g3-rules');
 const RG2 = require('./gov-g2-rules');
 const PM = require('./person-managers');
+const { PLEDGE_MSG } = require('./gov-rules');
 const { SYSTEM_MEMBER_SQL } = require('./system-accounts');
 
 const lc = (s) => RG.norm(s);
@@ -62,6 +63,14 @@ async function openThread(q, famId, personId, threadKey, title, { owner = null, 
   return Number(rows[0].id);
 }
 
+// A claim's thread (claim:<id>): the claimant and the objectors of that claim may take part (not only members).
+async function claimParty(q, claimId, email) {
+  const e = lc(email); if (!e || !/^\d{1,12}$/.test(String(claimId))) return false;
+  const c = await q.query('select 1 from tree_claims where id = $1 and lower(claimant_email) = $2', [claimId, e]);
+  if (c.rowCount) return true;
+  return (await q.query('select 1 from claim_objections where claim_id = $1 and lower(objector_email) = $2 limit 1', [claimId, e])).rowCount > 0;
+}
+
 // Locks the fields that made their third flip (inside applyOp's transaction): a 14-day lock, a thread that opens by itself, a notice to members.
 async function lockFields(q, famId, personId, fields, name = '') {
   for (const field of fields) {
@@ -115,7 +124,9 @@ async function settleVerify(pool, nowMs = Date.now(), { famId = null } = {}) {
 }
 
 function mount(app, d) {
-  const { pool, who, famOf, canRead, H, HttpError, sameSite } = d;
+  const { pool, who, famOf, canRead, H, HttpError, sameSite, accountUnpledged } = d;
+  // G1 (server side): the community writes below wait for the Honor Code (a signed-in account's pledged_at); 428, then the client asks.
+  const pledgeWait = async (req) => { if (accountUnpledged && await accountUnpledged(req)) throw new HttpError(428, PLEDGE_MSG); };
   const activeMember = async (famId, email) => (await pool.query(`select m.status from members m where m.family_id = $1 and m.email = $2 and ${NOT_SYS} limit 1`, [famId, lc(email)])).rows[0]?.status === 'active';
   const memberOk = async (famId, w) => signed(w) && w.status === 'active' && await activeMember(famId, w.email);
   const need = (f, w) => { if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.'); };
@@ -148,12 +159,22 @@ function mount(app, d) {
       out.threads = threads.map((t) => ({ id: Number(t.id), key: t.thread_key, title: t.title, auto: t.auto, count: t.n }));
       out.my_email = me;
     }
+    // A claimant or an objector takes part in the claim's thread without being a member: their threads are listed to them.
+    if (signed(w)) {
+      const mine = (await pool.query(`select t.id, t.thread_key, t.title, t.auto, (select count(*)::int from thread_comments c where c.thread_id = t.id) as n
+        from discuss_threads t where t.family_id = $1 and t.person_id = $2 and t.thread_key like 'claim:%' and (
+          exists (select 1 from tree_claims c where c.id = substring(t.thread_key from 7)::bigint and lower(c.claimant_email) = $3)
+          or exists (select 1 from claim_objections o where o.claim_id = substring(t.thread_key from 7)::bigint and lower(o.objector_email) = $3))
+        order by t.id`, [f.id, pid, lc(w.email)])).rows;
+      out.claim_threads = mine.map((t) => ({ id: Number(t.id), key: t.thread_key, title: t.title, auto: t.auto, count: t.n }));
+    }
     res.set('Cache-Control', 'no-store').json(out);
   }));
 
   // ---- propose: grant (needs a 'goc' source) or remove. Active members only. One open vote per profile.
   app.post('/api/persons/:id/verify-motion', sameSite, H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id); need(f, w);
+    await pledgeWait(req);
     if (!signed(w) || w.status !== 'active') throw new HttpError(signed(w) ? 403 : 401, 'Đăng nhập là thành viên để đề nghị.');
     const pid = String(req.params.id); const p = await personOf(f.id, pid);
     const kind = String(req.body?.kind || '');
@@ -211,10 +232,11 @@ function mount(app, d) {
   }));
 
   // ---- threads: get or create one (profile | lock:<field> | sug:<id> | verify:<id>). Members, and the item's owner.
-  const KEY = /^(profile|lock:[a-z_]{1,40}|sug:\d{1,12}|verify:\d{1,12})$/;
+  const KEY = /^(profile|lock:[a-z_]{1,40}|sug:\d{1,12}|verify:\d{1,12}|claim:\d{1,12})$/;
   app.post('/api/persons/:id/threads', sameSite, H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id); need(f, w);
     if (!signed(w)) throw new HttpError(401, 'Đăng nhập để thảo luận.');
+    await pledgeWait(req);
     const pid = String(req.params.id); await personOf(f.id, pid);
     const key = String(req.body?.key || 'profile');
     if (!KEY.test(key)) throw new HttpError(400, 'Mục thảo luận không hợp lệ.');
@@ -227,9 +249,14 @@ function mount(app, d) {
       const m = (await pool.query('select proposed_by, person_id, family_id from verify_motions where id = $1', [key.slice(7)])).rows[0];
       if (!m || m.family_id !== f.id || m.person_id !== pid) throw new HttpError(404, 'Không tìm thấy biểu quyết.');
       owner = m.proposed_by; title = 'Biểu quyết xác minh';
+    } else if (key.startsWith('claim:')) {
+      const c = (await pool.query('select claimant_email, person_id, family_id from tree_claims where id = $1', [key.slice(6)])).rows[0];
+      if (!c || c.family_id !== f.id || c.person_id !== pid) throw new HttpError(404, 'Không tìm thấy đơn.');
+      owner = c.claimant_email; title = 'Đơn nhận quản lý';
     } else if (key.startsWith('lock:')) title = `Mục bị khóa: ${key.slice(5)}`;
     const member = await memberOk(f.id, w);
-    if (!member && !(owner && lc(owner) === lc(w.email))) throw new HttpError(403, 'Chỉ thành viên dòng họ và người gửi góp ý hoặc đề nghị này mở được thảo luận.');
+    const party = key.startsWith('claim:') && await claimParty(pool, key.slice(6), w.email);
+    if (!member && !party && !(owner && lc(owner) === lc(w.email))) throw new HttpError(403, 'Chỉ thành viên dòng họ và người gửi góp ý hoặc đề nghị này mở được thảo luận.');
     const id = await openThread(pool, f.id, pid, key, title, { owner });
     res.json({ ok: true, id });
   }));
@@ -245,7 +272,8 @@ function mount(app, d) {
     const member = await memberOk(f.id, w);
     const invited = signed(w) && (await pool.query('select 1 from thread_mediators where thread_id = $1 and email = $2', [id, me])).rowCount > 0;
     const owner = signed(w) && !!t.owner_email && lc(t.owner_email) === me;
-    return { t, f, w, me, member, invited, owner, allowed: member || invited || owner };
+    const party = String(t.thread_key).startsWith('claim:') && signed(w) && await claimParty(pool, String(t.thread_key).slice(6), me);
+    return { t, f, w, me, member, invited, owner, party, allowed: member || invited || owner || party };
   }
   const commentView = (c, me) => ({ id: Number(c.id), name: c.author_name || c.author_email, mine: lc(c.author_email) === me, mediator: !!c.mediator,
     body: c.withdrawn_at || c.hidden_at ? null : c.body, withdrawn: !!c.withdrawn_at, hidden: !!c.hidden_at, hidden_reason: c.hidden_at ? c.hidden_reason : null,
@@ -263,13 +291,14 @@ function mount(app, d) {
       thread: { id: Number(c.t.id), person_id: c.t.person_id, key: c.t.thread_key, title: c.t.title, auto: c.t.auto },
       comments: rows.map((r) => commentView(r, c.me)),
       mediators: meds.map((m) => ({ email: m.email, name: names.get(lc(m.email)) || '' })),
-      can_comment: c.allowed, can_invite: c.member, can_hide: await canDirect(pool, c.t.family_id, c.t.person_id, c.w), me: c.me,
+      can_comment: c.allowed, can_invite: c.member || await canDirect(pool, c.t.family_id, c.t.person_id, c.w), can_hide: await canDirect(pool, c.t.family_id, c.t.person_id, c.w), me: c.me,
       rate: RG.RATE,
     });
   }));
 
   app.post('/api/threads/:id/comments', sameSite, H(async (req, res) => {
     const c = await threadCtx(req, Number(req.params.id));
+    await pledgeWait(req);
     const rateCount = signed(c.w) ? (await pool.query(`select count(*)::int as n from thread_comments where author_email = $1 and created_at > now() - make_interval(mins => $2)`, [c.me, RG.RATE.minutes])).rows[0].n : 0;
     const bad = RG.commentBlock({ signed: signed(c.w), allowed: c.allowed, body: req.body?.body, rateCount });
     if (bad) throw new HttpError(rateCount >= RG.RATE.max ? 429 : (!c.allowed && signed(c.w) ? 403 : 400), bad);
@@ -319,7 +348,8 @@ function mount(app, d) {
   // Invite up to two volunteer mediators to a thread (active members). Each gets a notice. They decide nothing.
   app.post('/api/threads/:id/mediators', sameSite, H(async (req, res) => {
     const c = await threadCtx(req, Number(req.params.id));
-    if (!c.member) throw new HttpError(403, 'Chỉ thành viên dòng họ mời hòa giải viên.');
+    // A family manager (Chủ họ, Người quản lý, Người hiệu đính, a person's manager) may invite on any thread; members may not, unless they manage.
+    if (!c.member && !(await canDirect(pool, c.t.family_id, c.t.person_id, c.w))) throw new HttpError(403, 'Chỉ thành viên dòng họ mời hòa giải viên.');
     const asked = [...new Set((Array.isArray(req.body?.emails) ? req.body.emails : []).map(lc).filter(Boolean))].slice(0, 5);
     const already = new Set((await pool.query('select email from thread_mediators where thread_id = $1', [c.t.id])).rows.map((r) => lc(r.email)));
     const requested = asked.filter((e) => !already.has(e));
@@ -359,4 +389,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount, stateOf, gatedFields, canDirect, lockDueFor, lockFields, settleVerify, hasGocSource, openThread };
+module.exports = { mount, stateOf, gatedFields, canDirect, lockDueFor, lockFields, settleVerify, hasGocSource, openThread, claimParty };

@@ -3,7 +3,7 @@
 // notices table, so it shows in the notices banner (GET /api/notices) and at most one per person per watcher per day
 // (Vietnam time). The actor who made the change is never told. Rules in gov-rules.js.
 'use strict';
-const { reasonOf, watchNoticeBody } = require('./gov-rules');
+const { reasonOf, watchNoticeBody, relationPersons } = require('./gov-rules');
 const EV = require('./events');
 const { SYSTEM_MEMBER_SQL } = require('./system-accounts');
 
@@ -80,4 +80,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount, notifyWatchers, stampReason, pledgedOf };
+module.exports = { mount, notifyWatchers, stampReason, pledgedOf, relationPersons };

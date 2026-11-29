@@ -1672,7 +1672,7 @@ function paintReview() {
       + calmAct({ icon: ico('close'), label: `Từ chối góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="reject" data-id="${idl}"` }) : '';
     const pick = sel.on && pend ? `<label class="rv-sel"><input type="checkbox" data-rvsel="${idl}" ${ids.every((i) => sel.ids.has(String(i))) ? 'checked' : ''} aria-label="Chọn góp ý"></label>` : '';
     const row = calmRow({ attrs: `data-rvx aria-expanded="false" aria-controls="rvm-${ids[0]}"`, tile: grouped ? '' : surnameTile(s.person_name || '?'), title: grouped ? '' : title, subtitle: grouped ? `<span class="rv-ch rv-ch1">${rvSummary(s)}${times}</span>${sub}` : sub, badge: grouped ? '' : times, trailing: 'none', action: acts, sex: grouped ? '' : M.byId.get(s.person_id)?.data.sex });
-    const link = s.is_new ? '' : `<a class="sub" href="${rowHref(s.fam, `person/${esc(s.person_id)}`)}">Mở hồ sơ ›</a>`;
+    const link = s.is_new ? '' : `<a class="sub" href="${rowHref(s.fam, `person/${esc(s.person_id)}`)}">Mở hồ sơ ›</a> <a class="sub" data-rv-thread="${s.id}" href="${rowHref(s.fam, `person/${esc(s.person_id)}?thread=${encodeURIComponent('sug:' + s.id)}`)}">${esc(GOVV.review_thread)} ›</a>`;
     const more = `<div class="rv-more" id="rvm-${ids[0]}" hidden>${reviewDiff(s, pend)}${s.note ? `<p class="rv-note">“${esc(s.note)}”</p>` : ''}<span class="sub">${esc(s.by_name || 'Khách')}${s.by_contact ? ' · liên hệ: ' + esc(s.by_contact) : ''} · ${fmtTime(s.created_at)}</span>${link}</div>`;
     return `<div class="rv${sel.on ? ' rv-pick' : ''}" data-ids="${idl}">${pick}${row}${more}</div>`;
   };

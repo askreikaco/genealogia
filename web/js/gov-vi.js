@@ -147,4 +147,6 @@ export const GOV_VI = {
   med_saved: "Đã cập nhật.",
   withdraw_title: "Rút bình luận này?",
   withdraw_lose: "Nội dung sẽ không còn hiện với mọi người; hiện là “người viết đã rút lại”.",
+  thread_claim_lead: "Đơn nhận quản lý của bạn và các góp ý về đơn đó. Trao đổi ở đây; dòng họ quyết định.",
+  review_thread: "Thảo luận",
 };

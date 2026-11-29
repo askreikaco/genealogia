@@ -4,6 +4,7 @@
 import { GOV_VI as V } from './gov-vi.js';
 import { sheet, KEEP, toast, fmtDate } from './ui.js';
 import { dangerButton, confirmDanger } from './danger.js';
+import { retryOn428 } from './pledge.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
@@ -13,8 +14,8 @@ const fieldName = (k) => FIELD_LABEL[k] || k;
 
 // One JSON call to this family's API; throws with the server's message.
 async function api(method, path, body, fam) {
-  const r = await fetch(`${path}${path.includes('?') ? '&' : '?'}family=${enc(fam)}`, { method, cache: 'no-store',
-    headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const r = await retryOn428(() => fetch(`${path}${path.includes('?') ? '&' : '?'}family=${enc(fam)}`, { method, cache: 'no-store',
+    headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }));
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || 'Không thực hiện được.'); e.status = r.status; throw e; }
   return j;
@@ -112,7 +113,12 @@ export async function mountThreadTab(main, fam, id, { onChange } = {}) {
   const paintList = async () => {
     const s = await loadGov(fam, id);
     if (!slot.isConnected) return;
-    if (!s || !s.member) { slot.innerHTML = `<p class="sub">${esc(V.thread_login)}</p>`; return; }
+    if (!s || !s.member) {
+      // a claimant or an objector takes part in the claim's thread without being a member (the server lists theirs)
+      const mine = s?.claim_threads || [];
+      slot.innerHTML = mine.length ? `<p class="sub">${esc(V.thread_claim_lead)}</p>${threadList(mine)}<div class="g3-box"></div>` : `<p class="sub">${esc(V.thread_login)}</p>`;
+      return;
+    }
     slot.innerHTML = `<p class="sub">${esc(V.thread_lead)}</p><div class="row"><button type="button" class="btn ter" data-g3-new-profile>${esc(V.thread_open_profile)}</button></div>${threadList(s.threads || [])}<div class="g3-box"></div>`;
   };
   const openThread = async (tid) => {
@@ -121,6 +127,14 @@ export async function mountThreadTab(main, fam, id, { onChange } = {}) {
   };
   const refresh = async (tid) => { await openThread(tid); onChange?.(); };
   await paintList();
+  // A link from the review queue opens its thread: the profile page with ?thread=sug:<id> (the thread is got or made here)
+  const want = new URLSearchParams((location.hash.split('?')[1] || '')).get('thread') || '';
+  if (/^(sug|claim|verify):\d{1,12}$/.test(want)) {
+    try {
+      const r = await api('POST', `/api/persons/${enc(id)}/threads`, { key: want }, fam);
+      await openThread(r.id); slot.dataset.open = String(r.id); slot.scrollIntoView?.({ block: 'start' });
+    } catch (e) { toast(e.message); }
+  }
   slot.addEventListener('click', async (e) => {
     const open = e.target.closest('[data-g3-thread-id]'); const back = e.target.closest('[data-g3-back]');
     const newP = e.target.closest('[data-g3-new-profile]'); const tidEl = e.target.closest('[data-g3-tid]');

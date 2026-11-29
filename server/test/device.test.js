@@ -28,7 +28,7 @@ async function sessionFor(email) {
 }
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const sendAnon = async (changes, note = '') => {
-  const r = await call('POST', '/api/suggest', { person_id: personId, changes, by_name: TAG, note });
+  const r = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes, by_name: TAG, note });
   assert.equal(r.status, 200, r.text);
   return { id: r.json.id, receipt: r.json.receipt };
 };
@@ -147,7 +147,7 @@ test('signed-in: suggestions are linked to the account, claim attaches local rec
   assert.equal((await call('POST', '/api/me/claim', { receipts: [{ id: anon.id, receipt: anon.receipt }] }, other)).json.matched, 0);
   assert.equal((await pool.query('select account_email from suggestions where id=$1', [anon.id])).rows[0].account_email, ACC);
   // a suggestion sent while signed in belongs to the account from the start
-  const sent = await call('POST', '/api/suggest', { person_id: personId, changes: { job: 'Nghề H' }, by_name: TAG }, acc);
+  const sent = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { job: 'Nghề H' }, by_name: TAG }, acc);
   assert.equal(sent.status, 200);
   // the account sees its rows with no receipt at all; the other account sees none
   const mine = await call('POST', '/api/suggestions/mine', { receipts: [] }, acc);

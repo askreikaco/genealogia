@@ -500,13 +500,13 @@ test('join decisions and contribution decisions are mailed; a contribution is ma
   assert.ok(lastMail(E('join-a'), /Bạn đã được vào/), 'approved join mailed');
   assert.ok(lastMail(E('join-b'), /chưa được duyệt/), 'rejected join mailed');
   const sender = E('sender');
-  const sug = await call('POST', '/api/suggest', { family: fam.id, changes: { name: 'Dương Thử Nghiệm' }, by_name: 'Người Gửi', by_contact: sender });
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: fam.id, changes: { name: 'Dương Thử Nghiệm' }, by_name: 'Người Gửi', by_contact: sender });
   assert.strictEqual(sug.status, 200, sug.text);
   const sid = (await pool.query('select id from suggestions where by_contact=$1', [sender])).rows[0].id;
   assert.strictEqual((await call('POST', `/api/suggestions/${sid}/approve`, {}, cookies.mailOwner)).status, 200);
   assert.ok(lastMail(sender, /Góp ý của bạn đã được duyệt/), 'approval mailed to the sender');
   assert.strictEqual((await pool.query('select notify_pending from suggestions where id=$1', [sid])).rows[0].notify_pending, false);
-  const sug2 = await call('POST', '/api/suggest', { family: fam.id, changes: { name: 'Lê Thử Hai' }, by_name: 'Người Gửi', by_contact: E('sender2') });
+  const sug2 = await call('POST', '/api/suggest', { pledged: true, family: fam.id, changes: { name: 'Lê Thử Hai' }, by_name: 'Người Gửi', by_contact: E('sender2') });
   assert.strictEqual(sug2.status, 200);
   const sid2 = (await pool.query('select id from suggestions where by_contact=$1', [E('sender2')])).rows[0].id;
   assert.strictEqual((await call('POST', `/api/suggestions/${sid2}/reject`, { reason: 'Thiếu nguồn' }, cookies.mailOwner)).status, 200);

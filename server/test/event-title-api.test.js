@@ -121,7 +121,7 @@ test('name suggestions: most used first, from this family only, and the living p
 });
 
 test('a guest suggestion with a name is approved and keeps the name', { skip }, async () => {
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD2, changes: { _ev: { action: 'add', kind: 'event', item: ev({ title: 'Lễ giỗ tổ', description: 'Đầu năm' }) } }, by_name: 'Khách' });
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD2, changes: { _ev: { action: 'add', kind: 'event', item: ev({ title: 'Lễ giỗ tổ', description: 'Đầu năm' }) } }, by_name: 'Khách' });
   assert.equal(sug.status, 200, sug.text);
   const list = await call('GET', `/api/suggestions?family=${FAM}`, undefined, editorCookie);
   const item = list.json.items.find((x) => x.person_id === DEAD2 && /Lễ giỗ tổ/.test(x.ev_label || ''));

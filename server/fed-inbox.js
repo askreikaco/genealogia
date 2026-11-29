@@ -64,7 +64,6 @@ function checkShape(m) {
   if (hasOwn(c, '_ev')) {
     if (Object.keys(c).length !== 1) return 'Một góp ý sự kiện chỉ gồm một mục.';
     const ev = c._ev || {};
-    if (ev.action === 'delete') return 'Xóa qua máy chủ khác chưa hỗ trợ.';
     if (ev.item && (hasOwn(ev.item, 'photos') || hasOwn(ev.item, 'photo')) && (ev.item.photos?.length || ev.item.photo)) return 'Ảnh không gửi qua máy chủ khác được.';
   }
   return null;

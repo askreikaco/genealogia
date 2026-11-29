@@ -96,7 +96,7 @@ test('a guest sees no events of a living person, and a suggestion for one is ref
     assert.equal(await page.locator("nav.ptabs").count(), 0, "a living person: no tabs for a guest");
     assert.equal(await page.locator(".tl2 li").count(), 0, "no timeline rows for a guest");
     const refused = await page.evaluate(async ([fam, id]) => (await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ family: fam, person_id: id, changes: { _ev: { action: 'add', kind: 'event', item: { type: 'hoc', date_kind: 'exact', date_from: '1990', sources: [] } } } }) })).status, [SLUG, LIVING]);
+      body: JSON.stringify({ pledged: true, family: fam, person_id: id, changes: { _ev: { action: 'add', kind: 'event', item: { type: 'hoc', date_kind: 'exact', date_from: '1990', sources: [] } } } }) })).status, [SLUG, LIVING]);
     assert.equal(refused, 403);
     assert.deepEqual(errs.filter((e) => !/status of 403/.test(e)), [], 'the 403 above is the refusal this test asks for');
   } finally { await ctx.close(); }

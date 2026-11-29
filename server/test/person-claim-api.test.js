@@ -134,11 +134,11 @@ test('descendant claim: a deceased person; notice 90 days; granted, the claimant
 
 test('a manager of a deceased person: a field suggestion applies at once; another person’s is not theirs to decide', { skip }, async () => {
   // a stranger (not a manager of LIV) suggests a change on LIV: pending
-  const sug = await call('POST', '/api/suggest', { family: FX, person_id: LIV, changes: { job: 'Giáo viên' }, note: 'Cập nhật nghề.', by_name: 'Khách' }, ck.stranger);
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FX, person_id: LIV, changes: { job: 'Giáo viên' }, note: 'Cập nhật nghề.', by_name: 'Khách' }, ck.stranger);
   assert.strictEqual(sug.status, 200, JSON.stringify(sug.json));
   assert.strictEqual(sug.json.applied, undefined, 'a non-manager stays pending');
   // the manager of DEAD applies a change to DEAD at once
-  const direct = await call('POST', '/api/suggest', { family: FX, person_id: DEAD, changes: { religion: 'Phật giáo' } }, ck.desc);
+  const direct = await call('POST', '/api/suggest', { pledged: true, family: FX, person_id: DEAD, changes: { religion: 'Phật giáo' } }, ck.desc);
   assert.strictEqual(direct.status, 200, JSON.stringify(direct.json));
   assert.strictEqual(direct.json.applied, true);
   const p = (await pool.query('select data from persons where id = $1', [DEAD])).rows[0].data;
@@ -147,7 +147,7 @@ test('a manager of a deceased person: a field suggestion applies at once; anothe
   assert.match(h.by_user, /người quản lý hồ sơ/);
   // an event of that person applies at once too (the same path as an editor's event)
   const before = (await pool.query('select count(*)::int n from events where person_id = $1 and family_id = $2', [DEAD, FX])).rows[0].n;
-  const ev = await call('POST', '/api/suggest', { family: FX, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: { type: 'sinh', date_text: '1900', place: 'Quảng Nam', description: 'Sinh' } } } }, ck.desc);
+  const ev = await call('POST', '/api/suggest', { pledged: true, family: FX, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: { type: 'sinh', date_text: '1900', place: 'Quảng Nam', description: 'Sinh' } } } }, ck.desc);
   assert.strictEqual(ev.status, 200, JSON.stringify(ev.json));
   assert.strictEqual(ev.json.applied, true, 'the manager’s event is in at once');
   const nowN = (await pool.query("select count(*)::int n from events where person_id = $1 and family_id = $2", [DEAD, FX])).rows[0].n;
@@ -160,7 +160,7 @@ test('a manager of a deceased person: a field suggestion applies at once; anothe
   const own = await call('GET', `/api/persons/${DEAD}/suggestions`, undefined, ck.desc);
   assert.strictEqual(own.status, 200); assert.deepStrictEqual(own.json.items, []);
   // a stranger's suggestion on DEAD waits; the manager of DEAD accepts it; a manager cannot accept another person's
-  const onDead = await call('POST', '/api/suggest', { family: FX, person_id: DEAD, changes: { job: 'Thợ mộc' } }, ck.stranger);
+  const onDead = await call('POST', '/api/suggest', { pledged: true, family: FX, person_id: DEAD, changes: { job: 'Thợ mộc' } }, ck.stranger);
   assert.strictEqual(onDead.json.applied, undefined);
   const list = await call('GET', `/api/persons/${DEAD}/suggestions`, undefined, ck.desc);
   assert.strictEqual(list.json.items.length, 1);

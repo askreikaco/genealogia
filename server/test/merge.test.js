@@ -22,7 +22,7 @@ async function call(method, p, body, cookie) {
 const data = async () => (await pool.query('select data from persons where id=$1', [personId])).rows[0].data;
 const editByOwnerDirectly = (fields) => pool.query('update persons set data = data || $2::jsonb where id=$1', [personId, JSON.stringify(fields)]);
 const send = async (changes) => {
-  const r = await call('POST', '/api/suggest', { person_id: personId, changes, by_name: TAG });
+  const r = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes, by_name: TAG });
   assert.equal(r.status, 200, r.text);
   return r.json.id;
 };

@@ -45,6 +45,20 @@ const stripLegacy = (d) => { const o = { ...d }; for (const k of LEGACY) delete 
 const publicPerson = (data) => stripLegacy(core.publicView(data || {}, { living: 'private' }));
 // Deterministic message id: a resend of the same change is a no-op at the home ('duplicate').
 const detId = (famId, kind, ref, changes) => 'ret-' + crypto.createHash('sha256').update(JSON.stringify([famId, kind, ref, changes])).digest('hex').slice(0, 32);
+// What the home cannot take from a copy (no inbox kind yet): recorded in fed_outbox as 'not_sent' with this reason (F1c, migration 058).
+const NOT_SENT = {
+  source: 'Nguồn chưa gửi qua máy chủ khác.',
+  person_delete: 'Xóa người chưa gửi qua máy chủ khác.',
+  relation: 'Quan hệ chưa gửi qua máy chủ khác.',
+  photo: 'Ảnh chưa gửi qua máy chủ khác.',
+};
+const notSentOrigin = (famId, kind, ref) => 'ns-' + crypto.createHash('sha256').update(JSON.stringify([famId, kind, ref])).digest('hex').slice(0, 32);
+// The managers' notice for the items recorded as not sent (pure): at most 10 named, the rest counted.
+function notSentNoticeBody(items) {
+  const shown = items.slice(0, 10).map((i) => i.summary).join('; ');
+  const more = items.length > 10 ? ` và ${items.length - 10} mục khác` : '';
+  return `Cây gốc đã hoạt động lại. ${items.length} thay đổi chưa gửi về cây gốc, chỉ còn ở bản sao: ${shown}${more}.`;
+}
 
 // Changed keys of a person's public view against the home's data (null when none). A removed value is not sent.
 function personDiff(pub, homeData) {
@@ -146,16 +160,20 @@ async function localChanges(pool, row, fam, pages) {
   const home = homeState(pages);
   const host = (process.env.PUBLIC_URL || '').trim() ? new URL(process.env.PUBLIC_URL.trim()).host : 'bản sao';
   const base = { famId: fam.id, home: row.home_url, homeInbox: row.home_inbox, familyUid: row.family_uid, byName: `${host} (bản sao)`, keepRefused: true };
-  const list = []; let skipped = 0;
+  const list = []; let skipped = 0; const notSent = [];
   const ch = (await pool.query('select distinct kind, ref from fed_changes where family_id = $1 and changed_at > $2', [fam.id, fam.orphaned_at])).rows;
   const of = (k) => ch.filter((c) => c.kind === k).map((c) => c.ref);
-  skipped += of('source').length;
+  for (const ref of of('source')) notSent.push({ kind: 'source', ref, summary: 'Nguồn' });
 
   const persons = (await pool.query(`select p.id, p.uid, p.data, p.deleted, fm.remote_id from persons p
     left join fed_map fm on fm.family_id = p.family_id and fm.kind = 'person' and fm.local_id = p.id
     where p.family_id = $1 and p.uid::text = any($2::text[])`, [fam.id, of('person')])).rows;
   for (const p of persons) {
-    if (p.deleted) { skipped++; continue; }
+    if (p.deleted) {
+      if (p.remote_id) notSent.push({ kind: 'person_delete', ref: p.uid, summary: `Xóa người: ${(p.data && p.data.name) || ''}`.trim() });
+      else skipped++;
+      continue;
+    }
     const pub = publicPerson(p.data);
     if (p.remote_id) {
       const h = home.persons.get(p.remote_id);
@@ -174,6 +192,18 @@ async function localChanges(pool, row, fam, pages) {
     left join fed_map fe on fe.family_id = e.family_id and fe.kind = 'event' and fe.local_id = e.id
     left join fed_map fp on fp.family_id = e.family_id and fp.kind = 'person' and fp.local_id = e.person_id
     where e.family_id = $1 and e.id = any($2::text[])`, [fam.id, of('event')])).rows;
+  // An event deleted here (its row is gone, the change row stays): the home gets a delete by its id (the copy's fed_map).
+  const liveEv = new Set(evs.map((e) => e.id));
+  const gone = of('event').filter((id) => !liveEv.has(id));
+  if (gone.length) {
+    const fm = (await pool.query(`select local_id, remote_id from fed_map where family_id = $1 and kind = 'event' and local_id = any($2::text[])`, [fam.id, gone])).rows;
+    for (const m of fm) {
+      const h = home.events.get(m.remote_id);
+      if (!h) { skipped++; continue; }
+      const changes = { _ev: { action: 'delete', kind: 'event', id: m.remote_id } };
+      list.push({ ...base, personUid: h.person_uid, changes, id: detId(fam.id, 'event', m.local_id, changes), summary: 'Xóa sự kiện' });
+    }
+  }
   for (const e of evs) {
     const local = evItem(e);
     if (e.remote_ev) {
@@ -212,7 +242,28 @@ async function localChanges(pool, row, fam, pages) {
       list.push({ ...base, personUid: s.remote_person, changes, id: detId(fam.id, 'story', s.id, changes), summary: 'Thêm câu chuyện' });
     }
   }
-  return { list, skipped, home };
+  // Relations and photos are not sent: found in the history since orphaned_at (quan_he, photo).
+  const hist = (await pool.query(`select h.id, h.field, h.old_value, h.new_value from history h join persons p on p.id = h.person_id
+    where p.family_id = $1 and h.field in ('quan_he', 'photo') and h.at > $2 order by h.id`, [fam.id, fam.orphaned_at])).rows;
+  for (const h of hist) {
+    if (h.field === 'photo') { notSent.push({ kind: 'photo', ref: String(h.id), summary: 'Ảnh' }); continue; }
+    const label = [h.new_value, h.old_value].find((x) => typeof x === 'string' && x) || '';
+    notSent.push({ kind: 'relation', ref: String(h.id), summary: `Quan hệ: ${label}`.slice(0, 160) });
+  }
+  return { list, skipped, home, notSent };
+}
+
+// Records the items that are not sent as fed_outbox rows with status 'not_sent' (the reason in result_note). Returns the rows
+// that were new (the managers' notice names them).
+async function recordNotSent(pool, row, fam, items) {
+  const fresh = [];
+  for (const it of items) {
+    const { rowCount } = await pool.query(`insert into fed_outbox (family_id, home_url, origin_id, kind, summary, body, signature, status, attempts, result_note, result_at)
+      values ($1,$2,$3,$4,$5,'','','not_sent',0,$6,now()) on conflict (origin_id) do nothing`,
+    [fam.id, row.home_url, notSentOrigin(fam.id, it.kind, it.ref), it.kind, String(it.summary).slice(0, 200), NOT_SENT[it.kind] || 'Chưa gửi qua máy chủ khác.']);
+    if (rowCount) fresh.push(it);
+  }
+  return fresh;
 }
 
 // One transaction: orphaned_at cleared, read_only back on, open claims withdrawn (home_returned), and for an editable copy the
@@ -248,12 +299,18 @@ async function homeBack(pool, row, { now = new Date() } = {}) {
   const editable = !fam.read_only;
   const out = { returned: true, pages: pages.length, editable, sent: 0, queued: 0, refused: 0, duplicate: 0, skipped: 0, withdrawn: 0 };
   if (editable) {
-    const { list, skipped } = await localChanges(pool, row, fam, pages);
+    const { list, skipped, notSent } = await localChanges(pool, row, fam, pages);
     out.skipped = skipped;
     for (const args of list) {
       const r = await FI.sendToHome(pool, args);
       if (r.status === 'sent') out.sent++; else if (r.status === 'queued') out.queued++;
       else if (r.status === 'duplicate') out.duplicate++; else out.refused++;
+    }
+    const fresh = await recordNotSent(pool, row, fam, notSent);
+    out.not_sent = fresh.length;
+    if (fresh.length) {
+      const mgrs = (await pool.query("select email from members where family_id = $1 and role in ('owner', 'admin') and status = 'active' and email not like '%.invalid'", [fam.id])).rows;
+      for (const m of mgrs) await pool.query("insert into notices (email, family_id, kind, body) values ($1, $2, 'claim', $3)", [m.email, fam.id, notSentNoticeBody(fresh)]);
     }
   }
   out.withdrawn = await settle(pool, fam, editable);
@@ -266,4 +323,4 @@ async function homeBack(pool, row, { now = new Date() } = {}) {
 }
 
 module.exports = { graceDays, graceMs, isOrphanDue, claimBlock, personDiff, publicPerson, homeState, flipDue, flipOne, orphan,
-  unlockForClaim, homeBack, localChanges, fetchAllPages, HOME_BACK_NOTICE, CLAIM_WITHDRAWN_NOTICE };
+  unlockForClaim, homeBack, localChanges, fetchAllPages, HOME_BACK_NOTICE, CLAIM_WITHDRAWN_NOTICE, NOT_SENT, notSentNoticeBody, recordNotSent };

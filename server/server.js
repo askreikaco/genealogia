@@ -225,13 +225,24 @@ async function rolesByFamily(req) {
   return out;
 }
 // Gate: min role in the family the request is about. Not signed in -> 401; signed in without the role -> 403.
+// G1 (server side): a signed-in account writes only after the Honor Code (accounts.pledged_at). True when it must agree first.
+// A guest, an editor code and a device are not accounts here: their writes are not held by this (the device flag stands).
+async function accountUnpledged(req) {
+  const s = readSession(req);
+  if (!s || !s.email || !s.aid) return false;
+  const { rows } = await pool.query('select pledged_at from accounts where id = $1', [s.aid]);
+  return !!rows[0] && !rows[0].pledged_at;
+}
 function need(min) {
   return async (req, res, next) => {
     try {
       const f = await famOf(req);
       if (f.read_only && req.method !== 'GET' && req.method !== 'HEAD') return res.status(409).json({ error: FED.READ_ONLY_MSG }); // F1b: a copy is read-only
       const w = await who(req, f.id);
-      if (ROLE_RANK[w.role] >= ROLE_RANK[min]) return next();
+      if (ROLE_RANK[w.role] >= ROLE_RANK[min]) {
+        if (req.method !== 'GET' && req.method !== 'HEAD' && await accountUnpledged(req)) return res.status(428).json({ error: PLEDGE_MSG });
+        return next();
+      }
       if (w.email || w.code) return res.status(403).json({ error: 'Tài khoản này chưa có quyền cho việc này.' });
       return res.status(401).json({ error: 'Cần đăng nhập để sửa.' });
     } catch (e) { next(e); }
@@ -478,6 +489,8 @@ if (process.env.NODE_ENV === 'test') {
     // like Google: the account of this (test) Google id, a server session; auth_age_ms makes the sign-in look older
     const sub = String(req.body?.sub || 'test-' + crypto.createHash('sha256').update(email).digest('hex').slice(0, 20));
     ACC.resolveGoogle(pool, { sub, email, name: String(req.body?.name || email) }).then(async (r) => {
+      // G1 tests: an account agrees to the pledge by default (pledged: false keeps it unagreed, as a new account is)
+      if (req.body?.pledged !== false) await pool.query('update accounts set pledged_at = coalesce(pledged_at, now()) where id = $1', [r.accountId]);
       if (await TWO.enabledFor(pool, r.accountId)) { // two-step on: the code comes next (POST /api/auth/2fa/verify)
         await TWO.beginTwoStep(pool, req, res, { aid: r.accountId, payload: { email, name: String(req.body?.name || email), via: 'test', to: '/' } });
         return res.json({ needs_2fa: true });
@@ -646,7 +659,7 @@ async function evWrite(req, res, next, fn) {
     if (out.duplicate) { await client.query('rollback'); return res.json({ ok: true, duplicate: true }); }
     await GOV.stampReason(client, actorName(w), req.body?.reason);
     await client.query('commit');
-    const touched = out.event?.person_id || out.story?.person_id;
+    const touched = out.event?.person_id || out.story?.person_id || out.deleted?.person_id; // a delete names its person too (G1 watch)
     if (touched) await GOV.notifyWatchers(pool, { famId: f.id, personIds: [touched], actorEmail: w.email }).catch(() => {});
     res.json({ ok: true, ...out });
   } catch (e) {
@@ -745,11 +758,15 @@ app.post('/api/relations', need('editor'), async (req, res, next) => {
     const b = req.body || {};
     const rmT = b.action === 'remove' ? { parent_child: 'parent_child', couple: 'couple' }[b.kind] : null;
     const rm = rmT ? (await client.query(`select * from ${rmT} where id=$1 and family_id=$2`, [Number(b.id) || 0, f.id])).rows[0] : null;
+    const relT = { parent_child: 'parent_child', couple: 'couple' }[b.kind] || null;
+    const before = relT && b.action !== 'add' ? (await client.query(`select * from ${relT} where id=$1 and family_id=$2`, [Number(b.id) || 0, f.id])).rows[0] : null;
     if (rm) await TRASH.brake(f, w);
     const out = await applyRelOp(client, b, actorName(w), f.id);
     if (out.applied) await GOV.stampReason(client, actorName(w), b.reason);
     if (rm && out.applied) out.trash_id = await TRASH.put(client, { famId: f.id, kind: rmT, itemId: rm.id, personId: rmT === 'parent_child' ? rm.child_id : rm.a_id, label: (out.label || 'Quan hệ').replace(/^Gỡ quan hệ: /, ''), rows: [rm], w, by: actorName(w) });
     await client.query('commit');
+    // G1 watch: the people a relation change joins are told their watchers (same dedupe and privacy as an edit)
+    if (out.applied) await GOV.notifyWatchers(pool, { famId: f.id, personIds: GOV.relationPersons(b, before || rm), actorEmail: w.email }).catch(() => {});
     res.json(out);
   } catch (e) {
     await client.query('rollback').catch(() => {});
@@ -761,6 +778,7 @@ app.post('/api/relations', need('editor'), async (req, res, next) => {
 // A branch tree takes ops from anyone who reads it (branchOps decides: applied at home for a home editor, else suggested).
 const opsGate = async (req, res, next) => {
   try {
+    if (req.method !== 'GET' && await accountUnpledged(req)) return res.status(428).json({ error: PLEDGE_MSG });
     const f = await famOf(req);
     if (!f.branch_home) return need('editor')(req, res, next);
     if (canRead(f, await who(req, f.id))) return next();
@@ -877,6 +895,10 @@ app.post('/api/suggest', async (req, res, next) => {
     const b = req.body || {};
     if (JSON.stringify(b).length > 20 * 1024) return res.status(413).json({ error: 'Nội dung quá dài.' });
     if (str(b.website, 200)) return res.status(400).json({ error: 'Không gửi được. Thử lại.' }); // honeypot: bots fill it
+    // G1: a signed-in sender has agreed (pledged_at); a guest says so with pledged: true. Otherwise 428 and the client asks.
+    const sess = readSession(req); const signedIn = !!(sess && sess.email && sess.aid);
+    const pledgeBad = pledgeBlock({ signedIn, accountPledged: signedIn && !(await accountUnpledged(req)), guestPledged: b.pledged === true });
+    if (pledgeBad) return res.status(428).json({ error: pledgeBad });
     let f = await famOf(req);
     // A branch's suggestion is a suggestion for its home tree (same person ids); the sender must read the branch.
     const br = f.branch_home ? f : null;
@@ -1600,13 +1622,13 @@ app.post('/api/families/:ref/leave', H(async (req, res) => {
   res.json({ ok: true });
 }));
 // Succession: trusted contacts, inactivity, death reports, claims, offers, reclaim, create a family (succession-routes.js).
-const { reasonOf } = require('./gov-rules');
+const { reasonOf, pledgeBlock, PLEDGE_MSG } = require('./gov-rules');
 const GOV = require('./gov-routes'); // Governance G1: pledge, watch a profile, notices of a change
 GOV.mount(app, { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite });
 const GOV2 = require('./gov-g2'); // Governance G2: trusted people per profile, reputation, thresholds, the curator vote
 GOV2.mount(app, { pool, who, famOf, canRead, H, HttpError, readSession });
 const GOV3 = require('./gov-g3'); // Governance G3: Đã xác minh by vote, the three-flip field lock, discussion threads, mediators
-GOV3.mount(app, { pool, who, famOf, canRead, H, HttpError, sameSite });
+GOV3.mount(app, { pool, who, famOf, canRead, H, HttpError, sameSite, accountUnpledged });
 const claimApi = require('./claim-routes').mount(app, { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl: mail.publicUrl }); // Nhận quản lý (claim-routes.js)
 mountSuccession(app, { pool, who, readSession, findFamily, canRead, ROLE_RANK, claims: claimApi });
 // "Same person" links between family trees (links-routes.js).

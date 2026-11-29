@@ -72,21 +72,21 @@ test('trusted list: a manager lists a member; only that member\'s góp ý on tha
   const list = await call('GET', tt(`/api/persons/${P1}/trusted`), undefined, ck.mgr);
   assert.deepEqual(list.json.items.map((i) => i.email), [M.trust]);
   // the trusted member's góp ý on P1 is applied (history names the trusted person)
-  const t = await call('POST', '/api/suggest', { family: FAM, person_id: P1, changes: { note: 'Ghi chú của người tin cậy' }, reason: 'Nghe kể lại' }, ck.trust);
+  const t = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: P1, changes: { note: 'Ghi chú của người tin cậy' }, reason: 'Nghe kể lại' }, ck.trust);
   assert.equal(t.status, 200, JSON.stringify(t.json));
   assert.equal(t.json.applied, true, 'applied at once');
   const h = await q("select by_user from history where person_id=$1 order by id desc limit 1", [P1]);
   assert.match(h[0].by_user, /người tin cậy/);
   // not trusted: the same góp ý waits for review
-  const o = await call('POST', '/api/suggest', { family: FAM, person_id: P1, changes: { note: 'Góp ý của người khác' } }, ck.oth);
+  const o = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: P1, changes: { note: 'Góp ý của người khác' } }, ck.oth);
   assert.equal(o.status, 200); assert.equal(o.json.applied, undefined, 'not applied');
   assert.ok(o.json.id, 'a suggestion is kept');
   // trusted on P1 only: the same person's góp ý on another profile waits
-  const p2 = await call('POST', '/api/suggest', { family: FAM, person_id: P2, changes: { note: 'Ở hồ sơ khác' } }, ck.trust);
+  const p2 = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: P2, changes: { note: 'Ở hồ sơ khác' } }, ck.trust);
   assert.equal(p2.json.applied, undefined, 'a trusted person applies on that profile only');
   // removed: the same member's next góp ý waits again
   await call('POST', tt(`/api/persons/${P1}/trusted`), { email: M.trust, on: false }, ck.mgr);
-  const again = await call('POST', '/api/suggest', { family: FAM, person_id: P1, changes: { note: 'Sau khi gỡ' } }, ck.trust);
+  const again = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: P1, changes: { note: 'Sau khi gỡ' } }, ck.trust);
   assert.equal(again.json.applied, undefined, 'removed from the list: góp ý again');
 });
 

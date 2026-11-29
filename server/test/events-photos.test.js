@@ -122,9 +122,9 @@ test('a deceased person\'s photo is visible to guests of the family', { skip }, 
 });
 
 test('a member suggestion with a photo is refused as a photo upload but reviewed like any event', { skip }, async () => {
-  const sug = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'quan_ngu', date_from: '1955', photos: [LINK] }) } }, by_name: 'Thành viên ảnh' }, memberCookie);
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ type: 'quan_ngu', date_from: '1955', photos: [LINK] }) } }, by_name: 'Thành viên ảnh' }, memberCookie);
   assert.equal(sug.status, 200, sug.text);
-  const bad = await call('POST', '/api/suggest', { family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ photos: ['data:image/png;base64,AAAA'] }) } } }, memberCookie);
+  const bad = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DEAD, changes: { _ev: { action: 'add', kind: 'event', item: ev({ photos: ['data:image/png;base64,AAAA'] }) } } }, memberCookie);
   assert.equal(bad.status, 400);
   const list = await call('GET', `/api/suggestions?family=${FAM}`, undefined, editorCookie);
   const item = list.json.items.find((x) => x.person_id === DEAD && x.ev_label && /Quân ngũ/.test(x.ev_label));

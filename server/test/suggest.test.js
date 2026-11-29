@@ -51,7 +51,7 @@ test.after(async () => {
 });
 
 test('honeypot filled is rejected and nothing is stored', { skip }, async () => {
-  const r = await call('POST', '/api/suggest', { person_id: personId, changes: { place: 'Bot' }, by_name: TAG, website: 'http://spam' });
+  const r = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { place: 'Bot' }, by_name: TAG, website: 'http://spam' });
   assert.equal(r.status, 400);
   const { rows } = await pool.query("select count(*)::int n from suggestions where changes->>'place' = 'Bot'");
   assert.equal(rows[0].n, 0);
@@ -60,7 +60,7 @@ test('honeypot filled is rejected and nothing is stored', { skip }, async () => 
 test('a date typed in another calendar: suggest accepts its keys and rejects a calendar it does not know', { skip }, async () => {
   // its own client address (X-Forwarded-For, trust proxy 1): the per-address limit of the other tests is not spent here
   const post = (changes) => fetch(base + '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.' + (1 + Math.floor(Math.random() * 250)) },
-    body: JSON.stringify({ person_id: personId, changes, by_name: TAG }) });
+    body: JSON.stringify({ pledged: true, person_id: personId, changes, by_name: TAG }) });
   const ok = await post({ birth_cal: 'vn-lunar', birth_text: '15/8/1890', born: '1890', birth_date: '28/09/1890' });
   assert.equal(ok.status, 200, await ok.text());
   assert.equal((await post({ death_cal: 'text', death_text: 'năm Giáp Tý', died: '1864' })).status, 200);
@@ -70,20 +70,20 @@ test('a date typed in another calendar: suggest accepts its keys and rejects a c
 });
 
 test('unknown field key is rejected', { skip }, async () => {
-  const r = await call('POST', '/api/suggest', { person_id: personId, changes: { hack: 1 }, by_name: TAG });
+  const r = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { hack: 1 }, by_name: TAG });
   assert.equal(r.status, 400);
   assert.match(r.json.error, /hack/);
-  const r2 = await call('POST', '/api/suggest', { person_id: personId, changes: { _deleted: true }, by_name: TAG });
+  const r2 = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { _deleted: true }, by_name: TAG });
   assert.equal(r2.status, 400);
 });
 
 test('unknown person and empty changes are rejected', { skip }, async () => {
-  assert.equal((await call('POST', '/api/suggest', { person_id: 'P999999', changes: { place: 'X' }, by_name: TAG })).status, 400);
-  assert.equal((await call('POST', '/api/suggest', { person_id: personId, changes: {}, by_name: TAG })).status, 400);
+  assert.equal((await call('POST', '/api/suggest', { pledged: true, person_id: 'P999999', changes: { place: 'X' }, by_name: TAG })).status, 400);
+  assert.equal((await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: {}, by_name: TAG })).status, 400);
 });
 
 test('pending suggestion does not leak into public data', { skip }, async () => {
-  const r = await call('POST', '/api/suggest', { person_id: personId, changes: { place: 'Noi-Ri-Ng-123' }, note: 'ghi-chu-rieng-XYZ', by_name: TAG, by_contact: 'lien-he-rieng-0909' });
+  const r = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { place: 'Noi-Ri-Ng-123' }, note: 'ghi-chu-rieng-XYZ', by_name: TAG, by_contact: 'lien-he-rieng-0909' });
   assert.equal(r.status, 200);
   assert.equal(r.json.ok, true);
   assert.ok(Number.isInteger(r.json.id) && /^[A-Za-z0-9_-]{32}$/.test(r.json.receipt));
@@ -125,9 +125,9 @@ test('editor sees the pending item with current values, approve applies it and r
 });
 
 test('approving a new-person suggestion creates the person; reject stores the reason', { skip }, async () => {
-  const s1 = await call('POST', '/api/suggest', { person_id: null, changes: { name: 'Người Mới Thử', gen: 5, sex: 'f', parent: personId }, by_name: TAG });
+  const s1 = await call('POST', '/api/suggest', { pledged: true, person_id: null, changes: { name: 'Người Mới Thử', gen: 5, sex: 'f', parent: personId }, by_name: TAG });
   assert.equal(s1.status, 200);
-  const s2 = await call('POST', '/api/suggest', { person_id: personId, changes: { job: 'Nghề thử' }, by_name: TAG });
+  const s2 = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { job: 'Nghề thử' }, by_name: TAG });
   assert.equal(s2.status, 200);
   const list = await call('GET', '/api/suggestions?status=pending', undefined, true);
   const mine = list.json.items.filter((x) => x.by_name === TAG);
@@ -146,6 +146,6 @@ test('approving a new-person suggestion creates the person; reject stores the re
 
 test('visitors are rate limited to 10 suggestions an hour', { skip }, async () => {
   let last = 0;
-  for (let i = 0; i < 12; i++) last = (await call('POST', '/api/suggest', { person_id: personId, changes: { job: 'Rate ' + i }, by_name: TAG })).status;
+  for (let i = 0; i < 12; i++) last = (await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { job: 'Rate ' + i }, by_name: TAG })).status;
   assert.equal(last, 429);
 });

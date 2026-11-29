@@ -100,7 +100,7 @@ test('private family: guests get 403 on its people and history; members get them
   assert.equal((await call('GET', `/api/persons?since=0&family=${FAM.b}`, undefined, cookies.dual)).status, 200, 'dual is a member of B');
   assert.equal((await call('GET', `/api/history/${P.b}`)).status, 403);
   assert.equal((await call('GET', `/lich.ics?family=${FAM.b}`)).status, 403);
-  const sug = await call('POST', '/api/suggest', { family: FAM.b, person_id: P.b, changes: { note: 'x' } });
+  const sug = await call('POST', '/api/suggest', { pledged: true, family: FAM.b, person_id: P.b, changes: { note: 'x' } });
   assert.equal(sug.status, 403, 'visitors cannot suggest into a private family');
 });
 
@@ -170,9 +170,9 @@ test('ops and members: editor of A cannot write into B; per-person family check'
 });
 
 test('suggestions are per family: review needs admin of the suggestion family', { skip }, async () => {
-  const s = await call('POST', '/api/suggest', { family: FAM.a, person_id: P.a, changes: { note: 'góp ý A ' + TAG }, by_name: 'Khách' });
+  const s = await call('POST', '/api/suggest', { pledged: true, family: FAM.a, person_id: P.a, changes: { note: 'góp ý A ' + TAG }, by_name: 'Khách' });
   assert.equal(s.status, 200, s.text);
-  assert.equal((await call('POST', '/api/suggest', { family: FAM.a, person_id: P.b, changes: { note: 'x' } })).status, 400, 'person of B in A');
+  assert.equal((await call('POST', '/api/suggest', { pledged: true, family: FAM.a, person_id: P.b, changes: { note: 'x' } })).status, 400, 'person of B in A');
   const listA = await call('GET', `/api/suggestions?family=${FAM.a}`, undefined, cookies.dual);
   assert.ok(listA.json.items.some((x) => x.id === s.json.id), 'admin of A sees A suggestions');
   const listB = await call('GET', `/api/suggestions?family=${FAM.b}`, undefined, cookies.dual);

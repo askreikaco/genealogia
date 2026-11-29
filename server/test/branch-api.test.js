@@ -131,13 +131,13 @@ test('writes from the branch: a home editor applies at home; a branch-only membe
 });
 
 test('suggestions from the branch go to home; a person outside the branch is refused', { skip }, async () => {
-  const s = await call('POST', `/api/suggest?family=${BR}`, { person_id: P.sp, changes: { name: 'Trần Thị Ba Góp Ý' }, note: 'thử' }, ck.bmem);
+  const s = await call('POST', `/api/suggest?family=${BR}`, { pledged: true, person_id: P.sp, changes: { name: 'Trần Thị Ba Góp Ý' }, note: 'thử' }, ck.bmem);
   assert.equal(s.status, 200, JSON.stringify(s.json));
   const row = (await pool.query('select family_id from suggestions where id = $1', [s.json.id])).rows[0];
   assert.equal(row.family_id, HOME, 'stored for the home tree');
-  const o = await call('POST', `/api/suggest?family=${BR}`, { person_id: P.other, changes: { name: 'x' } }, ck.bmem);
+  const o = await call('POST', `/api/suggest?family=${BR}`, { pledged: true, person_id: P.other, changes: { name: 'x' } }, ck.bmem);
   assert.equal(o.status, 400);
-  const g = await call('POST', `/api/suggest?family=${BR}`, { person_id: P.sp, changes: { name: 'x' } }, ck.out);
+  const g = await call('POST', `/api/suggest?family=${BR}`, { pledged: true, person_id: P.sp, changes: { name: 'x' } }, ck.out);
   assert.equal(g.status, 403);
 });
 

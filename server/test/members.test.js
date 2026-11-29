@@ -107,7 +107,7 @@ test('member sees private fields; the member edit becomes a suggestion with the 
   const hist = await call('GET', `/api/history/${personId}`, undefined, cookies.joiner);
   assert.equal(hist.status, 200);
   assert.equal((await call('POST', '/api/ops', { ops: [{ op_id: 'mem-' + TAG, id: personId, fields: { job: 'Hack' }, ts: Date.now() }] }, cookies.joiner)).status, 403);
-  const s = await call('POST', '/api/suggest', { person_id: personId, changes: { job: 'Kỹ sư' }, by_name: 'Tên giả', by_contact: 'fake@x.test' }, cookies.joiner);
+  const s = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { job: 'Kỹ sư' }, by_name: 'Tên giả', by_contact: 'fake@x.test' }, cookies.joiner);
   assert.equal(s.status, 200, s.text);
   const { rows } = await pool.query("select by_name, by_contact from suggestions where changes->>'job' = 'Kỹ sư' and person_id=$1 order by id desc limit 1", [personId]);
   assert.deepEqual(rows[0], { by_name: 'Lê Hà', by_contact: EMAIL.joiner });
@@ -160,7 +160,7 @@ test('rejecting a pending join keeps the person a guest', { skip }, async () => 
 });
 
 test('review shows edited-after-suggestion warning for a field changed later', { skip }, async () => {
-  const sug = await call('POST', '/api/suggest', { person_id: personId, changes: { place: 'Đà Nẵng' }, by_name: TAG }, cookies.joiner);
+  const sug = await call('POST', '/api/suggest', { pledged: true, person_id: personId, changes: { place: 'Đà Nẵng' }, by_name: TAG }, cookies.joiner);
   assert.equal(sug.status, 200);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal((await call('POST', '/api/ops', { ops: [{ op_id: 'later-' + TAG, id: personId, fields: { place: 'Huế' }, ts: Date.now() }] }, cookies.owner)).status, 200);
