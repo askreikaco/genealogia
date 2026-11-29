@@ -41,9 +41,12 @@ export const addBtn = (attrs, label) => `<button type="button" class="fbtn" ${at
 // kind 'remove': a removable filter; attrs carry its data-untag key. kind 'person': an editor's person chip; x = true adds its × (data-pchip-x).
 // kind 'family': a crest (lead html) + the short family name (.tag-n). attrs: extra attributes on the element.
 export const tag = (label, { kind = 'tag', tone = '', sm = false, on = false, href = '', attrs = '', lead = '', x = false } = {}) => {
-  if (kind === 'chip') return href
-    ? `<a class="tag chip${on ? ' on' : ''}" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`
-    : `<button type="button" class="tag chip${on ? ' on' : ''}" aria-pressed="${on}" ${attrs}>${label}</button>`;
+  if (kind === 'chip') { // REIKA DS Toolbar quick filter: a Carbon tag (md, 24 px), gray when off, blue when on, no icon
+    const cls = `tag chip ${on ? 'blue on' : 'gray'}`;
+    return href
+      ? `<a class="${cls}" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`
+      : `<button type="button" class="${cls}" aria-pressed="${on}" ${attrs}>${label}</button>`;
+  }
   if (kind === 'remove') return `<button type="button" class="tag remove" ${attrs} aria-label="Bỏ lọc ${label.replace(/"/g, '&quot;')}">${label} <span aria-hidden="true">×</span></button>`;
   if (kind === 'person') return `<span class="tag person"${attrs ? ' ' + attrs : ''}>${label}${x ? '<button type="button" class="tag-x" data-pchip-x aria-label="Bỏ người này">×</button>' : ''}</span>`;
   if (kind === 'family') return `<span class="tag family">${lead}<span class="tag-n">${label}</span></span>`;

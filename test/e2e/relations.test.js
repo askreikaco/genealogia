@@ -258,7 +258,8 @@ test('a repeated grandparent is one Ông bà row; no tree link without ancestors
     assert.deepEqual(subOf.split(' · ').sort(), ['Ông ngoại', 'Ông nội'], 'Giả Văn An is Ông nội and Ông ngoại');
     // no ancestor beyond grandparents (P001 is the top of the line): no tree link for ancestors
     assert.equal(await page.locator('section.relsec a.calm', { hasText: 'Xem tổ tiên trên cây' }).count(), 0, 'no ancestor link');
-    assert.equal(await page.locator('section[aria-label="Tổ tiên"]').count(), 0, 'no Tổ tiên card');
+    assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
+    assert.equal(await page.$$eval('section[aria-label="Tổ tiên"] li', (lis) => !lis[lis.length - 1].querySelector('a')), true, 'the person is the last row, not a link');
     if (SHOT) await page.locator('section.relsec').first().screenshot({ path: path.join(SHOT, 'quanhe-repeated-1280.png') });
     await page.goto(base + '/#tree/@P001');
     await page.waitForSelector('.tdesk svg.tchart', { timeout: 10000 });

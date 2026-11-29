@@ -586,6 +586,40 @@
         "test/e2e/follow-tree.test.js"
       ]
     },
+    "profile-totien": {
+      "paths": [
+        "web/js/app.js",
+        "web/js/ui.js",
+        "web/js/model.js",
+        "web/js/hidden.js",
+        "web/js/relui.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/totien-section.test.js"
+      ],
+      "e2e": [
+        "test/e2e/totien-section.test.js",
+        "test/e2e/descendants*.test.js",
+        "test/e2e/tree-unified.test.js"
+      ]
+    },
+    "quick-chips": {
+      "paths": [
+        "web/js/ui.js",
+        "web/js/events-ui.js",
+        "web/js/news.js",
+        "web/js/clan.js",
+        "web/app.css",
+        "web/listui.css",
+        "test/e2e/_pledge.js",
+        "test/e2e/quick-chips.test.js"
+      ],
+      "e2e": [
+        "test/e2e/quick-chips.test.js",
+        "test/e2e/events*.test.js",
+        "test/e2e/clan-country.test.js",
+        "test/e2e/news-app.test.js"
+      ]
+    },
     "relations": {
       "paths": [
         "server/relations.js",

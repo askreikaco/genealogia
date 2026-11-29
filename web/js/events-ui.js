@@ -121,7 +121,7 @@ export function tlApplyUntag(f, key) {
 // The ListToolbar of the timeline: search, the filter button, the primary switches inline on desktop (tags and count follow the bar).
 export function tlToolbar(f, wide) {
   const active = tlTags(f).length;
-  const quick = tag(`${evIcon('fam', 16)}Gia đình`, { kind: 'chip', on: !!f.fam, attrs: 'data-tl-f="fam"' })
+  const quick = tag('Gia đình', { kind: 'chip', on: !!f.fam, attrs: 'data-tl-f="fam"' })
     + tag('Con cháu', { kind: 'chip', on: !!f.desc, attrs: 'data-tl-f="desc"' })
     + tag('Lịch sử', { kind: 'chip', on: !!f.hist, attrs: 'data-tl-f="hist"' })
     + tag('Có nguồn', { kind: 'chip', on: !!f.source, attrs: 'data-tl-f="source"' });

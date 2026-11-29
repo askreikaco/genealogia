@@ -99,7 +99,7 @@ for (const [width, scheme] of [[390, 'dark'], [390, 'light'], [1280, 'dark'], [1
   });
 }
 
-test('Ông bà rows are the same person row as Quan hệ (calm row, tile, sex mark), no Tổ tiên card, and open the profile', { skip }, async () => {
+test('Ông bà rows are the same person row as Quan hệ (calm row, tile, sex mark), and open the profile; Tổ tiên sits after Quan hệ', { skip }, async () => {
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   try {
     for (const scheme of ['light', 'dark']) {
@@ -114,7 +114,9 @@ test('Ông bà rows are the same person row as Quan hệ (calm row, tile, sex ma
       await page.evaluate(() => indexedDB.databases?.().then((ds) => Promise.all(ds.map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })))));
       await page.goto(base + '/#/duong/person/K1'); await page.reload();
       await page.waitForSelector('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm', { timeout: 8000 });
-      assert.equal(await page.locator('section[aria-label="Tổ tiên"]').count(), 0, 'no Tổ tiên card');
+      // Tổ tiên (restored): the line from the root to K1, right after Quan hệ; the person's own row is last and not a link
+      assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
+      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] li', (lis) => lis.map((li) => !!li.querySelector('a'))), [true, true, false], 'the line PR, PA, K1');
       const anc = page.locator('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm').first();
       const rel = page.locator('section.relsec h3.relgrp:text-is("Cha mẹ") + .relrows > a.calm').first();
       assert.equal(await anc.getAttribute('class'), await rel.getAttribute('class'), 'same row classes as Quan hệ');

@@ -97,7 +97,9 @@ test('Ông bà rows (Quan hệ) are person rows with the sex mark and one link e
       return h ? [...h.nextElementSibling.querySelectorAll('a.calm')].map((a) => ({ name: a.querySelector('.calm-n')?.textContent.trim() || '', sex: !!a.querySelector('.calm-n .sx'), href: /person\//.test(a.getAttribute('href') || '') })) : [];
     });
     assert.deepEqual(ob, [{ name: 'Dương Văn Tổ', sex: true, href: true }], 'Ông bà: the grandfather, one link to the person');
-    assert.equal(await page.locator('section[aria-label="Tổ tiên"]').count(), 0, 'no Tổ tiên card');
+    // Tổ tiên (restored) sits after Quan hệ; its rows are person rows too: the line to K1, the last row is K1 (not a link)
+    assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
+    assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] li', (lis) => lis.map((li) => !!li.querySelector('a'))), [true, true, false], 'the line PR, PA, K1');
     assert.deepEqual(errors, [], 'no page errors');
     await ctx.close();
   } finally { await browser.close(); }

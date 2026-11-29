@@ -1102,7 +1102,8 @@ function profBody(p, { groups, id, d }) {
   LIFE = { p };
   const facts = factCardHtml(factGroups(groups));
   return `${d.verify ? `<div class="ntc warn"><b>Cần xác minh</b><span class="sub">${esc(d.verify)}</span></div>` : ''}${facts}${codeOf(M, id) ? `<p class="sub">Vị trí trong cây <span class="ppos" title="${esc(CODE_HELP)}">${esc(codeOf(M, id))}</span></p>` : ''}${contactCard(d, id, p.fam || S.curFamily())}`
-    + `${(LK.ensure(p.fam || S.curFamily()), '')}${relSection(M, p, { editable: S.isEditor(), relpathHref: (x) => hf(`relpath/${encodeURIComponent(x)}`), treeHref: hf(`tree/@${id}`), treeOf: (x) => hf(`tree/@${x}`), personHref: (x) => hf(`person/${x}`), links: LK.linesHtml(p.fam || S.curFamily(), id, { clan: CL.clanLinkHtml(S.familyName(p.fam || S.curFamily()), 'clan-in', S.familyMeta(p.fam || S.curFamily())?.country) }) + (BT.ensureBranches(p.fam || S.curFamily()), BT.rootLinkHtml(p.fam || S.curFamily(), id)) })}`;
+    + `${(LK.ensure(p.fam || S.curFamily()), '')}${relSection(M, p, { editable: S.isEditor(), relpathHref: (x) => hf(`relpath/${encodeURIComponent(x)}`), treeHref: hf(`tree/@${id}`), treeOf: (x) => hf(`tree/@${x}`), personHref: (x) => hf(`person/${x}`), links: LK.linesHtml(p.fam || S.curFamily(), id, { clan: CL.clanLinkHtml(S.familyName(p.fam || S.curFamily()), 'clan-in', S.familyMeta(p.fam || S.curFamily())?.country) }) + (BT.ensureBranches(p.fam || S.curFamily()), BT.rootLinkHtml(p.fam || S.curFamily(), id)) })}`
+    + totienSection(M, p);
 }
 // The open tab is in the address (?tab=…), so a reload or a shared link opens it. Thông tin is the default (no parameter).
 function setTabUrl() {
@@ -3269,6 +3270,21 @@ function revealInCanvas(cv, el) {
   if (r.left < c.left + m) cv.scrollLeft -= c.left + m - r.left; else if (r.right > c.right - m) cv.scrollLeft += r.right - c.right + m;
   if (r.top < c.top + m) cv.scrollTop -= c.top + m - r.top; else if (r.bottom > c.bottom - m) cv.scrollTop += r.bottom - c.bottom + m;
 }
+// Dòng dõi: the direct line from the root down to p, one row each (root first, p last). The tree side panel and the
+// profile's Tổ tiên card both draw it. hrefOf(q): the row's link, or '' for a row that is not a link. A hidden living
+// person shows the privacy label (nameOf), the same as everywhere else.
+function lineageList(M, p, hrefOf) {
+  return `<ol class="tl">${lineage(M, p).map((q) => {
+    const h = hrefOf(q); const name = `<b>${esc(nameOf(q.data))}</b>`;
+    return `<li>${h ? `<a href="${esc(h)}">${name}</a>` : name}<span class="sub">Đời ${q.data.gen || '?'}${q.data.place ? ' · ' + esc(q.data.place.split('→').pop().trim()) : ''}</span></li>`;
+  }).join('')}</ol>`;
+}
+// Tổ tiên (Thông tin tab, after Quan hệ): the direct line to this person, each row a link to that person; the person's own
+// row is last and not a link. No card when no parent is on record.
+function totienSection(M, p) {
+  if (lineage(M, p).length < 2) return '';
+  return section('Tổ tiên', lineageList(M, p, (q) => (q.id === p.id ? '' : hf(`person/${q.id}`))), { variant: 'card', label: 'Tổ tiên', cls: 'totien sec-card', level: 2 });
+}
 function treeDesk({ arg, q, jump, inlawJump }) {
   if (!M.roots.length) { main.innerHTML = '<p class="sub">Đang tải dữ liệu…</p>'; return; }
   const chi = S.getPrefs().filters?.chi || '';
@@ -3298,7 +3314,7 @@ function treeDesk({ arg, q, jump, inlawJump }) {
      <h2 class="big">${esc(d.name)}</h2><span class="sub">${esc([rank(d), relation(M, p)].filter(Boolean).join(' · '))}</span>
      <div class="kpis s">${[['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', M.kids(p.id).length, 'c5'], ['Cháu chắt', M.desc(p.id) - M.kids(p.id).length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
      <dl class="facts cd">${[['Sinh', d.born], ['Mất', d.died], [d.sex === 'f' ? 'Chồng' : 'Vợ', d.spouse], ['Nơi sống', d.place], ['Tên khác', d.alias]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-     <h3>Dòng dõi</h3><ol class="tl">${lineage(M, p).map((q) => `<li><a href="${hf(`tree/@${q.id}`)}"><b>${esc(q.data.name)}</b></a><span class="sub">Đời ${q.data.gen || '?'}${q.data.place ? ' · ' + esc(q.data.place.split('→').pop().trim()) : ''}</span></li>`).join('')}</ol>
+     <h3>Dòng dõi</h3>${lineageList(M, p, (q) => hf(`tree/@${q.id}`))}
      <a class="btn sm" href="${hf(`person/${p.id}`)}">Mở hồ sơ đầy đủ</a></aside></div>`;
   treeWire({ desk: true, arg, keep });
   const cv = $('#cv'); const svg = cv?.querySelector('svg');
