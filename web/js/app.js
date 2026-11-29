@@ -79,6 +79,9 @@ import { movedBannerHtml, movedCardHtml, wireMoved } from './moved-notice.js';
 import { followBannerHtml, followPage } from './follow.js';
 import { fedMineInto } from './fed-suggest.js'; // F2: góp ý sent from a copy, in Góp ý của tôi
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
+import { GOV_VI as GOVV } from './gov-vi.js'; // G1: Lý do / nguồn, theo dõi hồ sơ, cam kết
+import { ensurePledge } from './pledge.js';
+import * as WT from './watch.js';
 import { FOLLOW_VI } from './follow-vi.js';
 import { mirrorCardHtml, wireMirror } from './mirror-settings.js';
 import { srcLoad, srcSave, srcBarHtml, srcSheetHtml, srcAddHtml, gopYNote, joinHrefOf } from './plus.js';
@@ -593,6 +596,7 @@ function rowMenu(id, anchor, ctx = '') {
   const p = M.byId.get(id); const ed = S.isEditor() && !isCopy(p.fam || S.curFamily()); const prof = ctx === 'prof'; // a copy: no edit, link or claim entries
   const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
     ...(prof && !isCopy(p.fam || S.curFamily()) ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
+    ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) ? [['watch', WT.isWatched(p.fam || S.curFamily(), id) ? GOVV.watch_off : GOVV.watch_on]] : []), // G1: Theo dõi hồ sơ
     ...(S.signedIn() ? elder.MENU_ITEMS : []),
     ...(ed ? [...(prof ? profRelItems(p) : [['edit', 'Sửa thông tin'], ['parent', 'Thêm cha / mẹ'], ['child', 'Thêm con'], ['spouse', 'Thêm vợ / chồng'], ['sibling', 'Thêm anh chị em']]), ['xlink', 'Liên kết với người ở cây khác'], ['xfed', 'Cùng một người với người ở máy chủ khác'], ['xvar', 'Thêm giá trị từ nguồn khác'], ['flag', 'Đánh dấu cần xác minh'], ['delete', dangerLabel('Gỡ khỏi gia phả…')]]
       : [...(prof ? [] : [['suggest', 'Sửa']]), ['login', 'Đăng nhập để sửa']])];
@@ -608,6 +612,7 @@ function act(k, id) {
   else if (k === 'gedcom') gedBranch(id, p.fam || S.curFamily());
   else if (k === 'branch') BT.openCreate({ fam: S.curFamily(), personId: id, personName: p.data.name, done: () => renderSoon() });
   else if (k === 'history') historyDialog(id);
+  else if (k === 'watch') toggleWatch(p.fam || S.curFamily(), id);
   else if (k === 'login') loginDialog();
   else if (k === 'claim_self' || k === 'claim_desc') { if (!S.signedIn()) loginDialog(); else CLM.openPersonClaim(id, k === 'claim_desc' ? 'desc' : 'self', p.data.name, p.fam || S.curFamily()); }
   else if (elder.MENU_ITEMS.some(([x]) => x === k)) elder.personAct(k, id);
@@ -630,6 +635,13 @@ function act(k, id) {
   else if (k === 'delete') CN.openRemoval({ p, fam: famOfP(p), onDone: async () => { await S.sync(); render(); } });
 }
 
+// G1: the profile's watch (signed in). The change makes a notice for the watcher (gov-routes.js), at most one a day.
+async function toggleWatch(fam, id) {
+  const on = !WT.isWatched(fam, id);
+  try { await WT.setWatch(fam, id, on); toast(on ? GOVV.watch_on_done : GOVV.watch_off_done); }
+  catch (e) { toast(e.message); }
+}
+
 // ---------- person ----------
 function person(id) {
   const p = M.byId.get(id); if (!p) { main.innerHTML = '<p>Không tìm thấy người này.</p>'; return; }
@@ -637,6 +649,7 @@ function person(id) {
   const urlTab = route().qs.get('tab'); profTab = PTABS.some(([k]) => k === urlTab) ? urlTab : 'info';
   if (profFor !== id) profFor = id;
   if (p.data.hidden_living) { main.innerHTML = `<section class="card"><h1 class="keep">${esc(nameOf(p.data))}</h1></section>`; return; } // a living person (visitor view): the label only, no data
+  if (S.signedIn()) WT.loadWatches(p.fam || S.curFamily()); // G1: the ⋯ menu's watch entry reads this
   const d = p.data; const sp = d.spouse_of && M.byId.get(d.spouse_of); const ks = sp ? (M.kidsOf2(id).length || M.inlaws(sp.id).length > 1 ? M.kidsOf2(id) : M.kids(sp.id)) : M.kids(id); const br = branchOf(M, sp || p);
   const row = (k, v) => (v ? [k, v] : null); // one fact: [label, value html], or null when empty
   const loc = locate(d);
@@ -944,14 +957,15 @@ function evDialog({ kind, p, id = null, item = {}, title }) {
   const close = () => { d.close(); d.remove(); };
   d.querySelector('[data-evx-cancel]').onclick = close;
   const fail = (m) => { const e = d.querySelector('[data-evx-err]'); e.hidden = false; e.textContent = m; discOpenErr(d); };
-  const save = async (changes) => {
+  const save = async (changes, reason = '') => {
     try {
-      const j = await evApiSave({ fam, p, kind, id, item: changes, direct });
+      if (!(await ensurePledge())) return; // G1: the Honor Code before the first save
+      const j = await evApiSave({ fam, p, kind, id, item: changes, direct, reason });
       close(); toast(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : member ? 'Đã gửi góp ý. Thành viên dòng họ sẽ xem và duyệt.' : PLUS_VI.toast_sent); if (direct) evInvalidate(fam, p.id); if (direct) await evLoad(fam, p.id, true).catch(() => {}); render(); return j;
     } catch (e) { fail(e.message); }
   };
-  const evSave = d.querySelector('[data-evx-save]'); if (evSave) evSave.onclick = () => { const r = readEvx(d.querySelector('[data-evx]')); if (r.error) return fail(r.error); save(r.item); };
-  const stSave = d.querySelector('[data-stx-save]'); if (stSave) stSave.onclick = () => { const r = readStx(d.querySelector('[data-stx]')); if (!r.body) return fail('Cần có nội dung.'); save(r); };
+  const evSave = d.querySelector('[data-evx-save]'); if (evSave) evSave.onclick = () => { const r = readEvx(d.querySelector('[data-evx]')); if (r.error) return fail(r.error); save(r.item, r.reason); };
+  const stSave = d.querySelector('[data-stx-save]'); if (stSave) stSave.onclick = () => { const r = readStx(d.querySelector('[data-stx]')); if (!r.body) return fail('Cần có nội dung.'); save(r, r.reason); };
   d.addEventListener('close', () => d.remove());
   return d;
 }
@@ -966,7 +980,7 @@ async function saveEstimateEvent(p, row) {
   } catch (err) { toast(err.message); }
 }
 // The API call for one item: direct (editor) or a suggestion. id is null for a new item.
-async function evApiSave({ fam, p, kind, id, item, direct, action }) {
+async function evApiSave({ fam, p, kind, id, item, direct, action, reason = '' }) {
   const act = action || (id ? 'edit' : 'add');
   const q = `?family=${encodeURIComponent(fam)}`;
   const base = kind === 'event' ? '/api/events' : '/api/stories';
@@ -975,15 +989,15 @@ async function evApiSave({ fam, p, kind, id, item, direct, action }) {
   if (direct) {
     if (kind === 'event') {
       const show = { kind, act, id, item };
-      if (act === 'add') return evWriteOrQueue(fam, p.id, 'POST', '/api/events' + q, { person_id: p.id, event: item }, show);
-      return evWriteOrQueue(fam, p.id, 'PUT', `/api/events/${id}${q}`, { event: item }, show);
+      if (act === 'add') return evWriteOrQueue(fam, p.id, 'POST', '/api/events' + q, { person_id: p.id, event: item, reason }, show);
+      return evWriteOrQueue(fam, p.id, 'PUT', `/api/events/${id}${q}`, { event: item, reason }, show);
     }
-    if (act === 'add') return evApi('POST', '/api/stories' + q, { op_id: evOpId(), person_id: p.id, story: item });
-    return evApi('PUT', `/api/stories/${id}${q}`, { op_id: evOpId(), story: item });
+    if (act === 'add') return evApi('POST', '/api/stories' + q, { op_id: evOpId(), person_id: p.id, story: item, reason });
+    return evApi('PUT', `/api/stories/${id}${q}`, { op_id: evOpId(), story: item, reason });
   }
   const ev = { action: act, kind: kind === 'event' ? 'event' : 'story', item };
   if (act !== 'add') ev.id = id;
-  const j = await S.suggest({ family: fam, person_id: p.id, changes: { _ev: ev }, by_name: '', by_contact: '' });
+  const j = await S.suggest({ family: fam, person_id: p.id, changes: { _ev: ev }, by_name: '', by_contact: '', reason });
   S.addReceipt(j.id, j.receipt);
   return j;
 }
@@ -1643,7 +1657,7 @@ function paintReview() {
     const status = s.status === 'approved' ? ' · Đã duyệt' : s.status === 'rejected' ? ` · Từ chối${s.reason ? ': ' + esc(s.reason) : ''}` : '';
     const title = grouped ? '' : (s.is_new ? `Người mới: ${s.person_name || '(chưa có tên)'}` : s.person_name);
     const times = ids.length > 1 ? ` <span class="tag gray sm">×${ids.length}</span>` : '';
-    const sub = `${grouped ? '' : `<span class="rv-ch">${rvSummary(s)}</span>`}<span class="rv-meta">${chipOf(s.fam)}${rvMeta(s)}${status}</span>${rvNote(s.note)}`;
+    const sub = `${grouped ? '' : `<span class="rv-ch">${rvSummary(s)}</span>`}<span class="rv-meta">${chipOf(s.fam)}${rvMeta(s)}${status}</span>${s.why ? `<span class="rv-why sub">${esc(GOVV.review_reason)} ${esc(s.why)}</span>` : ''}${rvNote(s.note)}`;
     const acts = pend ? calmAct({ icon: ico('check'), label: `Duyệt góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="approve" data-id="${idl}"${hasConflict ? ' data-conflict="1"' : ''}` })
       + calmAct({ icon: ico('close'), label: `Từ chối góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="reject" data-id="${idl}"` }) : '';
     const pick = sel.on && pend ? `<label class="rv-sel"><input type="checkbox" data-rvsel="${idl}" ${ids.every((i) => sel.ids.has(String(i))) ? 'checked' : ''} aria-label="Chọn góp ý"></label>` : '';
@@ -2621,7 +2635,8 @@ function fpFoldBody(st) {
     + photo
     + inP('note', 'Ghi chú', 'Ghi chú', true)
     + inP('verify', 'Cần xác minh', 'Cần xác minh', true)
-    + inP('source', 'Nguồn', 'Nguồn', true) + '</div>';
+    + inP('source', 'Nguồn', 'Nguồn', true)
+    + `<label class="fld wide">${esc(GOVV.reason_label)}<input name="reason" maxlength="200" autocomplete="off" placeholder="${esc(GOVV.reason_ph)}"></label>` + '</div>';
 }
 // The fold opens by itself when a field in it holds a value (an edit or a suggestion of a person who has one).
 const FP_FOLD = new Set(['name_han', 'spouse', 'married', 'other_parent', 'gio_lunar', 'burial', 'birth_place', 'place', 'job', 'religion', 'photo', 'note', 'verify', 'source', 'gen', 'thu', 'birth_lunar', 'death_lunar']);
@@ -3091,6 +3106,8 @@ function formPage(arg) {
     fpShowErrs(form, errs);
     const bad = Object.keys(errs)[0];
     if (bad) { (form.querySelector(`[name="${bad}"]`) || form.querySelector(`[data-ov="${bad}"]`))?.focus(); return; }
+    if (!(await ensurePledge())) return; // G1: the Honor Code, once per person (pledge.js)
+    const why = (f.get('reason') || '').trim();
     const vals = r.vals;
     try {
       if (patch) { // my own pending suggestion: the changes against the person's record (PATCH replaces them)
@@ -3098,8 +3115,8 @@ function formPage(arg) {
         for (const [k, v] of Object.entries(vals)) if (differs(k, serverD, v)) next[k] = v;
         if (!Object.keys(next).length) throw new Error('Chưa có thông tin nào thay đổi.');
         const note = (f.get('suggest_note') || '').trim();
-        try { await S.updateSuggestion(patch.id, { changes: next, note }); }
-        catch (x) { if (!fpNet(x)) throw x; return fpQueue({ type: 'update', id: patch.id, changes: next, note, label: 'Sửa góp ý' }, st); }
+        try { await S.updateSuggestion(patch.id, { changes: next, note, reason: why }); }
+        catch (x) { if (!fpNet(x)) throw x; return fpQueue({ type: 'update', id: patch.id, changes: next, note, reason: why, label: 'Sửa góp ý' }, st); }
         await S.draftDelete(st.draftKey); formDirty = false; toast('Đã lưu góp ý. Vẫn chờ người quản lý duyệt.'); location.hash = hf('mine'); return;
       }
       const out = {};
@@ -3113,7 +3130,7 @@ function formPage(arg) {
       if (!Object.keys(out).length) { err.hidden = false; err.textContent = st.suggest ? 'Chưa có thông tin nào thay đổi.' : 'Chưa có thay đổi nào để lưu.'; return; }
       if (st.suggest) {
         const body = { family: st.fam, person_id: p ? p.id : null, changes: out, by_name: (f.get('by_name') || '').trim(), by_contact: (f.get('by_contact') || '').trim(),
-          note: (f.get('suggest_note') || '').trim(), website: f.get('website') || '' };
+          note: (f.get('suggest_note') || '').trim(), website: f.get('website') || '', reason: why };
         let j;
         try { j = await S.suggest(body); }
         catch (x) { if (!fpNet(x)) throw x; return fpQueue({ type: 'suggest', body, fam: st.fam, label: `Góp ý: ${p ? p.data.name : (vals.name || 'Người mới')}` }, st); }
@@ -3125,7 +3142,7 @@ function formPage(arg) {
         await S.draftDelete(st.draftKey); formDirty = false; toast(j.fed ? j.message : 'Đã gửi góp ý. Bạn xem lại trong Góp ý của tôi.'); location.hash = hf('mine'); return;
       }
       const id = p ? p.id : S.newId();
-      await S.edit(id, out, st.fam);
+      await S.edit(id, out, st.fam, why);
       if (navigator.onLine === false) toast('Đang chờ mạng — sẽ gửi khi có mạng');
       if (p) await evFlush(st, id);
       await S.draftDelete(st.draftKey);
@@ -3145,7 +3162,7 @@ function confirmDialog(t, body, ok, fn) {
 function prompt2(t, v, fn) { dialog(`<h2>${esc(t)}</h2><label class="fld">Nội dung<input name="v" value="${esc(v)}"></label><div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn">Lưu</button></div>`, (f) => fn(f.get('v'))); }
 async function historyDialog(id) {
   const rows = await fetch('/api/history/' + id).then((r) => r.json()).catch(() => []);
-  dialog(`<h2>Lịch sử sửa</h2><div class="histlog">${rows.map((r) => `<div class="li"><span class="grow"><b>${esc(r.field)}</b> <span class="sub">${esc(r.by_user || '')} · ${fmtTime(r.at)}</span><span class="sub">${esc(JSON.stringify(r.old_value))} → ${esc(JSON.stringify(r.new_value))}</span></span></div>`).join('') || '<p class="sub">Chưa có (hoặc đang offline).</p>'}</div><div class="row end"><button class="btn">Đóng</button></div>`, () => {});
+  dialog(`<h2>Lịch sử sửa</h2><div class="histlog">${rows.map((r) => `<div class="li"><span class="grow"><b>${esc(r.field)}</b> <span class="sub">${esc(r.by_user || '')} · ${fmtTime(r.at)}</span><span class="sub">${esc(JSON.stringify(r.old_value))} → ${esc(JSON.stringify(r.new_value))}</span>${r.reason ? `<span class="sub">${esc(GOVV.hist_reason)} ${esc(r.reason)}</span>` : ''}</span></div>`).join('') || '<p class="sub">Chưa có (hoặc đang offline).</p>'}</div><div class="row end"><button class="btn">Đóng</button></div>`, () => {});
 }
 
 document.addEventListener('click', (e) => {

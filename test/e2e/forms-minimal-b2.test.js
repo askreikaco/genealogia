@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: minimal forms B2 (the person form's "Thêm chi tiết"): Nơi sống, Nghề, Học vấn and Tôn giáo are timeline events. Own
 // family (slug fmb2-<tag>). Needs a SCRATCH database: GP_TEST_DATABASE_URL=postgres://.../<scratch> (name contains scratch,
 // e2e or giapha_ci); NODE_PATH=<dir with playwright>. GP_SHOT_DIR=<dir> also writes the screenshots (the edit with the fold
@@ -66,7 +67,7 @@ test.after(async () => {
 
 // A page signed in as the email (no email: a guest). Console and page errors are collected.
 async function pageAs(email = '', width = 390) {
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' });
+  const ctx = await newCtx(browser, { viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (route) => route.abort());
   if (email) {
     const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, name: 'Thử' }) });

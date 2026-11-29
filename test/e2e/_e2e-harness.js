@@ -11,7 +11,15 @@ const CHROME = process.env.GP_E2E_CHROME || '/usr/bin/google-chrome';
 const skip = !chromium ? 'playwright not installed (NODE_PATH)' : !fs.existsSync(CHROME) ? 'no Chrome at GP_E2E_CHROME' : false;
 const WEB = path.join(__dirname, '..', '..', 'web');
 const SHOTS = process.env.GP_SHOT_DIR || '';
-const launch = () => chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+// G1: the Honor Code pledge blocks a first save, so every context counts as agreed (the pledge is kept on the device)
+// unless a test sets browser.pledgeOff = true before it opens its own context (gov-g1.test.js).
+const PLEDGE_AGREED = "try { localStorage.setItem('gp-pledge-v1', '1'); } catch (e) {}";
+async function launch() {
+  const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const newContext = b.newContext.bind(b);
+  b.newContext = async (o) => { const ctx = await newContext(o); if (!b.pledgeOff) await ctx.addInitScript(PLEDGE_AGREED); return ctx; };
+  return b;
+}
 
 // Serves web/ on a free port: resolves { base, srv }. The caller closes srv in test.after.
 async function startWeb() {

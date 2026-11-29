@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: the list row ⋯ "Thêm con / Thêm anh chị em / Thêm cha / mẹ / Vợ / chồng" in a family whose relations live in the
 // relation table (Dương). Needs a database (GP_TEST_DATABASE_URL), own schema (e2e_relrowmenu), like relations.test.js:
 //   GP_TEST_DATABASE_URL=postgres://.../<scratch> [GP_E2E_CHROME=/usr/bin/google-chrome] NODE_PATH=<dir with playwright>
@@ -54,7 +55,7 @@ test.after(async () => {
 async function ownerPage(width = 390) {
   const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: OWNER, name: 'Chủ họ e2e' }) });
   const [pair] = r.headers.get('set-cookie').split(';');
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 1 });
+  const ctx = await newCtx(browser, { viewport: { width, height: 844 }, deviceScaleFactor: 1 });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (route) => route.abort());
   await ctx.addCookies([{ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: base }]);
   const page = await ctx.newPage();

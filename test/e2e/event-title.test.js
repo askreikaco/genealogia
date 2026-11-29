@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: the custom event name (Khác: Tên sự kiện) in the browser. Own family (slug evtt-<tag>), so the seeded data is not touched.
 // Needs a SCRATCH database: GP_TEST_DATABASE_URL=postgres://.../<scratch> NODE_PATH=<dir with playwright>.
 // GP_SHOT_DIR=<dir> also writes the screenshots (form with the name field and its suggestions, the timeline card with the name).
@@ -64,7 +65,7 @@ test.after(async () => {
 });
 
 async function newOwnerPage() {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' });
+  const ctx = await newCtx(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (route) => route.abort());
   const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: OWNER, name: 'Chủ họ e2e' }) });
   const [pair] = r.headers.get('set-cookie').split(';');

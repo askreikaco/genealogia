@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: life events and stories in the browser. Own family (slug evui-<tag>), so the seeded data is not touched.
 // Needs a SCRATCH database: GP_TEST_DATABASE_URL=postgres://.../<scratch> NODE_PATH=<dir with playwright>.
 // GP_SHOT_DIR=<dir> also writes the screenshots (form events 390, timeline 390 light and dark, timeline 1280).
@@ -63,7 +64,7 @@ test.after(async () => {
 });
 
 async function newPage(width = 390, scheme = 'light', owner = false) {
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
+  const ctx = await newCtx(browser, { viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (route) => route.abort());
   if (owner) {
     const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: OWNER, name: 'Chủ họ e2e' }) });

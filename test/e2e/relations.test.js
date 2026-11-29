@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: relationships in the browser. Needs a database (GP_TEST_DATABASE_URL); it runs in its own schema (e2e_relations):
 //   GP_TEST_DATABASE_URL=postgres://.../<scratch> [GP_E2E_CHROME=/usr/bin/google-chrome] NODE_PATH=<dir with playwright>
 //   npm run test:e2e (from giapha/server). GP_SHOT_DIR=<dir> also writes the screenshots of the design review.
@@ -55,7 +56,7 @@ test.after(async () => {
 async function ownerPage(width = 390, scheme = 'light') {
   const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: OWNER, name: 'Chủ họ e2e' }) });
   const [pair] = r.headers.get('set-cookie').split(';');
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
+  const ctx = await newCtx(browser, { viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (route) => route.abort());
   await ctx.addCookies([{ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: base }]);
   const page = await ctx.newPage();
@@ -278,7 +279,7 @@ test('private link: members see it, a guest does not', { skip }, async () => {
     await openProfile(page, 'P006');
     assert.match(await txt(page), /riêng tư/);
   } finally { await ctx.close(); }
-  const guest = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const guest = await newCtx(browser, { viewport: { width: 390, height: 844 } });
   const gp = await guest.newPage();
   try {
     await gp.goto(base + '/#person/P006');

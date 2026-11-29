@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: Họ qua các thời kỳ. A guest does not see the origin of a tree (its carried Lý tree is not listed for them); a member
 // sees the origin on the Nguyễn tree and the dashed "đổi họ 1232" connector on the Lý clan page; an editor reads the
 // person's timeline, adds a mark through the form and it is saved; the owner sets the họ gốc in Cài đặt dòng họ.
@@ -59,7 +60,7 @@ test.after(async () => {
 });
 
 async function asUser(email) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const ctx = await newCtx(browser, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (route) => route.abort());
   if (email) {
     const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, name: email }) });

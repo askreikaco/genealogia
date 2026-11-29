@@ -9,6 +9,10 @@ import { relPrefill, nextOrder } from './prefill.js';
 import { gopYNote, joinHrefOf, isMemberRole } from './plus.js';
 import { VI as RPV } from './relpath-vi.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
+import { moreFold } from './ui.js';
+import { FORMS_VI } from './forms-vi.js';
+import { GOV_VI as GOVV } from './gov-vi.js'; // G1: Lý do / nguồn
+import { ensurePledge, pledgedFlag } from './pledge.js';
 
 const cache = new WeakMap();
 // The partners of a person (ids, in order) as the viewer sees them.
@@ -192,8 +196,8 @@ async function postRel(family, body) {
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   return j;
 }
-async function postSuggest(family, personId, rel, name) {
-  const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family, person_id: personId, changes: { _rel: rel }, by_name: name || '' }) });
+async function postSuggest(family, personId, rel, name, reason) {
+  const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family, person_id: personId, changes: { _rel: rel }, by_name: name || '', reason, pledged: pledgedFlag() }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   if (j.id && j.receipt) S.addReceipt(j.id, j.receipt);
@@ -264,6 +268,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
         ${st.type === 'child' ? `<label class="fld">Thứ tự tính (con thứ mấy)<input id="ord" inputmode="numeric" placeholder="để trống nếu chưa rõ" value="${nextOrder(rowsFor(M, anchorId).kids.map((k) => k.r.birth_order))}"></label>` : ''}
         ${st.type === 'child' && partnersOf(M, anchorId).length ? `<label class="fld">Cha/mẹ còn lại<select id="otherp"><option value="">Không ghi</option>${partnersOf(M, anchorId).map((x, i) => `<option value="${esc(x)}"${i === 0 ? ' selected' : ''}>${esc(pname(M, x))}</option>`).join('')}</select></label>` : ''}
         <label class="rel-tog"><input id="priv" type="checkbox"> Riêng tư (chỉ thành viên thấy)</label>
+        ${moreFold(FORMS_VI.more, `<label class="fld">${esc(GOVV.reason_label)}<input id="why" maxlength="200" autocomplete="off" placeholder="${esc(GOVV.reason_ph)}"></label>`, false, { disc: true })}
         ${isMemberRole(S.roleIn(anchor.fam || 'duong')) ? '' : gopYNote(joinHrefOf(anchor.fam || 'duong'))}
         ${S.signedIn() ? '' : '<label class="fld">Tên của bạn (để người quản lý biết)<input id="byn" autocomplete="name"></label>'}
         <div class="rel-foot"><button class="btn ter" type="button" data-back>Quay lại</button><button class="btn" type="button" data-save>Lưu quan hệ</button></div>`;
@@ -291,7 +296,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
     }
     if (t.matches('[data-next]')) { st.step = 3; st.kind = null; return draw(d); }
     if (t.matches('[data-save]')) {
-      try { await saveAdd(M, anchorId, st, d); } catch (x) { err(d, x.message); }
+      try { if (!(await ensurePledge())) return; await saveAdd(M, anchorId, st, d); } catch (x) { err(d, x.message); }
     }
   });
   return d;
@@ -306,7 +311,8 @@ async function saveAdd(M, anchorId, st, d) {
   const pid = st.pick;
   if (!pid) throw new Error('Chọn người trước.');
   if (st.fresh) await S.sync(); // the person was just saved in the form: it must reach the server before the relation names it
-  const base = { op_id: opId(), person_id: anchorId, private: priv };
+  const why = (d.querySelector('#why')?.value || '').trim(); // G1: the reason of the relation
+  const base = { op_id: opId(), person_id: anchorId, private: priv, reason: why };
   const direct = canEdit(fam);
   const body = [];
   if (st.type === 'parent') body.push({ ...base, action: 'add', kind: 'parent_child', parent_id: pid, child_id: anchorId, pc_kind: st.kind, birth_order: null });
@@ -329,7 +335,7 @@ async function saveAdd(M, anchorId, st, d) {
     return showDone(d, info);
   }
   const by = d.querySelector('#byn')?.value.trim();
-  for (const b of body) await postSuggest(fam, anchorId, relPayload(b), by);
+  for (const b of body) await postSuggest(fam, anchorId, relPayload(b), by, why);
   return showDone(d, [`Đã gửi ${body.length} góp ý. Thành viên dòng họ sẽ duyệt.`]);
 }
 // The relation part of a suggestion (no op ids, no person hint).

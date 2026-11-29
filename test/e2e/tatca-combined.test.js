@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: "Tất cả dòng họ" with two families (duong: owner, dong-a: admin). Combined inbox and members with family chips and
 // per-family actions; the person form's Dòng họ field; map clusters of mixed families and filter options after a sync;
 // the book's update bar. Mocked /api (no database). Needs playwright and Chrome:
@@ -91,7 +92,7 @@ async function stable(page, fn, arg) {
 async function settled(page) { await page.waitForFunction(() => document.querySelector('#sync')?.textContent.includes('Đã đồng bộ')); }
 
 async function open(browser, { st, width, hash, map = false }) {
-  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height: width < 672 ? 844 : 800 }, deviceScaleFactor: 2 });
+  const ctx = await newCtx(browser, { serviceWorkers: 'block', viewport: { width, height: width < 672 ? 844 : 800 }, deviceScaleFactor: 2 });
   if (map) await ctx.addInitScript(MAP_STUB);
   const page = await ctx.newPage();
   const errors = [];

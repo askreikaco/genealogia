@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: elder access in two browser contexts (the elder's device and a manager's), real server, SCRATCH database.
 // Device sign-in by code end to end, the shared sheet (bottom on phone), managed devices with remote sign-out
 // (row menu, confirm), the printed card and its use on a new device. Screenshots at 390 and 1280 with GP_SHOT_DIR.
@@ -58,7 +59,7 @@ test.after(async () => {
 
 const viewport = (w) => ({ width: w, height: w < 600 ? 844 : 900 });
 async function newContext(browser, w, cookie) {
-  const ctx = await browser.newContext({ viewport: viewport(w), deviceScaleFactor: 2, serviceWorkers: 'block' });
+  const ctx = await newCtx(browser, { viewport: viewport(w), deviceScaleFactor: 2, serviceWorkers: 'block' });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (route) => route.abort());
   if (cookie) { const i = cookie.indexOf('='); await ctx.addCookies([{ name: cookie.slice(0, i), value: cookie.slice(i + 1), url: base }]); }
   return ctx;
@@ -186,7 +187,7 @@ test('passkey: the offer after sign-in registers a virtual authenticator, then s
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const host = new URL(base).port;
     const pkBase = `http://localhost:${host}`;
-    const ctx = await browser.newContext({ viewport: viewport(390), deviceScaleFactor: 2, serviceWorkers: 'block' });
+    const ctx = await newCtx(browser, { viewport: viewport(390), deviceScaleFactor: 2, serviceWorkers: 'block' });
     await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (route) => route.abort());
     const i = cookie.indexOf('=');
     await ctx.addCookies([{ name: cookie.slice(0, i), value: cookie.slice(i + 1), url: pkBase }]);

@@ -366,7 +366,7 @@ app.get('/api/me', async (req, res, next) => {
     const all = readSessionAll(req);
     res.json({ roles: await rolesByFamily(req), editor: w.editor, role: w.role, status: w.status, person_id: w.person_id, email: w.email, name: w.name, google: G_ON,
       given_name: sess?.gn || '', family_name: sess?.fn || '',
-      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0 });
+      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0, pledged: await GOV.pledgedOf(pool, all) });
   } catch (e) { next(e); }
 });
 
@@ -596,7 +596,7 @@ app.get('/api/history/:id', H(async (req, res) => {
   // a living person's history (every changed field, the name included) goes to members only (the same rule as events)
   const { rows: pr } = await pool.query('select data from persons where id=$1', [req.params.id]);
   if (pr[0] && !(await EV.rules()).canSeeEventsOf(pr[0].data, { member: canSeePrivate(w), familyReadable: true })) return res.json([]);
-  const { rows } = await pool.query('select field, old_value, new_value, by_user, source, at from history where person_id=$1 order by at desc limit 200', [req.params.id]);
+  const { rows } = await pool.query('select field, old_value, new_value, by_user, source, reason, at from history where person_id=$1 order by at desc limit 200', [req.params.id]);
   const hidden = ['phone', 'email', 'address', 'facebook', 'zalo', 'social', 'birth_date', 'birth_lunar', 'death_date', 'birth_text', 'death_text', 'birth_cal', 'death_cal', 'quan_he_rieng', 'su_kien', 'cau_chuyen', 'nguon_khac'];
   res.json(canSeePrivate(w) ? rows : rows.filter((r) => !hidden.includes(r.field)));
 }));
@@ -644,7 +644,10 @@ async function evWrite(req, res, next, fn) {
     const out = await fn(client, f, w, opId);
     if (out === null) { await client.query('rollback'); return res.status(404).json({ error: 'Không tìm thấy mục này.' }); }
     if (out.duplicate) { await client.query('rollback'); return res.json({ ok: true, duplicate: true }); }
+    await GOV.stampReason(client, actorName(w), req.body?.reason);
     await client.query('commit');
+    const touched = out.event?.person_id || out.story?.person_id;
+    if (touched) await GOV.notifyWatchers(pool, { famId: f.id, personIds: [touched], actorEmail: w.email }).catch(() => {});
     res.json({ ok: true, ...out });
   } catch (e) {
     await client.query('rollback').catch(() => {});
@@ -719,8 +722,8 @@ async function applyOp(client, op, byUser, famId) {
        on conflict (id) do update set data=$2, field_ts=$3, deleted=$4, updated_by=$5, updated_at=now(), version=nextval('persons_version')`,
       [op.id, m.data, m.fieldTs, m.deleted, byUser, famId]);
     for (const c of m.changes) {
-      await client.query('insert into history (person_id, field, old_value, new_value, by_user) values ($1,$2,$3,$4,$5)',
-        [op.id, c.field, JSON.stringify(c.old), JSON.stringify(c.new), byUser]);
+      await client.query('insert into history (person_id, field, old_value, new_value, by_user, reason) values ($1,$2,$3,$4,$5,$6)',
+        [op.id, c.field, JSON.stringify(c.old), JSON.stringify(c.new), byUser, reasonOf(op.reason) || null]);
     }
     // the photo field goes through the gallery (gallery.js): it becomes the profile photo, data.photo follows it
     if (m.changes.some((c) => c.field === 'photo')) await require('./gallery').syncPhotoField(client, famId, op.id, m.data.photo, byUser);
@@ -740,6 +743,7 @@ app.post('/api/relations', need('editor'), async (req, res, next) => {
     const rm = rmT ? (await client.query(`select * from ${rmT} where id=$1 and family_id=$2`, [Number(b.id) || 0, f.id])).rows[0] : null;
     if (rm) await TRASH.brake(f, w);
     const out = await applyRelOp(client, b, actorName(w), f.id);
+    if (out.applied) await GOV.stampReason(client, actorName(w), b.reason);
     if (rm && out.applied) out.trash_id = await TRASH.put(client, { famId: f.id, kind: rmT, itemId: rm.id, personId: rmT === 'parent_child' ? rm.child_id : rm.a_id, label: (out.label || 'Quan hệ').replace(/^Gỡ quan hệ: /, ''), rows: [rm], w, by: actorName(w) });
     await client.query('commit');
     res.json(out);
@@ -769,6 +773,7 @@ app.post('/api/ops', opsGate, async (req, res, next) => {
     f = r.home; w = r.hw; ops = r.ops; res.locals.rejectedFromBranch = r.rejected;
   }
   const applied = []; const rejected = [...(res.locals.rejectedFromBranch || [])]; // ops about people outside the branch
+  const changedIds = []; // people whose record changed: their watchers are told once the loop is done
   const client = await pool.connect();
   // In a table family the parent / spouse fields are read-only here: they follow the relation rows (Quan hệ).
   const relTable = await isTable(pool, f.id);
@@ -792,15 +797,17 @@ app.post('/api/ops', opsGate, async (req, res, next) => {
       await client.query('begin');
       try {
         // A manager writing on behalf of a person (x-act-as, elder-routes.js): the history says so.
-        await applyOp(client, op, req.actAs ? `${actorName(w)} · thay mặt ${req.actAs.name}` : actorName(w), f.id);
+        const done = await applyOp(client, op, req.actAs ? `${actorName(w)} · thay mặt ${req.actAs.name}` : actorName(w), f.id);
         await client.query('commit');
         applied.push(op.op_id);
+        if (done.changes.length) changedIds.push(op.id);
       } catch (e) {
         await client.query('rollback');
         if (e.status === 400 && e.message) { rejected.push({ op_id: op.op_id, reason: e.message }); continue; } // e.g. the 20-photo limit
         throw e;
       }
     }
+    await GOV.notifyWatchers(pool, { famId: f.id, personIds: changedIds, actorEmail: w.email }).catch(() => {});
     res.json({ applied, rejected });
   } catch (e) { next(e); } finally { client.release(); }
 });
@@ -893,13 +900,14 @@ app.post('/api/suggest', async (req, res, next) => {
     // would. A relation joins two people, so it still waits for the family's editors (review endpoints below).
     if (!isRel && personId && w.email && !w.code && await PM.isManager(pool, f.id, personId, w.email)) {
       const by = `${w.name || w.email} · người quản lý hồ sơ`;
+      const why = reasonOf(b.reason);
       bookCache.clear();
       const client = await pool.connect();
       try {
         await client.query('begin');
-        if (isEv) await EV.applyEvSuggestion(client, f.id, { changes: b.changes, person_id: personId, by_name: '' }, by);
+        if (isEv) { await EV.applyEvSuggestion(client, f.id, { changes: b.changes, person_id: personId, by_name: '' }, by); await GOV.stampReason(client, by, why); }
         else {
-          const op = { op_id: 'pm-' + crypto.randomUUID(), id: personId, fields: b.changes, ts: Date.now() };
+          const op = { op_id: 'pm-' + crypto.randomUUID(), id: personId, fields: b.changes, ts: Date.now(), reason: why };
           const oerr = validateOp(op); if (oerr) throw new HttpError(422, oerr);
           await applyOp(client, op, by, f.id);
         }
@@ -909,6 +917,7 @@ app.post('/api/suggest', async (req, res, next) => {
         if (e instanceof HttpError || e instanceof EV.EvError) return res.status(e.status).json({ error: e.message });
         throw e;
       } finally { client.release(); }
+      await GOV.notifyWatchers(pool, { famId: f.id, personIds: [personId], actorEmail: w.email }).catch(() => {});
       return res.json({ ok: true, applied: true, person_id: personId });
     }
     const byName = canSeePrivate(w) && w.email ? w.name : str(b.by_name, 80);
@@ -916,8 +925,8 @@ app.post('/api/suggest', async (req, res, next) => {
     // The receipt is the sender's only way back to this suggestion (see /api/suggestions/mine): we keep its hash, not the token.
     const receipt = crypto.randomBytes(24).toString('base64url');
     const { rows: ins } = await pool.query(
-      'insert into suggestions (person_id, changes, note, by_name, by_contact, ip_hash, receipt_hash, account_email, base, family_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id',
-      [personId, b.changes, str(b.note, 1000), byName, byContact, ipHash(req), receiptHash(receipt), w.email || null, isRel || isEv ? {} : baseOf(curData, b.changes), f.id]);
+      'insert into suggestions (person_id, changes, note, by_name, by_contact, ip_hash, receipt_hash, account_email, base, family_id, change_reason, pledged) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id',
+      [personId, b.changes, str(b.note, 1000), byName, byContact, ipHash(req), receiptHash(receipt), w.email || null, isRel || isEv ? {} : baseOf(curData, b.changes), f.id, reasonOf(b.reason) || null, b.pledged === true]);
     res.json({ ok: true, id: ins[0].id, receipt });
   } catch (e) { next(e); }
 });
@@ -928,7 +937,7 @@ app.get('/api/suggestions', need('admin'), async (req, res, next) => {
   try {
     const status = SUG_STATUS.includes(req.query.status) ? req.query.status : 'pending';
     const { rows } = await pool.query(
-      `select s.id, s.person_id, s.changes, s.base, s.note, s.by_name, s.by_contact, s.status, s.created_at, s.reviewed_by, s.reviewed_at, s.reason, s.origin_server,
+      `select s.id, s.person_id, s.changes, s.base, s.note, s.by_name, s.by_contact, s.status, s.created_at, s.reviewed_by, s.reviewed_at, s.reason, s.change_reason, s.pledged, s.origin_server,
               p.data as current,
               coalesce((select array_agg(distinct h.field) from history h
                          where h.person_id = s.person_id and h.at > s.created_at
@@ -947,7 +956,7 @@ app.get('/api/suggestions', need('admin'), async (req, res, next) => {
       // edited: the person's field changed after this suggestion was sent (warn the reviewer before approving)
       changes: r.changes._rel || r.changes._ev ? [] : Object.entries(r.changes).map(([field, nw]) => fieldState({ ...r, edited_fields: r.edited_fields }, field, nw)),
       note: r.note, by_name: r.by_name, by_contact: r.by_contact, created_at: r.created_at,
-      reviewed_by: r.reviewed_by, reviewed_at: r.reviewed_at, reason: r.reason,
+      reviewed_by: r.reviewed_by, reviewed_at: r.reviewed_at, reason: r.reason, why: r.change_reason || '', pledged: r.pledged,
       from_host: r.origin_server ? new URL(r.origin_server).host : null, // F2: a suggestion from another server ("từ <host>")
     }));
     res.set('Cache-Control', 'no-store');
@@ -975,7 +984,7 @@ app.get('/api/persons/:id/suggestions', H(async (req, res) => {
   const famId = pr[0].family_id;
   const w = await who(req, famId);
   if (!w.email || w.code || !(await PM.isManager(pool, famId, pid, w.email))) throw new HttpError(403, 'Chỉ người quản lý hồ sơ này xem được góp ý.');
-  const { rows } = await pool.query(`select s.id, s.changes, s.base, s.note, s.by_name, s.created_at, p.data as current,
+  const { rows } = await pool.query(`select s.id, s.changes, s.base, s.note, s.by_name, s.created_at, s.change_reason, p.data as current,
       coalesce((select array_agg(distinct h.field) from history h where h.person_id = s.person_id and h.at > s.created_at
                  and h.field in (select jsonb_object_keys(s.changes))), '{}') as edited_fields
     from suggestions s left join persons p on p.id = s.person_id
@@ -984,7 +993,7 @@ app.get('/api/persons/:id/suggestions', H(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ items: rows.map((r) => ({ id: r.id, person_id: pid, ev_label: r.changes._ev ? EV.evLabel(r.changes._ev, (t) => evR.EVENT_TYPES[t]?.label || t) : undefined,
     changes: r.changes._ev ? [] : Object.entries(r.changes).map(([field, nw]) => fieldState({ ...r, edited_fields: r.edited_fields }, field, nw)),
-    note: r.note, by_name: r.by_name, created_at: r.created_at })) });
+    note: r.note, by_name: r.by_name, created_at: r.created_at, why: r.change_reason || '' })) });
 }));
 
 // Approve: the change goes through applyOp (same as an editor edit). Author in history: "Đề xuất: <name>, duyệt: <editor>".
@@ -1017,6 +1026,7 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
       let out;
       try { out = await applyRelOp(client, { ...s.changes._rel, op_id: 'sug-' + s.id, person_id: s.person_id || undefined }, author, s.family_id); }
       catch (e) { if (e instanceof RelError) throw new HttpError(e.status, e.message); throw e; }
+      await GOV.stampReason(client, author, s.change_reason);
       await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
       await client.query('commit');
       await notifySender(s, true);
@@ -1027,9 +1037,11 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
       if (req.body?.fields && Object.keys(req.body.fields).length) throw new HttpError(400, 'Góp ý sự kiện duyệt cả, không chọn từng trường.');
       const author = `Đề xuất: ${s.by_name || 'Khách'}, duyệt: ${actorName(w)}`;
       const out = await EV.applyEvSuggestion(client, s.family_id, s, author);
+      await GOV.stampReason(client, author, s.change_reason);
       await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
       await client.query('commit');
       await notifySender(s, true);
+      if (s.person_id) await GOV.notifyWatchers(pool, { famId: s.family_id, personIds: [s.person_id], actorEmail: w.email }).catch(() => {});
       FI.decided(pool, id, 'accepted');
       return res.json({ ok: true, person_id: s.person_id, ...out });
     }
@@ -1064,13 +1076,14 @@ app.post('/api/suggestions/:id/approve', async (req, res, next) => {
       } else throw new HttpError(400, `Lựa chọn không hợp lệ: ${field}`);
     }
     if (!Object.keys(fields).length) throw new HttpError(400, 'Chọn ít nhất một thay đổi để duyệt. Muốn bỏ hết, hãy từ chối.');
-    const op = { op_id: 'sug-' + s.id, id: personId, fields, ts: Date.now() };
+    const op = { op_id: 'sug-' + s.id, id: personId, fields, ts: Date.now(), reason: s.change_reason || '' };
     const err = validateOp(op); if (err) throw new HttpError(422, err);
     const author = `Đề xuất: ${s.by_name || 'Khách'}, duyệt: ${actorName(w)}`;
     await applyOp(client, op, author, s.family_id);
     await client.query("update suggestions set status='approved', reviewed_by=$2, reviewed_at=now() where id=$1", [id, actorName(w)]);
     await client.query('commit');
     await notifySender(s, true);
+    await GOV.notifyWatchers(pool, { famId: s.family_id, personIds: [personId], actorEmail: w.email }).catch(() => {});
     FI.decided(pool, id, 'accepted');
     res.json({ ok: true, person_id: personId });
   } catch (e) {
@@ -1164,7 +1177,7 @@ app.patch('/api/suggestions/:id', H(async (req, res) => {
   const err = await checkSuggestChanges(b.changes); if (err) throw new HttpError(400, err);
   if (!s.person_id && !str(b.changes.name, 200)) throw new HttpError(400, 'Cần ghi họ tên người mới.');
   const cur = s.person_id ? ((await pool.query('select data from persons where id=$1', [s.person_id])).rows[0]?.data || {}) : {};
-  const { rowCount } = await pool.query("update suggestions set changes=$2, note=$3, base=$4 where id=$1 and status='pending'", [id, b.changes, str(b.note, 1000), baseOf(cur, b.changes)]);
+  const { rowCount } = await pool.query("update suggestions set changes=$2, note=$3, base=$4, change_reason=$5 where id=$1 and status='pending'", [id, b.changes, str(b.note, 1000), baseOf(cur, b.changes), reasonOf(b.reason) || null]);
   if (!rowCount) throw new HttpError(409, 'Chỉ sửa được góp ý đang chờ duyệt.');
   res.json({ ok: true });
 }));
@@ -1566,6 +1579,9 @@ app.post('/api/families/:ref/leave', H(async (req, res) => {
   res.json({ ok: true });
 }));
 // Succession: trusted contacts, inactivity, death reports, claims, offers, reclaim, create a family (succession-routes.js).
+const { reasonOf } = require('./gov-rules');
+const GOV = require('./gov-routes'); // Governance G1: pledge, watch a profile, notices of a change
+GOV.mount(app, { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite });
 const claimApi = require('./claim-routes').mount(app, { pool, who, famOf, canRead, H, HttpError, readSession, mail, T, publicUrl: mail.publicUrl }); // Nhận quản lý (claim-routes.js)
 mountSuccession(app, { pool, who, readSession, findFamily, canRead, ROLE_RANK, claims: claimApi });
 // "Same person" links between family trees (links-routes.js).

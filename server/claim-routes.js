@@ -254,14 +254,14 @@ function mount(app, d) {
     } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
   }));
 
-  // In-app notices of the claim kind for this viewer in this family, unread (F1c: the home-return notice reaches the
+  // In-app notices of the claim kind (and G1 watch notices) for this viewer in this family, unread (F1c: the home-return notice reaches the
   // managers here). Read once: POST /api/notices/read marks the listed ones read.
   app.get('/api/notices', H(async (req, res) => {
     const f = await famOf(req); const email = emailOf(req);
     res.set('cache-control', 'no-store');
     if (!email) return res.json({ items: [] });
-    const { rows } = await pool.query(`select id, body, created_at from notices where email = $1 and family_id = $2 and kind = 'claim'
-      and read_at is null order by id desc limit 5`, [email, f.id]);
+    const { rows } = await pool.query(`select id, body, created_at from notices where email = $1 and family_id = $2 and (kind = 'claim' or kind like 'watch:%')
+      and read_at is null order by id desc limit 5`, [email, f.id]); // G1: a watched profile's change (gov-routes.js) shows here too
     res.json({ items: rows.map((r) => ({ id: String(r.id), body: r.body, at: r.created_at })) });
   }));
   app.post('/api/notices/read', H(async (req, res) => {

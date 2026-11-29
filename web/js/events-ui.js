@@ -13,6 +13,7 @@ import { EVT_VI } from './ev-title-vi.js';
 import { dateFieldHtml, wireDateField, readDateField } from './date-field.js';
 import { FORMS_VI } from './forms-vi.js';
 import { discHasValue } from './disc-rules.js';
+import { GOV_VI as GOVV } from './gov-vi.js'; // G1: Lý do / nguồn
 // The date help: a native details (tap to show, as the "Cách tính" help does), beside Thời gian. The example stays the placeholder.
 const DATE_HELP = 'Nhập năm, tháng/năm, hoặc “khoảng 1980”, “trước 1975”, “sau 1990”, “1980–1985”.';
 
@@ -312,7 +313,8 @@ export function evEditorHtml(item = {}, { people = [], persons = [], id = '', pa
         <div class="pk-res" data-pk-res></div></div>
       <div class="evx-ph" data-disc-count="[data-ph]" data-disc-unit="${esc(FORMS_VI.unit_photo)}"><span class="sub">Ảnh (tối đa 10)</span><div class="evx-phs" data-phs>${photos}</div>
         <label class="btn ter sm">+ Thêm ảnh<input type="file" accept="image/*" hidden data-evx-photo></label><span class="sub" data-evx-photomsg aria-live="polite"></span></div>
-      <div data-disc-count="[data-src]" data-disc-unit="${esc(FORMS_VI.unit_source)}">${sourcesAreaHtml(item.sources || [])}</div>`,
+      <div data-disc-count="[data-src]" data-disc-unit="${esc(FORMS_VI.unit_source)}">${sourcesAreaHtml(item.sources || [])}</div>
+      <label class="fld">${esc(GOVV.reason_label)}<input data-reason maxlength="200" autocomplete="off" placeholder="${esc(GOVV.reason_ph)}"></label>`,
       discHasValue([v.lunar, v.place_new, people, item.photos || [], item.sources || []]), { disc: true })}
     <p class="err" data-evx-err role="alert" hidden></p>
     <div class="row end evx-acts${page ? ' fp-bar' : ''}"><button type="button" class="btn gh" data-evx-cancel>Hủy</button><button type="button" class="btn" data-evx-save>Lưu sự kiện</button></div>
@@ -336,7 +338,7 @@ export function readEvx(root) {
   const item = { type, title: type === 'khac' ? g('title') : '', ...df,
     lunar: g('lunar'), place: g('place'), place_new: g('place_new'), description: root.querySelector('[data-f="description"]').value.trim(),
     people, sources, photos: [...root.querySelectorAll('[data-ph]')].map((el) => el.dataset.ph), is_preferred: true };
-  return { item };
+  return { item, reason: (root.querySelector('[data-reason]')?.value ?? '').trim() };
 }
 
 // Wires a rendered editor: chips, people picker, sources. persons: [{id, name, years}]; opts: { fam } (the family whose
@@ -401,6 +403,7 @@ export function storyEditorHtml(s = {}, { summary = false, persons = [], people 
     + `<label class="fld">Nội dung<textarea data-s="body" rows="${summary ? 8 : 6}" maxlength="20000">${esc(s.body || '')}</textarea></label>`
     + tags
     + (summary || !photos ? '' : `<label class="fld">Link ảnh (mỗi dòng một link)<textarea data-s="photos" rows="2">${esc((s.photos || []).join('\n'))}</textarea></label>`)
+    + (summary ? '' : moreFold(FORMS_VI.more, `<label class="fld">${esc(GOVV.reason_label)}<input data-s="reason" maxlength="200" autocomplete="off" placeholder="${esc(GOVV.reason_ph)}"></label>`, false, { disc: true }))
     + `<p class="err" data-evx-err role="alert" hidden></p><div class="row end evx-acts"><button type="button" class="btn gh" data-evx-cancel>Hủy</button><button type="button" class="btn" data-stx-save>Lưu</button></div></div>`;
 }
 export function readStx(root) {
@@ -408,6 +411,6 @@ export function readStx(root) {
   const titleEl = root.querySelector('[data-s="title"]'); const photosEl = root.querySelector('[data-s="photos"]');
   const people = [...root.querySelectorAll('[data-chips] [data-pid]')].map((el) => el.dataset.pid);
   return { kind: root.dataset.kind === 'tom_tat' ? 'tom_tat' : 'chuyen', title: titleEl ? titleEl.value.trim() : 'Câu chuyện đời', body,
-    photos: photosEl ? photosEl.value.split('\n').map((x) => x.trim()).filter(Boolean) : [], people };
+    photos: photosEl ? photosEl.value.split('\n').map((x) => x.trim()).filter(Boolean) : [], people, reason: (root.querySelector('[data-s="reason"]')?.value ?? '').trim() };
 }
 

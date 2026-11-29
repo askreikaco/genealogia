@@ -1,3 +1,4 @@
+const newCtx = require('./_pledge');
 // E2E: the Câu chuyện tab. Tabs are Thông tin · Dòng đời · Câu chuyện · Tư liệu; the summary and the stories moved
 // off Thông tin to it; ?tab= deep links work and old links open Thông tin; an editor adds a story tagging two people and
 // it shows on the owner and on both tagged profiles with "Kể bởi"; a guest does not see a living tagged person;
@@ -65,7 +66,7 @@ test.after(async () => {
 
 // A browser page, signed in as the test account (owner or member), or a guest when email is null.
 async function newPage(width, email = null, scheme = 'light') {
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
+  const ctx = await newCtx(browser, { viewport: { width, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme });
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//, (route) => route.abort());
   if (email) {
     const r = await fetch(base + '/api/test/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, name: email === OWNER ? 'Chủ họ e2e' : 'Thành viên e2e' }) });

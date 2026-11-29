@@ -2,6 +2,7 @@ import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
 import { saveFedReceipt } from './fed-suggest.js';
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
+import { pledgedFlag } from './pledge.js'; // G1: a góp ý says whether this device has agreed to the pledge
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
 // Multi-family: every person is tagged with its family (p.fam). The current family (curFam) decides what the
 // app shows; sync pulls every family the device follows (plus the ones this account belongs to), each with its own cursor.
@@ -271,7 +272,7 @@ const reviewCall = async (url, method, body) => {
   return j;
 };
 export const withdrawSuggestion = (id) => reviewCall(`/api/suggestions/${id}/withdraw`, 'POST', { receipt: receiptFor(id) || undefined });
-export const updateSuggestion = (id, { changes, note }) => reviewCall(`/api/suggestions/${id}`, 'PATCH', { receipt: receiptFor(id) || undefined, changes, note });
+export const updateSuggestion = (id, { changes, note, reason }) => reviewCall(`/api/suggestions/${id}`, 'PATCH', { receipt: receiptFor(id) || undefined, changes, note, reason });
 
 // ---------- people: one map for every family, each row tagged with its family ----------
 // A branch tree (branch-trees.js) shows the home tree's people: the same ids. They are kept apart from `people` (one row
@@ -471,14 +472,14 @@ async function dropFamily(fam) {
 }
 
 // Local edit: visible at once, queued for upload to the person's family.
-export async function edit(id, fields, fam) {
+export async function edit(id, fields, fam, reason = '') {
   const f = fam || curFam; const onBranch = branchFams.has(f); // a branch edit is shown in the branch and sent to its home tree
   const p = (onBranch ? branchRows.get(f)?.get(id) : people.get(id)) || { id, v: 0, deleted: false, data: {}, fam: f };
   const data = { ...p.data };
   for (const [k, v] of Object.entries(fields)) { if (k === '_deleted') continue; if (v === '' || v == null) delete data[k]; else data[k] = v; }
   const next = { ...p, data, deleted: fields._deleted ?? p.deleted };
   if (onBranch) branchRows.get(f)?.set(id, next); else people.set(id, next);
-  const op = { op_id: crypto.randomUUID(), id, fields, ts: Date.now(), family: next.fam || DEFAULT_FAM };
+  const op = { op_id: crypto.randomUUID(), id, fields, ts: Date.now(), family: next.fam || DEFAULT_FAM, ...(reason ? { reason } : {}) }; // reason: G1, the change's Lý do / nguồn
   if (db && !onBranch) await tx('persons', 'readwrite', (s) => s.put(next));
   if (db) await tx('outbox', 'readwrite', (s) => s.put(op));
   status.pending++; emit();
@@ -592,7 +593,7 @@ export const inviteMember = (email, role, f = curFam) => jfetch('/api/members/in
 export async function suggest(body) {
   const fam = body.family || curFam;
   const copy = !!familyMeta(fam)?.read_only;
-  const r = await fetch(copy ? '/api/fed/suggest' : '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body }) });
+  const r = await fetch(copy ? '/api/fed/suggest' : '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body, pledged: pledgedFlag() }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không gửi được. Thử lại sau.');
   if (!copy) return j;
@@ -677,12 +678,12 @@ async function doFlush() {
   for (const it of [...queueCache]) {
     try {
       if (it.type === 'suggest') {
-        const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: it.fam, ...it.body }) });
+        const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: it.fam, ...it.body, pledged: pledgedFlag() }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'refused');
         addReceipt(j.id, j.receipt);
       } else {
-        await updateSuggestion(it.id, { changes: it.changes, note: it.note });
+        await updateSuggestion(it.id, { changes: it.changes, note: it.note, reason: it.reason });
       }
       out.sent++;
     } catch (e) {

@@ -1,5 +1,26 @@
 {
   "modules": {
+    "governance-g1": {
+      "paths": [
+        "server/gov-routes.js",
+        "server/gov-rules.js",
+        "server/migrations/055_governance_g1.sql",
+        "server/claim-routes.js",
+        "server/test/gov-rules.test.js",
+        "server/test/gov-g1-api.test.js",
+        "web/js/pledge.js",
+        "web/js/watch.js",
+        "web/js/gov-vi.js",
+        "web/js/app.js",
+        "web/js/events-ui.js",
+        "web/js/store.js",
+        "server/server.js",
+        "test/e2e/gov-g1.test.js"
+      ],
+      "e2e": [
+        "test/e2e/gov-g1.test.js"
+      ]
+    },
     "self-host": {
       "paths": [
         "docker/**",
