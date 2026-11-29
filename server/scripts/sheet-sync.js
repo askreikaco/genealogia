@@ -1,4 +1,4 @@
-// One sheet sync run. Usage: node scripts/sheet-sync.js [--dry-run]   (env: DATABASE_URL, GOOGLE_SA_SUBJECT, optional SHEET_ID/SHEET_TAB/GOOGLE_SA_FILE)
+// One sheet sync run. Usage: node scripts/sheet-sync.js [--dry-run]   (env: DATABASE_URL, optional GOOGLE_SA_SUBJECT/SHEET_ID/SHEET_TAB/GOOGLE_SA_FILE)
 'use strict';
 const { Pool } = require('pg');
 const { runSync } = require('../sheetsync');

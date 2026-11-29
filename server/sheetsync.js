@@ -29,7 +29,6 @@ function config() {
 
 async function runSync(pool, { dryRun = false, log = console.log } = {}) {
   const cfg = config();
-  if (!cfg.subject) throw new Error('GOOGLE_SA_SUBJECT not set');
   if (!cfg.spreadsheetId || !cfg.keyFile) throw new Error('sheet sync not configured: set SHEET_ID and GOOGLE_SA_FILE, or custom/sheetsync.json');
   const gs = client(cfg);
   const lock = await pool.query('select pg_try_advisory_lock($1) ok', [LOCK]);

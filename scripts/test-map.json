@@ -923,6 +923,17 @@
       ],
       "e2e": []
     },
+    "sheet-sync": {
+      "paths": [
+        "server/gsheets.js",
+        "server/sheetsync.js",
+        "server/sheetmap.js",
+        "server/scripts/sheet-sync.js",
+        "server/test/gsheets.test.js",
+        "server/test/sheetmap.test.js"
+      ],
+      "e2e": []
+    },
     "docs": {
       "paths": [
         "**/*.md",

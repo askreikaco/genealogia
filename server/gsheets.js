@@ -1,18 +1,31 @@
-// Minimal Google Sheets REST client: service-account JWT (domain-wide delegation, impersonated user), no dependencies.
+// Minimal Google Sheets REST client: service-account JWT; optional domain-wide delegation (subject) or plain SA shared on the sheet. No dependencies.
 'use strict';
 const fs = require('fs');
 const crypto = require('crypto');
 
-// drive scope: the service account's domain-wide delegation grants drive (Sheets API accepts it)
-const SCOPE = 'https://www.googleapis.com/auth/drive';
+// drive scope when acting as a delegated subject (today's behaviour); plain SA only needs spreadsheets
+const SCOPE_DRIVE = 'https://www.googleapis.com/auth/drive';
+const SCOPE_SHEETS = 'https://www.googleapis.com/auth/spreadsheets';
 let cached = null;
+
+function claims(key, { subject }, now) {
+  const c = {
+    iss: key.client_email,
+    scope: subject ? SCOPE_DRIVE : SCOPE_SHEETS,
+    aud: key.token_uri || 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  };
+  if (typeof subject === 'string' && subject !== '') c.sub = subject;
+  return c;
+}
 
 async function token({ keyFile, subject }) {
   if (cached && cached.exp > Date.now() + 60e3) return cached.token;
   const key = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
   const now = Math.floor(Date.now() / 1000);
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const body = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: key.client_email, sub: subject, scope: SCOPE, aud: key.token_uri || 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })}`;
+  const body = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64(claims(key, { subject }, now))}`;
   const sig = crypto.createSign('RSA-SHA256').update(body).sign(key.private_key, 'base64url');
   const r = await fetch(key.token_uri || 'https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -39,4 +52,4 @@ function client(opts) {
 }
 const colName = (n) => { let s = ''; n += 1; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
-module.exports = { client, colName };
+module.exports = { client, colName, claims };
