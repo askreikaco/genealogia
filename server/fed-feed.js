@@ -130,4 +130,4 @@ function stripLegacy(d) {
   return o;
 }
 
-module.exports = { feedPage, settleSec };
+module.exports = { feedPage, settleSec, stripLegacy };

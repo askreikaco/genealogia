@@ -8,6 +8,7 @@ import { esc } from './model.js';
 import { toast, sheet, section } from './ui.js';
 import { personItem } from './person-item.js';
 import { LINKS_VI as V } from './links-vi.js';
+import { FED_LINKS_VI as FV } from './fed-links-vi.js';
 
 const cache = new Map(); // family -> { at, items, byPerson: Map(personId -> link[]) }
 const loading = new Map();
@@ -68,6 +69,10 @@ export function linesHtml(fam, personId, { clan = '' } = {}) {
   const ls = linksOf(fam, personId);
   if (!ls.length) return '';
   return `<div class="xlinks">${ls.map((l) => {
+    // F3: a person on another server (fed-links.js): the line names the host; the accepted one links to its profile there
+    if (l.remote && l.status === 'accepted') return `<a class="xlink" href="${esc(l.other_uri)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_accepted, { name: l.other_name, host: l.other_host }))}</span><span aria-hidden="true">›</span></a>`;
+    if (l.remote && l.status === 'pending' && !l.incoming) return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_pending_out, { host: l.other_host }))}</span></p>`;
+    if (l.remote && l.status === 'pending' && l.stage === 'manager') return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_pending_in, { host: l.other_host }))}${l.other_name ? ' · ' + esc(l.other_name) : ''}</span></p>`;
     if (l.status === 'accepted') return `<a class="xlink" href="${href(l.other_family, l.other_person)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>Cũng có trong cây: <b>${esc(l.other_label)}</b>${l.other_name ? ' · ' + esc(l.other_name) : ''}${l.other_years ? ' · ' + esc(l.other_years) : ''}</span><span aria-hidden="true">›</span></a>`;
     if (l.stage === 'notice' || l.stage === 'objected' || l.stage === 'due') return noticeHtml({ ...l, fam });
     return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${l.incoming ? `Cây <b>${esc(l.other_label)}</b> đề nghị liên kết${l.other_name ? ' với ' + esc(l.other_name) : ''}` : `Đang chờ cây <b>${esc(l.other_label)}</b> duyệt liên kết`}</span></p>`;

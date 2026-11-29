@@ -13,6 +13,7 @@ const SIG = require('./fed-sign');
 const R = require('./fed-remote');
 const { signingKey } = require('./server-identity');
 const { makeLimiter } = require('./elder-rules');
+const FL = require('./fed-links'); // F3: same-person links across servers (link_proposal, link_result, link_removed)
 
 const SENDER_LIMIT = { max: 30, windowMs: 3600e3 }; // per sending server, per hour
 const COPY_LIMIT = { max: 20, windowMs: 3600e3 };   // per IP, per hour: the copy's form
@@ -49,6 +50,7 @@ function checkShape(m) {
     if (m.note != null && (typeof m.note !== 'string' || m.note.length > 500)) return 'Ghi chú quá dài.';
     return null;
   }
+  if (FL.TYPES.includes(m.type)) return FL.checkShape(m);
   if (m.type !== 'suggestion') return 'Loại tin nhắn không được nhận.';
   if (!UUID_RE.test(String(m.family_uid))) return 'Dòng họ không đúng.';
   if (m.person_uid != null && !UUID_RE.test(String(m.person_uid))) return 'Người này không đúng.';
@@ -181,11 +183,12 @@ async function retryDue(pool, { now = Date.now() } = {}) {
     if (r.reply_fail_count > 0 && new Date(r.reply_last_fail_at).getTime() + R.backoffMs(r.reply_fail_count) > now) continue;
     due++; if (await sendReply(pool, r.id)) sent++;
   }
-  const q = await pool.query("select id, home_url, body, signature, attempts, last_fail_at from fed_outbox where status = 'queued' order by id limit 50");
+  const q = await pool.query("select id, kind, origin_id, home_url, body, signature, attempts, last_fail_at from fed_outbox where status = 'queued' order by id limit 50");
   let out = 0;
   for (const r of q.rows) {
     if (r.attempts > 0 && new Date(r.last_fail_at).getTime() + R.backoffMs(r.attempts) > now) continue;
     out++;
+    if (String(r.kind).startsWith('link_')) { await FL.sendRow(pool, r).catch((e) => console.error('federation link send:', e.message)); continue; } // F3: its own refusal rules
     try {
       const res = await postSigned(`${r.home_url}/fed/inbox`, Buffer.from(r.body, 'utf8'), r.signature);
       if (okStatus(res.status)) await pool.query("update fed_outbox set status = 'sent', sent_at = now() where id = $1", [r.id]);
@@ -260,6 +263,9 @@ function mount(app, deps) {
     if (!lim.ok) { res.set('Retry-After', String(lim.retryAfterSec)); throw new HttpError(429, 'Quá nhiều góp ý từ máy chủ này. Thử lại sau.'); }
     try {
       if (m.type === 'suggestion_result') return res.json(await applyResult(pool, origin, m));
+      if (m.type === 'link_proposal') { const out = await FL.acceptProposal(pool, origin, m); return res.status(out.duplicate ? 200 : 201).json(out); }
+      if (m.type === 'link_result') return res.json(await FL.applyResult(pool, origin, m));
+      if (m.type === 'link_removed') return res.json(await FL.applyRemoved(pool, origin, m));
       const out = await acceptSuggestion(pool, deps, origin, m);
       return res.status(out.duplicate ? 200 : 201).json(out);
     } catch (e) { return fail(e); }

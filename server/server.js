@@ -1575,6 +1575,7 @@ mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
 require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
 require('./fed-follow-routes').mount(app, { pool, readSession, findFamily, H, HttpError }); // F1b: follow a tree on another server
 FI.mount(app, { pool, H, HttpError, checkSuggestChanges, EV, findFamily }); // F2: góp ý across servers (fed-inbox.js)
+require('./fed-links').mount(app, { pool, who, famOf, H, HttpError }); // F3: same-person links across servers, /p/<uid>, /fed/persons/<uid> (fed-links.js)
 mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/families/:ref/sources
 // Gallery per person (G1, gallery-routes.js): up to 20 photos with captions and years; one is the profile photo.
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });

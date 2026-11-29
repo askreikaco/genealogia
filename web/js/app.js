@@ -32,6 +32,7 @@ import * as SUC from './succession.js';
 import * as CLM from './claim.js';
 import * as elder from './elder.js';
 import * as LK from './links.js';
+import * as FD from './fed-links.js'; // F3: "same person" with a person on another server (the ⋯ menu)
 import { AI_RECIPES } from './ai-recipes.js';
 import * as BT from './branch-trees.js';
 import { personItem } from './person-item.js';
@@ -592,7 +593,7 @@ function rowMenu(id, anchor, ctx = '') {
   const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
     ...(prof && !isCopy(p.fam || S.curFamily()) ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
     ...(S.signedIn() ? elder.MENU_ITEMS : []),
-    ...(ed ? [...(prof ? profRelItems(p) : [['edit', 'Sửa thông tin'], ['parent', 'Thêm cha / mẹ'], ['child', 'Thêm con'], ['spouse', 'Thêm vợ / chồng'], ['sibling', 'Thêm anh chị em']]), ['xlink', 'Liên kết với người ở cây khác'], ['xvar', 'Thêm giá trị từ nguồn khác'], ['flag', 'Đánh dấu cần xác minh'], ['delete', dangerLabel('Gỡ khỏi gia phả…')]]
+    ...(ed ? [...(prof ? profRelItems(p) : [['edit', 'Sửa thông tin'], ['parent', 'Thêm cha / mẹ'], ['child', 'Thêm con'], ['spouse', 'Thêm vợ / chồng'], ['sibling', 'Thêm anh chị em']]), ['xlink', 'Liên kết với người ở cây khác'], ['xfed', 'Cùng một người với người ở máy chủ khác'], ['xvar', 'Thêm giá trị từ nguồn khác'], ['flag', 'Đánh dấu cần xác minh'], ['delete', dangerLabel('Gỡ khỏi gia phả…')]]
       : [...(prof ? [] : [['suggest', 'Sửa']]), ['login', 'Đăng nhập để sửa']])];
   popMenu(anchor, items.map(([k, l]) => [l, () => act(k, id), k === 'delete', { 'data-act': k, 'data-id': id, ...(k === 'delete' ? { 'data-danger': '' } : {}) }]), '', { title: `${rank(p.data)} ${p.data.name}` });
 }
@@ -621,6 +622,7 @@ function act(k, id) {
   else if (k === 'spouse') goForm({ kind: 'sua', p, only: ['spouse', 'married'], title: `Vợ / chồng của ${p.data.name}` });
   else if (k === 'parent') startAdd({ prefill: { parent: p.data.parent || '', order: p.data.order ?? 0 }, title: `Thêm cha / mẹ của ${p.data.name}`,
     onPicked: (pid) => { if (pid) S.edit(id, { parent: pid }); openAfterAdd(pid); } });
+  else if (k === 'xfed') FD.openProposeSheet({ fam: p.fam || S.curFamily(), personId: id, personName: p.data.name, done: render });
   else if (k === 'xlink') { const fam = p.fam || S.curFamily(); LK.openSheet({ fam, personId: id, personName: p.data.name, families: S.scopeFams().filter((f) => f !== fam).map((f) => ({ id: f, label: S.familyLabel(f) })), done: render }); }
   else if (k === 'xvar') VR.openAdd({ fam: p.fam || S.curFamily(), personId: id, personName: p.data.name, done: () => { S.sync(); renderSoon(); } });
   else if (k === 'flag') { const why = prompt2('Cần xác minh điều gì?', p.data.verify || '', (v) => S.edit(id, { verify: v })); }

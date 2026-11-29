@@ -5,6 +5,7 @@ const L = require('./links-rules');
 const CR = require('./claim-rules');
 const ENG = require('./claim-engine');
 const { isDead, effectiveLiving } = require('./core');
+const FL = require('./fed-links'); // F3: links with a side on another server
 
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 const yearOf = (v) => { const m = /(\d{4})/.exec(String(v || '')); return m ? m[1] : ''; };
@@ -74,12 +75,14 @@ function mount(app, d) {
         const lk = (await client.query('select * from person_links where id=$1 for update', [id])).rows[0];
         if (!lk) throw new HttpError(404, 'Không tìm thấy liên kết.');
         if (lk.status !== 'pending') throw new HttpError(409, 'Liên kết này đã được xử lý.');
+        if (lk.b_remote_uri) throw new HttpError(409, 'Máy chủ kia sẽ quyết định liên kết này.');
         const wB = await who(req, lk.b_family);
         if (!CR.canDecideLink({ roleB: wB.role })) throw new HttpError(wB.email || wB.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của cây nhận duyệt được.');
         const by = actor(wB); const status = action === 'accept' ? 'accepted' : 'rejected';
         if (status === 'accepted') await ENG.acceptLink(client, lk, by);
-        else await client.query("update person_links set status='rejected', accepted_by=$2, decided_at=now() where id=$1", [id, by]);
+        else { await client.query("update person_links set status='rejected', accepted_by=$2, decided_at=now() where id=$1", [id, by]); await FL.onRejected(client, lk); }
         await client.query('commit');
+        await FL.sendQueued(pool).catch(() => {}); // F3: a decision on a link with a side elsewhere is sent now (the tick retries)
         res.json({ ok: true, status });
       } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
     }));
@@ -94,7 +97,8 @@ function mount(app, d) {
       await client.query('begin');
       const lk = (await client.query('select * from person_links where id=$1 for update', [id])).rows[0];
       if (!lk) throw new HttpError(404, 'Không tìm thấy liên kết.');
-      const wA = await who(req, lk.a_family); const wB = await who(req, lk.b_family);
+      if (lk.b_remote_uri) throw new HttpError(409, 'Máy chủ kia sẽ quyết định liên kết này.');
+      const wA = lk.a_family ? await who(req, lk.a_family) : {}; const wB = lk.b_family ? await who(req, lk.b_family) : {};
       const email = wA.email || wB.email || null;
       const member = (!!wA.email && L.isMember(wA.role)) || (!!wB.email && L.isMember(wB.role));
       const reason = String((req.body || {}).reason || '').trim();
@@ -116,6 +120,13 @@ function mount(app, d) {
   // Remove a link: owner/admin of either tree.
   app.delete('/api/links/:id', H(async (req, res) => {
     const id = Number(req.params.id); if (!Number.isInteger(id)) throw new HttpError(400, 'Mã liên kết không hợp lệ.');
+    const remoteRow = (await pool.query('select * from person_links where id=$1 and (a_remote_uri is not null or b_remote_uri is not null)', [id])).rows[0];
+    if (remoteRow) { // F3: the local side decides its own removal; the other server is told (fed-links.js removeRemote)
+      const wL = await who(req, remoteRow.a_family || remoteRow.b_family);
+      if (!L.isTop(wL.role)) throw new HttpError(wL.email || wL.code ? 403 : 401, 'Chỉ Chủ họ hoặc Người quản lý của cây này gỡ được.');
+      await FL.removeRemote(pool, remoteRow, actor(wL));
+      return res.json({ ok: true });
+    }
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -166,6 +177,21 @@ function mount(app, d) {
        where (l.a_family = $1 or l.b_family = $1) and l.status <> 'rejected' order by l.id`, [f.id, w.email || '']);
     const nowMs = Date.now();
     const out = [];
+    for (const r of await FL.remoteRowsOf(pool, f.id)) { // F3: the other side is a public person on another server
+      const incoming = !!r.a_remote_uri; const localA = !!r.a_family;
+      const objs = (await pool.query('select objector_email from link_objections where link_id=$1', [r.id])).rows;
+      const noticeEndMs = r.notice_until ? new Date(r.notice_until).getTime() : null;
+      const stage = !incoming ? (r.status === 'pending' ? 'remote' : 'decided')
+        : L.linkStage({ status: r.status, hasManager: await ENG.hasManager(pool, f.id), noticeEndMs, objections: objs.length, nowMs });
+      const member = !!w.email && L.isMember(w.role);
+      const mine = !!w.email && objs.some((o) => String(o.objector_email).toLowerCase() === w.email.toLowerCase());
+      const host = new URL(r.remote_origin).host;
+      out.push({ id: r.id, status: r.status, person: localA ? r.a_person : r.b_person, other_family: null, other_label: host, other_name: r.remote_name || '',
+        other_years: '', other_person: null, other_uri: r.a_remote_uri || r.b_remote_uri, other_host: host, remote: true, incoming, hidden: false,
+        reason: r.reason, proposed_by: member || incoming ? r.proposed_by : null, can_decide: incoming && r.status === 'pending' && L.canDecide(w.role),
+        stage, notice_until: r.status === 'pending' ? r.notice_until : null, objections: r.status === 'pending' ? objs.length : 0, my_objection: mine,
+        objectable: incoming && r.status === 'pending' && stage !== 'manager' && noticeEndMs > nowMs && member && !mine });
+    }
     for (const r of rows) {
       const hereA = r.a_family === f.id;
       const other = { family: hereA ? r.b_family : r.a_family, person: hereA ? r.b_person : r.a_person, data: hereA ? r.b_data : r.a_data };

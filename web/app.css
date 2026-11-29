@@ -798,6 +798,7 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .xlink > span:nth-child(2){flex:1}
 .xlink.pend{border-left-color:var(--c-border);color:var(--c-text-2);margin:0}
 .xlink-i{color:var(--c-accent);font-weight:600}
+.fl-card{display:grid;gap:var(--sp-1);padding:var(--sp-2) var(--sp-3);margin-block:var(--sp-2);background:var(--c-layer-2, var(--c-layer));border-left:var(--sp-1) solid var(--c-accent)}
 /* Cây nhánh (branch-trees.js): one banner on a branch tree; tokens only */
 .btree-bar{display:grid;gap:var(--sp-2);margin:var(--sp-2) var(--sp-3);padding:var(--sp-3);background:var(--c-layer-2, var(--c-layer));color:var(--c-text);font-size:var(--fs-2)}
 .btree-bar p{margin:0;color:var(--c-text-2)}

@@ -6,6 +6,7 @@
 const CR = require('./claim-rules');
 const PM = require('./person-managers');
 const FG = require('./fed-grace'); // F1c: a granted claim on an orphaned copy makes it editable
+const FL = require('./fed-links'); // F3: a link with a side on another server (remote-aware acceptance, the answer back)
 
 const num = (v) => (v == null ? null : Number(v));
 // A claim row with its timestamps as epoch ms (null when unset).
@@ -198,6 +199,7 @@ const linkHist = (q, personId, label, oldV, newV, by) => q.query(
 // Accept a pending link (lk: a person_links row) and write the history on both persons. Caller holds the transaction.
 async function acceptLink(q, lk, by) {
   await q.query("update person_links set status = 'accepted', accepted_by = $2, decided_at = now() where id = $1", [lk.id, by]);
+  if (FL.isRemote(lk)) return FL.onAccepted(q, lk, by); // F3: the history line, and the answer to the other server
   const person = async (id) => (await q.query('select data from persons where id = $1', [id])).rows[0]?.data || {};
   const fam = async (id) => (await q.query('select short_name, name from families where id = $1', [id])).rows[0] || {};
   const pa = await person(lk.a_person); const pb = await person(lk.b_person);
@@ -225,6 +227,7 @@ async function settleLinks(pool, nowMs = Date.now()) {
       out.accepted++;
     } catch (e) { await client.query('rollback').catch(() => {}); throw e; } finally { client.release(); }
   }
+  if (out.accepted) await FL.sendQueued(pool).catch((e) => console.error('links answer failed:', e.message)); // F3
   return out;
 }
 
