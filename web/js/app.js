@@ -4,6 +4,7 @@ import { EXPORT_VI } from './export-vi.js';
 import { PKG_VI } from './package-vi.js';
 import { downloadPackage, importPage as importPackagePage } from './package.js';
 import * as LV from './living-vis.js';
+import { domainCard, wireDomain } from './domain-card.js'; // 2b: a family's own domain (Cài đặt dòng họ)
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import * as TR from './trash-ui.js';
 import * as CN from './council.js';
@@ -3515,6 +3516,7 @@ function famSettings() {
       ${admin ? '' : '<p class="sub">Chỉ Chủ họ và Người quản lý đổi được.</p>'}
     `, { variant: 'card' })}
     ${LV.livingFamilyCard(f, admin)}
+    ${domainCard(f, admin)}
     ${CN.voteRuleCard(own)}
     ${NW.postersCard(S.isOwner())}
     ${gxCard}
@@ -3551,6 +3553,7 @@ function famSettings() {
     };
   });
   LV.wireLivingFamily(main, slug, (s, b) => S.patchFamily(s, b), () => render());
+  wireDomain(main, slug, { patch: (s, b) => S.patchFamily(s, b), reload: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
   $('#setdef')?.addEventListener('click', openDefaultSheet);
   $('#unfollow')?.addEventListener('click', () => { S.unfollowFamily(f.id); render(); });
   $('#follow')?.addEventListener('click', () => { S.followFamily(f.id); render(); });

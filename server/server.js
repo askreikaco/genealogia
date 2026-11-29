@@ -141,6 +141,7 @@ function sameSite(req, res, next) {
 const FED = require('./fed-remote'); // F1b: read-only copies of trees on other servers (fed-remote.js)
 const FI = require('./fed-inbox'); // F2: góp ý across servers (fed-inbox.js)
 const FG = require('./fed-grace'); // F1c: the 90-day grace: orphaned copies, the return (fed-grace.js)
+const FD = require('./family-domain'); // 2b: a family on its own domain: rules, DNS TXT check, Host (family-domain.js)
 const { ROLE_RANK } = require('./ai-perm'); // one order for web and AI (guest < member < editor < admin < owner)
 const ROLES = ['owner', 'admin', 'editor', 'member'];
 const isTop = (r) => r === 'owner' || r === 'admin';
@@ -1367,11 +1368,17 @@ const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color,
     (select coalesce(max(rf.last_ok_at), min(rf.created_at)) from remote_follows rf where rf.local_family_id = f.id) as remote_down_since,
     (select bool_or(rf.home_inbox) from remote_follows rf where rf.local_family_id = f.id) as remote_inbox,
     f.origin_surname, f.origin_surname_han, f.origin_year, f.origin_reason, f.origin_visibility, f.living_visibility,
+    f.custom_domain, f.domain_token, f.domain_verified_at,
     (select count(*)::int from persons p where p.family_id = f.id and not p.deleted) as people,
     (select count(distinct p.data->>'gen')::int from persons p where p.family_id = f.id and not p.deleted and p.data ? 'gen') as generations,
     (select m.role from members m where m.family_id = f.id and m.email = $1 and m.status = 'active') as my_role
   from families f`;
-const famView = (r) => originGate({ ...r, my_role: r.my_role || null, is_member: !!r.my_role }, r.my_role || null);
+// 2b: the DNS token is for managers only; everyone else gets the domain and its verification state, never the token.
+const famView = (r) => {
+  const v = originGate({ ...r, my_role: r.my_role || null, is_member: !!r.my_role }, r.my_role || null);
+  if (!isTop(v.my_role)) delete v.domain_token;
+  return v;
+};
 // Họ gốc (origin_*) only for the viewers its visibility allows: all | members | editors (surname-rules.js). Hidden
 // fields are removed, never sent as null, so a hidden origin cannot be read from the response.
 const ORIGIN_KEYS = ['origin_surname', 'origin_surname_han', 'origin_year', 'origin_reason'];
@@ -1458,10 +1465,17 @@ app.patch('/api/families/:ref', H(async (req, res) => {
   // P1d: how living people show to people outside the family (private = placeholder, names = name only). Owner or admin only,
   // as above; a change is written to family_history, and every person's version moves so clients and the book refresh.
   if (b.living_visibility !== undefined) { if (!LIVING_VIS.includes(b.living_visibility)) throw new HttpError(400, 'Hiển thị người còn sống không hợp lệ.'); set.living_visibility = b.living_visibility; }
+  // 2b: a family's own domain. A new or changed domain gets a new token and loses its verification; the same domain keeps both.
+  if (b.custom_domain !== undefined) {
+    const d = FD.normalizeDomain(b.custom_domain, FD.ownHost(process.env.PUBLIC_URL));
+    if (!d.ok) throw new HttpError(400, d.error);
+    set.custom_domain = d.domain; // always set (an unchanged value too), so saving the form without a change is not "nothing to save"
+    if (d.domain !== (f.custom_domain || null)) { set.domain_token = d.domain ? FD.newToken() : null; set.domain_verified_at = null; }
+  }
   const keys = Object.keys(set);
   if (!keys.length) throw new HttpError(400, 'Không có gì để lưu.');
   const sql = `update families set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() where id = $1`;
-  await pool.query(sql, [f.id, ...keys.map((k) => set[k])]);
+  try { await pool.query(sql, [f.id, ...keys.map((k) => set[k])]); } catch (e) { if (e.code === '23505' && set.custom_domain) throw new HttpError(409, 'Tên miền này đã được một dòng họ khác dùng.'); throw e; }
   if (set.living_visibility !== undefined && set.living_visibility !== f.living_visibility) {
     await pool.query('insert into family_history (family_id, field, old_value, new_value, by_user) values ($1,$2,$3,$4,$5)', [f.id, 'living_visibility', f.living_visibility, set.living_visibility, w.email || '']);
     await pool.query("update persons set version = nextval('persons_version') where family_id = $1", [f.id]);
@@ -1523,6 +1537,24 @@ app.delete('/api/families/:ref/emblem', H(async (req, res) => {
 }));
 
 // Leave a family: a plain member or editor. The Chủ họ must hand the role over first. Idempotent.
+// 2b: a manager checks the DNS TXT record of the family's domain. Verified when it matches; a missing or wrong record clears the
+// verification; a timeout or DNS error leaves it as it was (the answer is unknown, not a no).
+app.post('/api/families/:ref/domain/verify', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await who(req, f.id);
+  if (!isTop(w.role)) {
+    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý mới kiểm tra được tên miền.');
+    throw new HttpError(401, 'Cần đăng nhập để kiểm tra.');
+  }
+  if (!f.custom_domain || !f.domain_token) throw new HttpError(400, 'Dòng họ chưa có tên miền riêng.');
+  const v = await FD.checkTxt({ domain: f.custom_domain, token: f.domain_token });
+  if (v.verified) await pool.query('update families set domain_verified_at = now() where id = $1', [f.id]);
+  else if (v.reason === 'mismatch' || v.reason === 'missing') await pool.query('update families set domain_verified_at = null where id = $1', [f.id]);
+  const { rows } = await pool.query(`${FAM_SELECT} where f.id = $2`, [w.email, f.id]);
+  res.json({ ok: true, verified: v.verified, reason: v.reason, family: famView(rows[0]) });
+}));
+
 app.post('/api/families/:ref/leave', H(async (req, res) => {
   const f = await findFamily(req.params.ref);
   if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
@@ -1677,6 +1709,16 @@ const SW_BUILD = (() => { try { return /const V = '([^']+)'/.exec(require('fs').
 // Commit in use: GIT_SHA from the deploy, else the checkout's HEAD (null when this is not a git checkout).
 const GIT_SHA = process.env.GIT_SHA || (() => { try { return require('child_process').execSync('git rev-parse --short HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; } catch { return null; } })();
 app.get('/api/version', (req, res) => { res.set('cache-control', 'no-store'); res.json({ v: SW_BUILD, sha: GIT_SHA }); });
+// 2b: a request whose Host header is a verified family domain opens that family (the API is the same; other hosts are unchanged).
+app.get('/', async (req, res, next) => {
+  const host = FD.hostOf(req);
+  if (!host) return next();
+  try {
+    const { rows } = await pool.query('select slug from families where custom_domain = $1 and domain_verified_at is not null', [host]);
+    if (!rows[0]) return next();
+    res.set('Cache-Control', 'no-store'); res.redirect(302, `/#/${rows[0].slug}/tree`);
+  } catch (e) { console.error('domain route', e.message); next(); }
+});
 app.use(express.static(WEB, {
   // no-cache: Cloudflare and browsers must revalidate (ETag) so a deploy is visible at once
   setHeaders(res, p) { res.setHeader('Cache-Control', /\.(png|jpg|svg|webmanifest)$/.test(p) ? 'public, max-age=3600' : 'no-cache'); },

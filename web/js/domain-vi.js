@@ -1,0 +1,27 @@
+// Copy for a family on its own domain (Cài đặt dòng họ). Generated from the copy JSON (scratchpad dom/vi.json) by gen-vi.mjs.
+// Do not edit by hand.
+export const DOMAIN_VI = Object.freeze({
+  label: "Tên miền riêng",
+  help: "Nếu dòng họ có tên miền riêng, mở tên miền đó sẽ vào thẳng dòng họ này. Bạn phải thêm bản ghi DNS bên dưới rồi bấm Kiểm tra.",
+  save: "Lưu tên miền",
+  example: "Ví dụ: giaphadoan.vn. Không gồm http://, cổng hay đường dẫn.",
+  saved: "Đã lưu. Bạn thêm bản ghi DNS bên dưới rồi bấm Kiểm tra.",
+  cleared: "Đã bỏ tên miền riêng.",
+  record_title: "Thêm bản ghi này vào DNS của tên miền",
+  record_type: "Loại",
+  record_name: "Tên",
+  record_value: "Giá trị",
+  route_hint: "Trỏ tên miền về máy chủ đang chạy Gia Phả: thêm bản ghi CNAME hoặc A theo hướng dẫn của nhà cung cấp tên miền.",
+  operator_note: "Người vận hành máy chủ cũng phải đưa tên miền này về đúng máy chủ. Gia Phả không hứa sẽ tự cấp HTTPS cho tên miền này.",
+  status_none: "Chưa xác minh.",
+  status_ok: "Đã xác minh lúc {t}.",
+  check: "Kiểm tra",
+  checking: "Đang kiểm tra…",
+  ok: "Đã thấy bản ghi. Tên miền đã được xác minh.",
+  mismatch: "Chưa thấy bản ghi khớp. Bạn kiểm tra lại tên và giá trị; DNS có thể mất vài phút để cập nhật.",
+  missing: "Chưa thấy bản ghi TXT ở tên này.",
+  timeout: "DNS trả lời quá 5 giây. Bạn thử lại sau.",
+  error: "Không kiểm tra được DNS. Bạn thử lại sau.",
+  only_managers: "Chỉ Chủ họ và Người quản lý đổi được.",
+  no_domain: "Dòng họ chưa dùng tên miền riêng.",
+});

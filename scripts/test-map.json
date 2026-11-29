@@ -75,6 +75,24 @@
         "test/e2e/fed-links.test.js"
       ]
     },
+    "family-domain": {
+      "paths": [
+        "server/family-domain.js",
+        "server/test/family-domain.test.js",
+        "server/migrations/054_family_domain.sql",
+        "server/server.js",
+        "web/js/domain-card.js",
+        "web/js/domain-vi.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/sw.js",
+        "test/e2e/family-domain.test.js"
+      ],
+      "e2e": [
+        "test/e2e/family-domain.test.js",
+        "test/e2e/clan-settings.test.js"
+      ]
+    },
     "federation-f2": {
       "paths": [
         "server/fed-inbox.js",
