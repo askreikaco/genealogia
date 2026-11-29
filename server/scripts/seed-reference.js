@@ -1,12 +1,16 @@
 // Seed PUBLIC REFERENCE TREES (tham khảo) from a spec JSON: families, persons and relations, all owned by one
-// reference account. A re-run matches persons by their Wikidata QID (persons.data.ext.wikidata), so nothing is duplicated.
+// reference account. A re-run matches persons by their ref: a Wikidata QID (persons.data.ext.wikidata) or a book
+// source key (persons.data.ext.src_ref, 'src:<a-z0-9->'), so nothing is duplicated. Links may mix both kinds.
 // Usage (from server/): node scripts/seed-reference.js <spec.json> [--apply]
 // Dry run (default) prints the plan and writes nothing. --apply writes in ONE transaction; a tree with a conflict is
 // skipped as a whole. Never modifies a person that lacks the matching QID, never touches a non-reference family.
 // A field written in the spec overwrites the person's value; a field left out of the spec is never cleared.
 // Spec: { "trees": [ { slug, name, surname, han, country, visibility, tags, source, persons: [...], links: [...] } ] }
-//   person: { ref (QID), name, alt_names: [], sex ('m'|'f'|''), born, died, note, source_url }
-//   link:   { parent, child } (parent-child, by QID) | { a, b, kind: 'couple' } (spouses, by QID)
+//   person: { ref (QID or src:<key>), name, alt_names: [], sex ('m'|'f'|''), born, died, note, source_url,
+//             living ('dead' only, optional), tags: [string] (merged with the tree tags),
+//             ext: { branch, as_written, book_gen } (optional; no other keys) }
+//             QID -> ext.wikidata; src key -> ext.src_ref. Book people carry no dates.
+//   link:   { parent, child } (parent-child, by ref) | { a, b, kind: 'couple' } (spouses, by ref)
 //   emblem (optional): a PNG file next to the spec (family_emblems, the app's emblem image; PNG only, 256 KB at most)
 'use strict';
 const fs = require('fs');
@@ -18,6 +22,9 @@ const REF_EMAIL = 'reference@giapha.invalid'; // reserved .invalid domain: no pe
 const REF_NAME = 'Tài khoản tham khảo (Wikidata)';
 const WHO = 'seed-reference';
 const QID = /^Q\d+$/;
+const SRC = /^src:[a-z0-9-]{3,80}$/;
+const EXT_KEYS = ['branch', 'as_written', 'book_gen']; // the only ext keys a book person may carry
+const refKey = (ref) => (QID.test(ref) ? 'wikidata' : 'src_ref'); // ext field that holds a person's ref
 const SLUG = /^ref-[a-z0-9-]{3,60}$/;
 const EMBLEM_MAX = 256 * 1024;
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -45,11 +52,23 @@ function loadSpec(file) {
     if (!Array.isArray(t.persons) || !t.persons.length) throw new Error(`${t.slug}: no persons`);
     const refs = new Set();
     for (const p of t.persons) {
-      if (!QID.test(p.ref || '')) throw new Error(`${t.slug}: bad QID "${p.ref}"`);
-      if (refs.has(p.ref) || allRefs.has(p.ref)) throw new Error(`${t.slug}: duplicate QID ${p.ref} (one person, one tree)`);
-      if (!p.name) throw new Error(`${t.slug}: ${p.ref} has no name`);
-      if (p.order !== undefined && !Number.isInteger(p.order)) throw new Error(`${t.slug}: ${p.ref} order must be an integer`);
-      refs.add(p.ref); allRefs.add(p.ref);
+      const ref = p.ref || '';
+      if (!QID.test(ref) && !SRC.test(ref)) throw new Error(`${t.slug}: bad ref "${p.ref}" (a QID, or src:<a-z0-9->)`);
+      if (refs.has(ref) || allRefs.has(ref)) throw new Error(`${t.slug}: duplicate ref ${ref} (one person, one tree)`);
+      if (!p.name) throw new Error(`${t.slug}: ${ref} has no name`);
+      if (p.order !== undefined && !Number.isInteger(p.order)) throw new Error(`${t.slug}: ${ref} order must be an integer`);
+      if (p.living !== undefined && p.living !== 'dead') throw new Error(`${t.slug}: ${ref} living must be 'dead'`);
+      if (p.note !== undefined && typeof p.note !== 'string') throw new Error(`${t.slug}: ${ref} note must be a string`);
+      if (p.tags !== undefined && (!Array.isArray(p.tags) || p.tags.some((x) => typeof x !== 'string' || !x))) throw new Error(`${t.slug}: ${ref} tags must be a string array`);
+      if (p.ext !== undefined) {
+        if (!p.ext || typeof p.ext !== 'object' || Array.isArray(p.ext)) throw new Error(`${t.slug}: ${ref} ext must be an object`);
+        const bad = Object.keys(p.ext).filter((k) => !EXT_KEYS.includes(k));
+        if (bad.length) throw new Error(`${t.slug}: ${ref} ext key not allowed: ${bad.join(', ')}`);
+        if (p.ext.branch !== undefined && typeof p.ext.branch !== 'string') throw new Error(`${t.slug}: ${ref} ext.branch must be a string`);
+        if (p.ext.as_written !== undefined && typeof p.ext.as_written !== 'string') throw new Error(`${t.slug}: ${ref} ext.as_written must be a string`);
+        if (p.ext.book_gen !== undefined && !Number.isInteger(p.ext.book_gen)) throw new Error(`${t.slug}: ${ref} ext.book_gen must be an integer`);
+      }
+      refs.add(ref); allRefs.add(ref);
     }
     for (const l of t.links || []) {
       const ends = l.kind === 'couple' ? [l.a, l.b] : [l.parent, l.child];
@@ -65,17 +84,35 @@ function loadSpec(file) {
 const canon = (v) => (v && typeof v === 'object' && !Array.isArray(v)
   ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`
   : JSON.stringify(v));
-// Stable person id: N + lower-case QID + short hash of the tree slug (fits the app's id rule, ^N[0-9a-z-]{6,40}$).
-const personId = (qid, slug) => `N${qid.toLowerCase()}-${crypto.createHash('sha1').update(slug).digest('hex').slice(0, 8)}`;
+// Stable person id: N + ref part + short hash of the tree slug (fits the app's id rule, ^N[0-9a-z-]{6,40}$).
+// A QID gives its lower-case form; a src key gives 'src' + a hash of the key (the colon is not allowed in an id).
+const personId = (ref, slug) => {
+  const part = QID.test(ref) ? ref.toLowerCase() : `src${crypto.createHash('sha1').update(ref).digest('hex').slice(0, 12)}`;
+  return `N${part}-${crypto.createHash('sha1').update(slug).digest('hex').slice(0, 8)}`;
+};
 
 function personData(p, t) {
-  const d = { name: p.name, living: 'dead', source: p.source_url || `https://www.wikidata.org/wiki/${p.ref}`,
-    ext: { wikidata: p.ref, tree: t.slug, tags: t.tags || [], ...(p.group ? { group: p.group } : {}), ...(Number.isInteger(p.order) ? { order: p.order } : {}) } };
+  const key = refKey(p.ref);
+  const tags = [...new Set([...(t.tags || []), ...(p.tags || [])])];
+  const d = { name: p.name, living: 'dead', source: p.source_url || (key === 'wikidata' ? `https://www.wikidata.org/wiki/${p.ref}` : `book:${p.ref}`),
+    ext: { [key]: p.ref, tree: t.slug, tags, ...(p.group ? { group: p.group } : {}), ...(Number.isInteger(p.order) ? { order: p.order } : {}),
+      ...(p.ext || {}) } };
   if (p.alt_names && p.alt_names.length) d.alias = p.alt_names.join(' · ');
   if (p.sex) d.sex = p.sex;
   if (p.born) d.born = p.born;
   if (p.died) d.died = p.died;
   if (p.note) d.note = p.note;
+  return d;
+}
+
+// An existing person keeps everything the spec does not set: ext keys (group, order, ...) and source stay, tags are a
+// set union (existing first). A spec that gives only {ref, name} changes nothing.
+function mergeExisting(cur, data, p) {
+  const d = { ...cur };
+  for (const k of Object.keys(data)) if (k !== 'ext' && k !== 'source') d[k] = data[k];
+  if (p.source_url) d.source = data.source;
+  const tags = [...new Set([...((cur.ext && cur.ext.tags) || []), ...((data.ext && data.ext.tags) || [])])];
+  d.ext = { ...(cur.ext || {}), ...data.ext, tags };
   return d;
 }
 
@@ -129,7 +166,7 @@ async function planTree(q, t, hasCountry) {
 
   for (const p of t.persons) {
     const data = personData(p, t);
-    const hits = (await q.query("select id, family_id, data, deleted from persons where data->'ext'->>'wikidata' = $1", [p.ref])).rows;
+    const hits = (await q.query(`select id, family_id, data, deleted from persons where data->'ext'->>'${refKey(p.ref)}' = $1`, [p.ref])).rows;
     const other = hits.find((h) => h.family_id !== t.slug);
     if (other) { plan.conflicts.push(`${p.ref} is in family ${other.family_id} (${other.id}): not touched`); plan.persons.push({ action: 'conflict', qid: p.ref }); continue; }
     const here = hits.filter((h) => h.family_id === t.slug);
@@ -137,9 +174,10 @@ async function planTree(q, t, hasCountry) {
     if (here.length === 1) {
       const h = here[0];
       if (h.deleted) { plan.conflicts.push(`${p.ref} (${h.id}) is deleted: not restored`); plan.persons.push({ action: 'conflict', qid: p.ref }); continue; }
-      const changed = Object.keys(data).filter((k) => canon(h.data[k]) !== canon(data[k]));
+      const merged = mergeExisting(h.data, data, p);
+      const changed = Object.keys(merged).filter((k) => canon(h.data[k]) !== canon(merged[k]));
       plan.ids.set(p.ref, h.id);
-      plan.persons.push({ action: changed.length ? 'update' : 'skip', qid: p.ref, id: h.id, before: h.data, data: { ...h.data, ...Object.fromEntries(changed.map((k) => [k, data[k]])) }, changed });
+      plan.persons.push({ action: changed.length ? 'update' : 'skip', qid: p.ref, id: h.id, before: h.data, data: merged, changed });
       continue;
     }
     const id = personId(p.ref, t.slug);
@@ -216,7 +254,7 @@ async function applyTree(c, plan, t, accountId, hasCountry) {
 }
 
 // ---- main ----------------------------------------------------------------------------------------------------------
-(async () => {
+async function main() {
   const [file, flag] = process.argv.slice(2);
   if (!file) { console.error('usage: node scripts/seed-reference.js <spec.json> [--apply]'); process.exit(2); }
   const apply = flag === '--apply';
@@ -274,4 +312,7 @@ async function applyTree(c, plan, t, accountId, hasCountry) {
     c.release();
     await pool.end();
   }
-})();
+}
+
+if (require.main === module) main();
+module.exports = { loadSpec, personData, personId, refKey, mergeExisting };

@@ -316,3 +316,105 @@ test('builder --myth adds dateless legendary people, their edges and source; wit
   assert.deepStrictEqual(plain.persons.map((x) => x.ref), ['J1', 'J2']);
   for (const d of [src, out1, out2]) fs.rmSync(d, { recursive: true, force: true });
 });
+
+// ---- book-sourced people (src: refs) next to Wikidata QIDs -----------------------------------------------------------
+const seedLib = require('../scripts/seed-reference.js');
+const SRC_A = `src:hdvn-${TAG}-a`; const SRC_B = `src:hdvn-${TAG}-b`;
+const SLUG3 = `ref-test3-${TAG}`;
+const tmpSpec = (obj) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'refseed-pure-')); const f = path.join(d, 'spec.json'); fs.writeFileSync(f, JSON.stringify(obj)); return f; };
+const oneTree = (persons, extra = {}) => ({ trees: [{ slug: SLUG3, name: `Họ Thử 3 ${TAG}`, visibility: 'public', tags: ['sach-ho-duong'], source: 'test',
+  persons, links: [], ...extra }] });
+
+test('book src refs are accepted: stored in ext.src_ref, QIDs keep ext.wikidata; tags merged, living and ext extras kept', () => {
+  const trees = seedLib.loadSpec(tmpSpec(oneTree([
+    { ref: SRC_A, name: 'Dương Sách', sex: 'f', living: 'dead', tags: ['chi-nam'], note: 'Theo sách.', ext: { branch: 'Chi A', as_written: 'DƯƠNG SÁCH', book_gen: 3 } },
+    { ref: A, name: 'Tổ A' },
+  ])));
+  const [sa, qa] = trees[0].persons;
+  const d1 = seedLib.personData(sa, trees[0]);
+  assert.strictEqual(d1.ext.src_ref, SRC_A);
+  assert.ok(!('wikidata' in d1.ext), 'a book person has no wikidata key');
+  assert.deepStrictEqual(d1.ext.tags, ['sach-ho-duong', 'chi-nam'], 'tree tags first, person tags merged');
+  assert.deepStrictEqual([d1.ext.branch, d1.ext.as_written, d1.ext.book_gen], ['Chi A', 'DƯƠNG SÁCH', 3]);
+  assert.deepStrictEqual([d1.living, d1.sex, d1.note], ['dead', 'f', 'Theo sách.']);
+  assert.strictEqual(d1.source, `book:${SRC_A}`);
+  const d2 = seedLib.personData(qa, trees[0]);
+  assert.strictEqual(d2.ext.wikidata, A);
+  assert.ok(!('src_ref' in d2.ext), 'a QID person has no src_ref key');
+  assert.deepStrictEqual(d2.ext.tags, ['sach-ho-duong']);
+  assert.match(seedLib.personId(SRC_A, SLUG3), /^N[0-9a-z-]{6,40}$/, 'id fits the app id rule');
+});
+
+test('bad src refs are rejected (too short, upper case, underscore, no prefix)', () => {
+  for (const bad of ['src:ab', 'src:HDVN-x1', 'src:hdvn_x1', 'hdvn-x1', 'src:' + 'a'.repeat(81)]) {
+    assert.throws(() => seedLib.loadSpec(tmpSpec(oneTree([{ ref: bad, name: 'X' }]))), /bad ref/, bad);
+  }
+});
+
+test('a book person with an ext key outside {branch, as_written, book_gen} is rejected', () => {
+  for (const ext of [{ wikidata: A }, { src_ref: SRC_A }, { tree: 'x' }]) {
+    assert.throws(() => seedLib.loadSpec(tmpSpec(oneTree([{ ref: SRC_A, name: 'X', ext }]))), /ext key not allowed/, JSON.stringify(ext));
+  }
+  assert.throws(() => seedLib.loadSpec(tmpSpec(oneTree([{ ref: SRC_A, name: 'X', ext: { book_gen: '3' } }]))), /book_gen must be an integer/);
+  assert.throws(() => seedLib.loadSpec(tmpSpec(oneTree([{ ref: SRC_A, name: 'X', living: 'alive' }]))), /living must be 'dead'/);
+});
+
+test('book people: apply, then a re-run matches by src_ref (no duplicates); a mixed QID/src link is written', { skip }, async () => {
+  const B8 = qid(8);
+  const mixed = oneTree([
+    { ref: SRC_A, name: 'Dương Sách A', ext: { branch: 'Chi A', book_gen: 1 } },
+    { ref: B8, name: 'Dương Sách B', ext: { book_gen: 2 } },
+    { ref: SRC_B, name: 'Dương Sách C' },
+  ]).trees[0];
+  mixed.links = [{ parent: SRC_A, child: B8 }, { parent: B8, child: SRC_B }];
+  const f = tmpSpec({ trees: [mixed] });
+  const dry = await run(['scripts/seed-reference.js', f]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.deepStrictEqual(total(dry.out), [6, 0, 0, 0], 'family 1 + persons 3 + parent_child 2');
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  assert.match(ap.out, /APPLIED: 1 of 1 tree\(s\)/);
+  const srcRows = (await pool.query("select id, data from persons where family_id = $1 and data->'ext'->>'src_ref' = any($2)", [SLUG3, [SRC_A, SRC_B]])).rows;
+  assert.strictEqual(srcRows.length, 2);
+  const idA = srcRows.find((r) => r.data.ext.src_ref === SRC_A).id;
+  const idB8 = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG3, B8])).rows[0].id;
+  const links = (await pool.query('select parent_id, child_id from parent_child where family_id = $1 order by parent_id', [SLUG3])).rows;
+  assert.strictEqual(links.length, 2);
+  assert.ok(links.some((l) => l.parent_id === idA && l.child_id === idB8), 'src parent -> QID child');
+  // re-run: src and QID persons both match; nothing is created
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.deepStrictEqual(total(again.out), [0, 0, 6, 0]);
+  assert.strictEqual(await count('select count(*)::int n from persons where family_id = $1', [SLUG3]), 3);
+  // a changed note on the src person updates that row only; the id is unchanged (no duplicate)
+  mixed.persons[0].note = 'đổi theo sách';
+  fs.writeFileSync(f, JSON.stringify({ trees: [mixed] }));
+  const upd = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.match(upd.out, /persons {7}create 0 \| update 1 \| skip 2/);
+  const after = (await pool.query("select id, data from persons where family_id = $1 and data->'ext'->>'src_ref' = $2", [SLUG3, SRC_A])).rows;
+  assert.deepStrictEqual(after.map((r) => [r.id, r.data.note]), [[idA, 'đổi theo sách']]);
+});
+
+test('an existing person keeps its ext (group, order), tags and source when the spec gives only {ref, name}; same version', { skip }, async () => {
+  const SLUG4 = `ref-test4-${TAG}`; const Q9 = qid(9);
+  const withRef = (persons) => { const f = tmpSpec({ trees: [{ slug: SLUG4, name: `Họ Thử 4 ${TAG}`, visibility: 'public', tags: ['tham-khao'], source: 'test', persons, links: [] }] }); return f; };
+  const first = withRef([{ ref: Q9, name: 'Người Chín' }]);
+  const ap = await run(['scripts/seed-reference.js', first, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  // what the live rows look like: group, order and an extra tag in ext, a non-wikidata source
+  await pool.query("update persons set data = $2 where family_id = $1 and data->'ext'->>'wikidata' = $3",
+    [SLUG4, { name: 'Người Chín', living: 'dead', source: 'https://vi.wikipedia.org/wiki/Người_Chín',
+      ext: { wikidata: Q9, tree: SLUG4, group: Q9, order: 4, tags: ['a', 'tham-khao'] } }, Q9]);
+  const before = (await pool.query("select data, version from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG4, Q9])).rows[0];
+  const r = await run(['scripts/seed-reference.js', withRef([{ ref: Q9, name: 'Người Chín' }]), '--apply']);
+  assert.strictEqual(r.code, 0, r.out);
+  assert.match(r.out, /persons {7}create 0 \| update 0 \| skip 1 \| conflict 0/);
+  const after = (await pool.query("select data, version from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG4, Q9])).rows[0];
+  assert.deepStrictEqual(after.data, before.data, 'data unchanged: ext, source and tags kept');
+  assert.strictEqual(Number(after.version), Number(before.version), 'row version unchanged');
+  // a spec that adds a tag merges it into the set (existing first, no duplicate)
+  const r2 = await run(['scripts/seed-reference.js', withRef([{ ref: Q9, name: 'Người Chín', tags: ['tham-khao', 'b'] }]), '--apply']);
+  assert.match(r2.out, /persons {7}create 0 \| update 1 \| skip 0/);
+  const merged = (await pool.query("select data from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG4, Q9])).rows[0].data;
+  assert.deepStrictEqual(merged.ext.tags, ['a', 'tham-khao', 'b']);
+  assert.deepStrictEqual([merged.ext.group, merged.ext.order, merged.source], [Q9, 4, 'https://vi.wikipedia.org/wiki/Người_Chín']);
+});
