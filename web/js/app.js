@@ -53,6 +53,7 @@ import * as MT from './match.js';
 import * as DP from './dupes.js';
 import * as CS from './consistency.js';
 import * as RP from './relpath.js';
+import { VI as RPV } from './relpath-vi.js';
 import { VI as CSV } from './consistency-vi.js';
 import { TEXT_SIZE_VI } from './text-size-vi.js';
 import { CAL_VI } from './calendars-vi.js';
@@ -630,7 +631,7 @@ function profRelItems(p) {
 const isCopy = (fam) => !!S.familyMeta(fam)?.read_only;
 function rowMenu(id, anchor, ctx = '') {
   const p = M.byId.get(id); const ed = S.isEditor() && !isCopy(p.fam || S.curFamily()); const prof = ctx === 'prof'; // a copy: no edit, link or claim entries
-  const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
+  const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(prof ? [['relpath', RPV.button]] : []), ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
     ...(prof && !isCopy(p.fam || S.curFamily()) ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) && CLM.trustedCan(id) ? [['trusted', GOVV.trust_menu]] : []), // G2: Người tin cậy (managers only)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) ? [['watch', WT.isWatched(p.fam || S.curFamily(), id) ? GOVV.watch_off : GOVV.watch_on]] : []), // G1: Theo dõi hồ sơ
@@ -646,6 +647,7 @@ function act(k, id) {
   const p = M.byId.get(id);
   if (k === 'view') location.hash = hf('person/' + id);
   else if (k === 'treeview') { setChi(''); location.hash = hf('tree/@' + id); }
+  else if (k === 'relpath') location.hash = hf(`relpath/${encodeURIComponent(id)}`); // Quan hệ với… (was the Quan hệ card button)
   else if (k === 'ics') { const a = document.createElement('a'); a.href = calUrl([id]); a.download = `gio-${id}.ics`; a.click(); }
   else if (k === 'gedcom') gedBranch(id, p.fam || S.curFamily());
   else if (k === 'branch') BT.openCreate({ fam: S.curFamily(), personId: id, personName: p.data.name, done: () => renderSoon() });
@@ -1102,7 +1104,7 @@ function profBody(p, { groups, id, d }) {
   LIFE = { p };
   const facts = factCardHtml(factGroups(groups));
   return `${d.verify ? `<div class="ntc warn"><b>Cần xác minh</b><span class="sub">${esc(d.verify)}</span></div>` : ''}${facts}${codeOf(M, id) ? `<p class="sub">Vị trí trong cây <span class="ppos" title="${esc(CODE_HELP)}">${esc(codeOf(M, id))}</span></p>` : ''}${contactCard(d, id, p.fam || S.curFamily())}`
-    + `${(LK.ensure(p.fam || S.curFamily()), '')}${relSection(M, p, { editable: S.isEditor(), relpathHref: (x) => hf(`relpath/${encodeURIComponent(x)}`), treeHref: hf(`tree/@${id}`), treeOf: (x) => hf(`tree/@${x}`), personHref: (x) => hf(`person/${x}`), links: LK.linesHtml(p.fam || S.curFamily(), id, { clan: CL.clanLinkHtml(S.familyName(p.fam || S.curFamily()), 'clan-in', S.familyMeta(p.fam || S.curFamily())?.country) }) + (BT.ensureBranches(p.fam || S.curFamily()), BT.rootLinkHtml(p.fam || S.curFamily(), id)) })}`
+    + `${(LK.ensure(p.fam || S.curFamily()), '')}${relSection(M, p, { editable: S.isEditor(), treeHref: hf(`tree/@${id}`), treeOf: (x) => hf(`tree/@${x}`), personHref: (x) => hf(`person/${x}`), links: LK.linesHtml(p.fam || S.curFamily(), id, { clan: CL.clanLinkHtml(S.familyName(p.fam || S.curFamily()), 'clan-in', S.familyMeta(p.fam || S.curFamily())?.country) }) + (BT.ensureBranches(p.fam || S.curFamily()), BT.rootLinkHtml(p.fam || S.curFamily(), id)) })}`
     + totienSection(M, p);
 }
 // The open tab is in the address (?tab=…), so a reload or a shared link opens it. Thông tin is the default (no parameter).

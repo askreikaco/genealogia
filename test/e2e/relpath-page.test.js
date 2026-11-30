@@ -1,4 +1,4 @@
-// E2E, the relationship path page (#relpath/A?b=B): opened from a profile's Quan he section with A preset, B picked by
+// E2E, the relationship path page (#relpath/A?b=B): opened from a profile's ⋯ menu (Quan hệ với…) with A preset, B picked by
 // name; the chain, the common ancestor mark, the couple step (VI.via_marriage) and the kin terms (from the kin engine,
 // the same module the page uses). Strings come from web/js/relpath-vi.js (read here, never typed). Fictional names only.
 // Needs GP_TEST_DATABASE_URL (scratch DB) + playwright + Chrome, like consistency-page.test.js.
@@ -87,9 +87,9 @@ async function expectedTerms(a, b) {
 // Open from the profile of F, pick B by name; returns the page once the path is drawn.
 async function openAndPick(page, b) {
   await page.goto(`${base}/#person/F`);
-  const link = page.locator('a', { hasText: VI.button });
-  await link.waitFor({ timeout: 20000 });
-  await link.click();
+  // "Quan hệ với…" is in the profile's ⋯ menu (not the Quan hệ card any more)
+  await page.locator('button[data-menu="F"][data-menu-ctx="prof"]').click({ timeout: 20000 });
+  await page.getByText(VI.button, { exact: true }).click({ timeout: 20000 });
   await page.waitForFunction(() => location.hash.startsWith('#relpath/F'), null, { timeout: 20000 });
   await page.locator('#rpq').fill(PERSONS[b][0]);
   await page.locator(`[data-pick="${b}"]`).click();

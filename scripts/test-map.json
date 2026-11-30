@@ -454,6 +454,8 @@
     "relpath": {
       "paths": [
         "web/js/relpath*.js",
+        "web/js/relui.js",
+        "web/js/app.js",
         "server/test/relpath*.test.js"
       ],
       "e2e": [

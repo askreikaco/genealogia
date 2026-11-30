@@ -7,7 +7,6 @@ import { kinPath, lineDesc, term as kinTerm, resolveRegion, KIN_REGION_KEY } fro
 import { calmRow, calmAct, popMenu, cic, surnameTile, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
 import { relPrefill, nextOrder } from './prefill.js';
 import { gopYNote, joinHrefOf, isMemberRole } from './plus.js';
-import { VI as RPV } from './relpath-vi.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import { moreFold } from './ui.js';
 import { FORMS_VI } from './forms-vi.js';
@@ -107,7 +106,6 @@ export function relSection(M, p, ctx = {}) {
   setUntag(relUntag);
   const note = relsOf(M).source !== 'table' ? '<p class="sub">Quan hệ của dòng họ này còn ở dạng cũ nên chưa sửa được ở đây.</p>' : '';
   return section('Quan hệ', `${ctx.links || ''}${note}
-    ${ctx.relpathHref ? `<p><a class="btn ter sm" href="${esc(ctx.relpathHref(p.id))}">${RPV.button}</a></p>` : ''}
     <div id="reltb" class="stk">${relToolbar(M, p)}</div>${relSheet(M, p)}<div id="relbody">${relBody(M, p, ctx)}</div>`, { variant: 'card', label: 'Quan hệ', cls: 'relsec sec-card', level: 2 });
 }
 function relBody(M, p, ctx) {
