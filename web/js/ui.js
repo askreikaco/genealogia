@@ -185,7 +185,7 @@ export function familyCrest(f, size = 'md') {
   if (f?.has_emblem) return `<span class="crest-sq crest-${size} crest-img" aria-hidden="true">${famCrest(f)}</span>`;
   return surnameTileOf(famShort(String(f?.name || '')).trim(), { size, han: f?.han || '' });
 }
-const CHEV_SVG = '<svg class="calm-c" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+export const CHEV_SVG = '<svg class="calm-c" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
 // "Xem thêm" at the end of a list: one full-width tertiary button (48 px). Native <details>: it opens the hidden part in
 // place with no script, assistive tech announces expanded / collapsed, and the open button reads "Thu gọn".
 // Used by lists that fold their tail (Xem thêm N). label: plain text; body: HTML.

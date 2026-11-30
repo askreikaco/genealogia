@@ -833,6 +833,24 @@
         "test/e2e/family-package.test.js"
       ]
     },
+    "family-add-menu": {
+      "paths": [
+        "web/js/app.js",
+        "web/js/ui.js",
+        "web/vendor/reika-ds/js/components.js",
+        "web/vendor/reika-ds/js/menu-controller.js",
+        "test/e2e/_e2e-harness.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/family-add-menu.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/follow-tree.test.js"
+      ],
+      "e2e": [
+        "test/e2e/family-add-menu.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/follow-tree.test.js"
+      ]
+    },
     "gedcom": {
       "paths": [
         "server/gedcom*.js",

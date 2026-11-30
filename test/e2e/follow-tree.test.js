@@ -46,12 +46,13 @@ async function openAs(browser, hash, { fam = null, writes = [] } = {}) {
   return { page, ctx, errors };
 }
 
-test('the Tìm page offers "Theo dõi cây ở máy chủ khác"; the form previews a tree and confirms it', { skip }, async () => {
+test('the "+" sheet on the Tìm page offers "Theo dõi cây ở máy chủ khác"; the form previews a tree and confirms it', { skip }, async () => {
   const browser = await launch();
   try {
     const writes = [];
     const { page, ctx, errors } = await openAs(browser, '/tat-ca/tree', { writes });
-    const entry = page.locator('a[href="#/tat-ca/theo-doi"]');
+    await page.locator('[data-addfam]').click();
+    const entry = page.locator('#addfam a[href="#/tat-ca/theo-doi"]');
     await entry.waitFor({ timeout: 8000 });
     await entry.click();
     const addr = page.locator('#follow-form input[name="address"]');

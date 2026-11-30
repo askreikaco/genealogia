@@ -74,13 +74,14 @@ test('Tải về: the package card downloads duong.giapha.zip as a zip', { skip 
   } finally { await b.close(); }
 });
 
-test('Tìm / lập dòng họ: the import entry is a calm row there, not in the Thêm menu', { skip }, async () => {
+test('Tìm / lập dòng họ: the import is a row in the "+" sheet, not in the page body', { skip }, async () => {
   const b = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   try {
     const { page, ctx, errors } = await openPage(b, '#/tat-ca/tree');
-    assert.equal(await page.locator('a[href="#/tat-ca/nhap-goi"]').count(), 1, 'one import row on the find page');
+    assert.equal(await page.locator('#main a[href="#/tat-ca/nhap-goi"]').count(), 0, 'no import row in the body');
+    await page.locator('[data-addfam]').click();
     if (SHOT) await page.screenshot({ path: path.join(SHOT, 'pkg-find-import-390-light.png'), fullPage: true });
-    await page.locator('a[href="#/tat-ca/nhap-goi"]').click();
+    await page.locator('#addfam a[href="#/tat-ca/nhap-goi"]').click();
     await page.waitForSelector('#pkgfile', { timeout: 8000 });
     assert.deepStrictEqual(errors, []);
     await ctx.close();
