@@ -24,6 +24,8 @@ export const famShort = (name) => String(name).replace(/^Họ\s+/, '');
 export const famChip = (name, han = '', fam = null) => tag(esc(famShort(name)), { kind: 'family', lead: fam ? familyCrest(fam, 'sm') : surnameTileOf(famShort(name), { size: 'sm', han }) });
 // Empty state for a list or search with no rows: one markup for all of them.
 export const emptyState = (msg) => dsEmptyState({ text: msg });
+// The redaction lock: a local glyph, not in the DS icon set (so it is not a CI key; DS_ICON has no lock).
+export const lockSvg = (s = 16) => `<svg class="cic" width="${s}" height="${s}" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M26,12V10A10,10,0,0,0,6,10v2H2V30H30V12ZM10,10a6,6,0,0,1,12,0v2H10ZM28,28H4V14H28Z"/></svg>`;
 export const cic = (n, s = 16) => { if (!CI[n]) console.warn('giapha: no icon for key', n); return `<svg class="cic" width="${s}" height="${s}" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">${CI[n] || ''}</svg>`; };
 
 // Current list page registers how a chip / "Xóa" button clears its filter: (key) => void, '*' = all.

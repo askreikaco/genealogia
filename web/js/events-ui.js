@@ -6,10 +6,11 @@ import { sourcesAreaHtml, readCites, wireSources } from './sources-ui.js';
 import { SRC_VI } from './sources-vi.js';
 import { STORIES_VI } from './stories-vi.js';
 import { nameOf } from './hidden.js';
-import { toolbar, ltags, fpanel, fsheet, cic, addBtn, tag, card, emptyState, moreFold, discWire } from './ui.js';
+import { toolbar, ltags, fpanel, fsheet, cic, lockSvg, addBtn, tag, card, emptyState, moreFold, discWire } from './ui.js';
 import { EVENT_TYPES, EVENT_TYPE_KEYS, formatEventDate, sortEvents, eventDays, yearOfDays,
   birthIso, ageAt, stageOf, STAGES, autoSummary, eventTitle } from './events.js';
 import { EVT_VI } from './ev-title-vi.js';
+import { PRIVACY_NOTICE_VI as PRIV_VI } from './privacy-notice-vi.js';
 import { dateFieldHtml, wireDateField, readDateField } from './date-field.js';
 import { FORMS_VI } from './forms-vi.js';
 import { discHasValue } from './disc-rules.js';
@@ -168,6 +169,29 @@ function estCardHtml(row, { estSave }) {
     + (estSave ? `<button type="button" class="btn sm gh" data-est-save="${esc(row.id)}">Lưu thành sự kiện</button>` : '')
     + `</div></li>`;
 }
+// A hidden person's birth (privacy card): the usual label, no name or details; the notice in the app's copy. priv:
+// { signedIn, joinHref, loginHref } from the page. Signed out: "Đăng nhập" links to sign-in; signed in: "Xin tham gia".
+function privCardHtml(row, { signedIn, joinHref, loginHref }) {
+  const e = row.e; const ph = PRIV_VI;
+  // the year cell: a redaction bar while the year is private (no digits; the card's aria-label gives the notice)
+  const dt = e.date_from ? `<b>${esc(String(e.date_from).slice(0, 4))}</b>` : `<b><span class="redact redact-yr" aria-hidden="true"></span></b>`;
+  // The name's place is a redaction bar: a fixed width, a lock, no text in the DOM; its aria-label is the notice.
+  const notice = signedIn ? ph.priv_in : ph.priv_out;
+  const bar = `<span class="redact" role="img" aria-label="${esc(notice)}">${lockSvg(14)}</span>`;
+  const note = signedIn ? '' : `<p class="priv-txt">${esc(ph.priv_out).replace(esc(ph.priv_login), `<a class="priv-cta" href="${esc(loginHref)}">${esc(ph.priv_login)}</a>`)}</p>`;
+  const line = signedIn ? `<p class="priv-txt">${esc(ph.priv_in)} <a class="priv-cta" href="${esc(joinHref)}">${esc(ph.priv_join)}</a></p>` : note;
+  return `<li class="rel priv"><div class="dt">${dt}</div><div class="rail"><span class="dot"></span></div>`
+    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} <span class="tag gray sm">tự động</span></span>`
+    + `<h3>${esc(e.label)}</h3>${bar}${line}</div></li>`;
+}
+// A birth with no recorded year (members see it too, so the counts agree with a guest's privacy card): undated, the usual
+// label, "Chưa rõ năm sinh".
+function undatedBirthCardHtml(row) {
+  const e = row.e;
+  return `<li class="rel undated"><div class="dt"><b></b></div><div class="rail"><span class="dot"></span></div>`
+    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} <span class="tag gray sm">tự động</span></span>`
+    + `<h3>${esc(e.label)}</h3><p class="sub">Chưa rõ năm sinh</p></div></li>`;
+}
 function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, selfId = null }) {
   const e = row.e; const d = row.derived;
   const yr = yearOfLabel(row); const when = formatEventDate(e) || 'chưa rõ năm';
@@ -205,14 +229,14 @@ function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, 
 const yearOfLabel = (row) => (row.days === null ? '' : String(yearOfDays(row.days)));
 
 // The list: rows with a year, an age and a card; life-stage headers when the life spans 70 years of age.
-export function tlList(rows, { nameOf, canEdit, editLbl = 'Sửa', span = false, personHref = null, selfId = null, estSave = false }) {
+export function tlList(rows, { nameOf, canEdit, editLbl = 'Sửa', span = false, personHref = null, selfId = null, estSave = false, priv = null }) {
   let out = ''; let last = null;
   for (const row of rows) {
     if (span && row.stage && row.stage !== last) {
       out += `<li class="stg"><p class="tl-lbl">${esc(row.stage)}</p></li>`; last = row.stage;
     }
     const ageLabel = row.age && !row.e.band && !(row.e.group === 'self' && row.e.type === 'sinh') ? (row.age.approx ? approxHtml(`${row.age.years} tuổi`, `khoảng ${row.age.years} tuổi`) : esc(`lúc ${row.age.years} tuổi`)) : '';
-    out += row.e.estimated ? estCardHtml(row, { estSave: estSave && row.e.person_id === selfId }) : cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref, selfId });
+    out += row.e.estimated ? estCardHtml(row, { estSave: estSave && row.e.person_id === selfId }) : row.e.priv && priv ? privCardHtml(row, priv) : row.e.nobirth ? undatedBirthCardHtml(row) : cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref, selfId });
   }
   return `<ol class="tl2">${out}</ol>`;
 }

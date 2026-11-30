@@ -254,14 +254,18 @@ test('auto rows: children, grandchildren, spouse, parents and children deaths, d
   assert.ok(rows.every((r) => r.date_from), 'every auto row has a date');
 });
 
-test('no row for a relative with no recorded year (relatives get no estimate); the own estimate stays on estimatedLifeRows', async () => {
+test('a child with no recorded birth year: an undated row for members (no estimate); a privacy card for a guest', async () => {
   const L = await mod('events-life.js');
   const fam = new Map([
     ['P', { name: 'Cha Thử', sex: 'm', born: '1880', died: '1950' }],
     ['C', { name: 'Ẩn Năm', sex: 'm', parent: 'P' }],
   ]);
   const rows = L.deriveLifeEvents('P', fam, { today: TODAY });
-  assert.equal(rows.some((r) => r.person_id === 'C'), false, 'no undated child row');
+  const row = rows.find((r) => r.person_id === 'C');
+  assert.ok(row && row.nobirth && row.undated && row.date_from === null, 'an undated row with no year');
+  assert.equal(row.label, 'Con thứ 1 ra đời', 'the usual label without a name by order');
+  const g = L.deriveLifeEvents('P', fam, { visible: (d) => d.name !== 'Ẩn Năm', today: TODAY }).find((r) => r.priv);
+  assert.ok(g && g.undated && g.label === 'Con thứ 1 ra đời', 'the guest sees a privacy card in the same place');
   assert.equal(rows.some((r) => r.estimated), false);
   const own = L.estimatedLifeRows('C', { conflict: false, bornKnown: false, diedKnown: false, born: [1905, 1915], died: null, bornBasis: ['x'], diedBasis: [] }, []);
   assert.deepEqual(own.map((r) => r.type), ['sinh'], 'the person\'s own estimate is still shown on that person');
