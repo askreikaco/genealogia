@@ -650,6 +650,25 @@
         "test/e2e/totien-section.test.js"
       ]
     },
+    "life-kids-private": {
+      "paths": [
+        "web/js/events-life.js",
+        "web/js/events-ui.js",
+        "web/js/privacy-copy-vi.js",
+        "web/js/ui.js",
+        "web/js/app.js",
+        "web/app.css",
+        "test/e2e/_pledge.js",
+        "test/e2e/_form-mock.js",
+        "test/e2e/life-kids-private.test.js"
+      ],
+      "e2e": [
+        "test/e2e/life-kids-private.test.js",
+        "test/e2e/quick-chips.test.js",
+        "test/e2e/events*.test.js",
+        "test/e2e/no-touching.test.js"
+      ]
+    },
     "quick-chips": {
       "paths": [
         "web/js/ui.js",

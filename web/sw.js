@@ -83,7 +83,7 @@ const SHELL = [
   '/js/ui.js',
   '/js/person-item.js',
   '/js/hidden.js',
-  '/js/privacy-copy-vi.js',
+  '/js/privacy-copy-vi.js', '/js/privacy-notice-vi.js',
   '/js/living-vis.js', '/js/living-vis-vi.js',
   '/js/domain-card.js', '/js/domain-vi.js',
   '/js/links.js', '/js/links-vi.js', '/js/fed-links.js', '/js/fed-links-vi.js',

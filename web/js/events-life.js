@@ -97,9 +97,25 @@ export function deriveLifeEvents(personId, persons, { rel = null, eventsOf = () 
     }
   }
   // descendants: children (birth, marriage, death), grandchildren (birth)
+  // A child or grandchild hidden for privacy (a living person, not visible): the birth row stays as a privacy card, with
+  // no name and no details. The year: publicView sends a hidden living person with no born field, so the year is private
+  // and the card is undated (no year = undated, sorted in the undated part). A year the viewer can read places it.
+  // A visible child or grandchild with no recorded birth year: an undated row (members see the same count a guest sees).
+  const nob = (group, label, cid) => out.push({ id: `d:${group}:sinh:${cid}:nobirth`, derived: true, group, type: 'sinh', person_id: cid, label,
+    date_kind: null, date_from: null, date_to: null, place: '', undated: true, nobirth: true });
+  const priv = (group, label, cid, ev) => {
+    const iso = ev && ev.date_from ? ev.date_from : null;
+    out.push({ id: `d:${group}:sinh:${cid}:${iso || 'nodate'}`, derived: true, group, type: 'sinh', person_id: null, label,
+      date_kind: iso ? (ev.date_kind || 'exact') : null, date_from: iso, date_to: null, place: '', priv: true, undated: !iso });
+  };
+  let childNo = 0;
   for (const cid of R.children(personId)) {
     const cd = persons.get(cid); if (!cd) continue;
-    add('desc', 'sinh', `Con ${nm(cd)} ra đời`, cid, birthEv(cd));
+    childNo += 1;
+    if (!visible(cd)) {
+      priv('desc', `Con thứ ${Number(cd.thu) || childNo} ra đời`, cid, birthEv(cd));
+    } else if (birthEv(cd)) add('desc', 'sinh', `Con ${nm(cd)} ra đời`, cid, birthEv(cd));
+    else nob('desc', `Con thứ ${Number(cd.thu) || childNo} ra đời`, cid);
     add('desc', 'mat', `Con ${nm(cd)} mất`, cid, deathEv(cd));
     const wed = (eventsOf(cid) || []).find((e) => e.type === 'cuoi' && e.date_from && !e.derived);
     if (wed) add('desc', 'cuoi', `Con ${nm(cd)} kết hôn`, cid, wed);
@@ -107,7 +123,11 @@ export function deriveLifeEvents(personId, persons, { rel = null, eventsOf = () 
     for (const gid of R.children(cid)) {
       const gd = persons.get(gid); if (!gd) continue;
       const gb = birthEv(gd);
-      add('desc', 'sinh', `Cháu ${nm(gd)} ra đời · con của ${nm(cd)}`, gid, gb && { ...gb, name: `${nm(gd)} · con của ${nm(cd)}` });
+      if (!visible(gd)) { priv('desc', 'Cháu ra đời', gid, gb); continue; }
+      if (!gb) { nob('desc', 'Cháu ra đời', gid); continue; }
+      // a visible grandchild of a hidden child: the parent's name is private, so the label drops "con của"
+      const via = visible(cd) ? ` · con của ${nm(cd)}` : '';
+      add('desc', 'sinh', `Cháu ${nm(gd)} ra đời${via}`, gid, gb && { ...gb, name: `${nm(gd)}${via ? ' · con của ' + nm(cd) : ''}` });
     }
   }
 
@@ -124,7 +144,7 @@ export function deriveLifeEvents(personId, persons, { rel = null, eventsOf = () 
 
 // Three or more grandchildren born in the same year: one row "N cháu ra đời" (names on expand), at the first one's place.
 function collapseGrandchildren(rows) {
-  const isG = (r) => r.group === 'desc' && r.type === 'sinh' && r.label.startsWith('Cháu ');
+  const isG = (r) => r.group === 'desc' && r.type === 'sinh' && !r.priv && r.date_from && r.label.startsWith('Cháu ');
   const byYear = new Map();
   for (const r of rows) if (isG(r)) { const y = yearOf(r.date_from); byYear.set(y, [...(byYear.get(y) || []), r]); }
   const made = new Map();
@@ -175,6 +195,7 @@ function inLifetime(rows, me, { today, stored }) {
   const w = lifeWindow(me, { today, events: [...stored, ...rows.filter((r) => r.group !== 'self')] });
   return rows.filter((r) => {
     if (r.group === 'self' && (r.type === 'sinh' || r.type === 'mat')) return true;
+    if (r.undated) return true; // a birth with no year (hidden, or no recorded year): the undated part
     const x = eventDays(r); if (x === null) return false;
     return (w.from === null || x >= w.from) && (w.to === null || x <= w.to);
   });

@@ -1186,3 +1186,10 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .g3-compose{display:grid;gap:var(--sp-2)}
 .g3-compose textarea{width:100%;min-height:var(--sz-field)}
 .g3-pick{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0;max-height:var(--sz-dialog);overflow:auto}
+
+/* Redaction bar: a hidden person's name place (censored-document look). Fixed width; no text inside. Shared with the private-label PR. */
+.redact{display:inline-flex;align-items:center;justify-content:center;width:calc(var(--sz-field) * 3);max-width:100%;height:var(--sz-icon);margin:var(--sp-2) 0;border-radius:var(--r-icon);background:var(--c-layer-2);color:var(--c-text-2)}
+.redact svg{fill:currentColor}
+.redact.redact-yr{width:calc(var(--sz-icon) * 2);height:var(--sz-icon);margin:0}
+.rel.priv .priv-txt{margin:var(--sp-2) 0 0}
+.rel.priv .priv-cta{color:var(--c-accent);font-weight:600}

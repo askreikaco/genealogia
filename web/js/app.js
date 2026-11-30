@@ -917,7 +917,7 @@ function lifeBodyHtml(p) {
   const shown = rows.filter((r) => tlMatch(r, f, nameOf));
   const span = rows.some((r) => r.age && r.age.years >= 70);
   const direct = evDirect(fam);
-  const list = shown.length ? tlList(shown, { nameOf, canEdit: true, editLbl: direct ? 'Sửa' : 'Góp ý', span, personHref: (pid) => hf('person/' + pid), selfId: p.id, estSave: direct })
+  const list = shown.length ? tlList(shown, { nameOf, canEdit: true, editLbl: direct ? 'Sửa' : 'Góp ý', span, personHref: (pid) => hf('person/' + pid), selfId: p.id, estSave: direct, priv: { signedIn: S.signedIn(), joinHref: hf('join'), loginHref: `/api/auth/google?next=${fam === 'duong' ? 'join' : `/${fam}/join`}` } })
     : emptyState(f.photo ? 'Chưa có sự kiện nào có ảnh.' : 'Không có sự kiện nào khớp.');
   const tags = ltags(tlTags(f));
   const nh = shown.filter((r) => r.e.group === 'hist').length;

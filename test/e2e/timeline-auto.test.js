@@ -95,7 +95,7 @@ test('the grandfather timeline shows the automatic rows: birth (941), spouse dea
     assert.equal(find(/Vợ Bà Vợ Tự mất/).length, 1, 'spouse death row');
     assert.match(find(/Vợ Bà Vợ Tự mất/)[0], /1000/);
     assert.equal(find(/1005 .*Bản thân tự động Mất/).length, 1, 'own death row');
-    assert.equal(find(/Con Trai Tự ra đời/).length, 0, 'the child has no recorded birth year: no row (relatives get no estimate)');
+    assert.equal(find(/Con thứ 1 ra đời/).length, 1, 'the child has no recorded birth year: an undated row with Chưa rõ năm sinh (the same count a guest sees)');
     const grand = find(/Cháu Tự ra đời · con của Con Trai Tự/);
     assert.equal(grand.length, 1, 'grandchild birth row');
     assert.match(grand[0], /1000/); assert.match(grand[0], /tự động/);
