@@ -124,6 +124,8 @@ test('offline: a branch opened once still shows its people with no connection', 
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#main')?.innerText.includes('Lâm Văn Hai E2E'), null, { timeout: 15000 });
     await seq(page, 800); // the device cache is written after the pull
+    // the service worker must control this page before the network goes away: a worker still installing (a slow CI shard) leaves the reload with no cache
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30000 });
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#main')?.innerText.includes('Lâm Văn Hai E2E'), null, { timeout: 15000 });
