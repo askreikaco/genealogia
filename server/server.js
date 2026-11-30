@@ -13,6 +13,9 @@ const BRN = require('./branch-routes'); // branch trees by reference (reads, ops
 const { RelError, readRel, withRel, applyRelOp, isTable, LEGACY } = REL;
 const succession = require('./succession');
 const mail = require('./mail');
+const INV = require('./invite-rules'); // per-person invite links (migration 065)
+const INVITES = require('./invites');
+const QR = require('qrcode');
 const ACC = require('./accounts');
 const mountElder = require('./elder-routes').mount;
 const T = require('./mail-templates');
@@ -1412,6 +1415,71 @@ app.post('/api/members/invite', need('admin'), H(async (req, res) => {
   await doInvite(w, f, req.body?.email, req.body?.role || 'member');
   res.json({ ok: true });
 }));
+
+// ---- per-person invite links (migration 065; invite-rules.js, invites.js). The token travels only in a POST body or in
+// the #/moi/<token> hash, which the browser never sends: never in a URL query or a log line. Admins create and revoke; a
+// signed-in Google account redeems. Peek and redeem are rate-limited per client IP.
+const invitePeek = INV.peekLimiter();
+const inviteRedeem = INV.redeemLimiter();
+const inviteLimited = (lim, req, res) => {
+  const h = lim.hit(req.ip || 'none');
+  if (h.ok) return false;
+  res.set('Retry-After', String(h.retryAfterSec)); res.status(429).json({ error: 'Quá nhiều yêu cầu. Thử lại sau ít phút.' });
+  return true;
+};
+const inviteErr = (fn) => async (req, res) => {
+  try { await fn(req, res); } catch (e) { if (e instanceof INVITES.InviteRefuse) throw new HttpError(e.status, e.message); throw e; }
+};
+// The audit line goes to the account that acted (account_events). It never carries the token.
+async function inviteAudit(req, kind, detail) {
+  const aid = readSession(req)?.aid; if (!aid) return;
+  await ACC.event(pool, aid, kind, detail, req).catch((e) => console.error('invite audit', e.message));
+}
+app.post('/api/invites', need('admin'), H(inviteErr(async (req, res) => {
+  const f = await famOf(req); const w = await who(req, f.id);
+  const p = INV.parseCreate(req.body);
+  if (p.error) throw new HttpError(400, p.error);
+  const { id, token, row } = await INVITES.createInvite(pool, f, { ...p.value, actor: actorName(w), now: Date.now() });
+  await inviteAudit(req, 'family_invite_create', { family: f.id, label: p.value.label, role: p.value.role, id });
+  const url = INV.linkFor(mail.publicUrl(), token); // shown once: the page keeps it for the sheet, nothing stores it
+  const qr_svg = await QR.toString(url, INV.QR_OPTS);
+  res.set('Cache-Control', 'no-store');
+  res.json({ ok: true, id, url, qr_svg, invite: { ...row, id, status: 'active', status_label: INV.STATUS_LABEL.active } });
+})));
+app.get('/api/invites', need('admin'), H(async (req, res) => {
+  const f = await famOf(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ items: await INVITES.listInvites(pool, f.id, Date.now()), family: f.id });
+}));
+app.post('/api/invites/:id/revoke', need('admin'), H(inviteErr(async (req, res) => {
+  const f = await famOf(req); const w = await who(req, f.id);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) throw new HttpError(404, 'Không tìm thấy liên kết này.');
+  const row = await INVITES.revokeInvite(pool, f.id, id, actorName(w));
+  await inviteAudit(req, 'family_invite_revoke', { family: f.id, label: row.label, role: row.role, id });
+  res.json({ ok: true });
+})));
+// The guest page: family name, label, role and status of a link. Nothing else (no members, no email).
+app.post('/api/invites/peek', H(async (req, res) => {
+  if (inviteLimited(invitePeek, req, res)) return;
+  const info = await INVITES.inviteInfo(pool, req.body?.token, Date.now());
+  if (!info) throw new HttpError(404, INV.GONE_MSG);
+  const em = (await emblemFlags(info.family_id)).get(info.family_id) || { has_emblem: false, emblem_v: 0 };
+  res.set('Cache-Control', 'no-store');
+  // fam: the family id (the client builds its links from it); name, han and the emblem flags are all the guest sees
+  res.json({ fam: info.family_id, family: info.family_name, han: info.han, has_emblem: !!em.has_emblem, emblem_v: em.emblem_v || 0,
+    slug: info.slug, label: info.label, role: info.role, status: info.status });
+}));
+// Redeem for the signed-in Google account: a membership with the link's role, uses + 1 (invites.js).
+app.post('/api/invites/redeem', H(inviteErr(async (req, res) => {
+  if (inviteLimited(inviteRedeem, req, res)) return;
+  const s = readSession(req);
+  if (!s || !s.email || s.dev) throw new HttpError(401, 'Đăng nhập bằng Google để nhận lời mời.');
+  const out = await INVITES.redeemInvite(pool, req.body?.token, { email: s.email, name: s.name, now: Date.now() });
+  if (!out.already) await inviteAudit(req, 'family_invite_accept', { family: out.slug, label: out.label, role: out.role });
+  res.set('Cache-Control', 'no-store');
+  res.json(out);
+})));
 
 // ---- families (see migrations/008). Visibility: public = listed and open; link = open by slug only (never listed
 // unless the account is a member); private = members only, everywhere. ----

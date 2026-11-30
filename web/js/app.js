@@ -30,6 +30,7 @@ import { formatSid, normalizeSid, SID_HELP } from './shortid.js';
 import { relSection, pedigreeHtml, relWire, setNewPersonHandler, relTable, addNewRelated } from './relui.js';
 import { parseSmartDate, fullDate, yearOf as yrOf, smartText, cmpDate, lunarOf, yearOfData, inferThuBase, suggestGen, suggestThu, hanNameError } from './formrules.js';
 import * as SUC from './succession.js';
+import * as INV from './invite.js'; // per-person invite links (Thành viên & quyền, #/moi/<token>)
 import * as CLM from './claim.js';
 import * as elder from './elder.js';
 import * as LK from './links.js';
@@ -96,7 +97,7 @@ const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // Views that are not about one family: no family prefix in the hash, no follow bar, no family in the preferences.
-const NO_FAM = ['tai-khoan', 'dang-nhap-2fa', 'offer', 'trusted', 'lap-gia-pha', 'cach-goi', 'ho', 'nhan-quan-ly'];
+const NO_FAM = ['tai-khoan', 'dang-nhap-2fa', 'offer', 'trusted', 'lap-gia-pha', 'cach-goi', 'ho', 'nhan-quan-ly', 'moi'];
 let M = withEst(build());
 // Mở hết / Đóng hết state is per visit: sessionStorage. A reload is a fresh visit (3 generations); the old localStorage copy is dropped.
 const visitReload = (() => { try { return performance.getEntriesByType('navigation')[0]?.type === 'reload'; } catch { return false; } })();
@@ -204,7 +205,9 @@ const chiName = (n) => { const w = String(n || '').trim().split(/\s+/); const re
 // "họ Dương", "họ Võ", … for a person's own family (married-in labels: Rể/Dâu họ …).
 const hoOf = (p) => { const n = S.familyName((p && p.fam) || S.curFamily()) || ''; return /^họ\s/i.test(n) ? 'họ ' + n.replace(/^họ\s+/i, '') : 'họ ' + n; };
 const inLaw = (p) => `${p.data.sex === 'm' ? 'Rể' : 'Dâu'} ${hoOf(p)}`;
-const hf = (p) => { const f = S.curFamily(); return '#' + (f === 'duong' || /^login/.test(p) ? '' : '/' + f + '/') + p; };
+// Links into a family: famHrefOf(family id, page). hf() is the same for the family on screen. Every family link goes through here.
+const famHrefOf = (f, p) => '#' + (f === 'duong' || /^login/.test(p) ? '' : '/' + f + '/') + p;
+const hf = (p) => famHrefOf(S.curFamily(), p);
 // Link to a row's own family: in "Tất cả" every row names its family, elsewhere the current one is used.
 const ph = (p, path) => (S.isAll() ? `#/${p.fam || 'duong'}/${path}` : hf(path));
 // 2+ families in scope: family chips, the Dòng họ filter and the family picker. One family: none of them.
@@ -314,6 +317,8 @@ new MutationObserver(() => { if (main.querySelector('h1:not(.keep)')) stripTitle
 // #[/family]/view/arg?query. Old hashes (no family) are the default family, duong. '/tat-ca/' = all families in scope.
 function route() {
   let raw = location.hash.slice(1); let fam = 'duong';
+  const mo = /^\/?moi(?:\/(.*))?$/.exec(raw); // an invite link: #/moi/<token> (no family in the path; the token is not decoded)
+  if (mo) return { view: 'moi', arg: mo[1] || '', qs: new URLSearchParams(), fam };
   const fm = /^\/([a-z0-9-]{1,60})(?:\/(.*))?$/.exec(raw);
   if (fm) { raw = fm[2] || ''; fam = fm[1]; } // 'tat-ca' = all families in scope
   const qi = raw.indexOf('?'); const [view, arg] = (qi < 0 ? raw : raw.slice(0, qi)).split('/');
@@ -400,7 +405,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -1878,6 +1883,7 @@ function members() {
     ${fpanel(`${multiHere() ? `<label>Dòng họ${famSelect('mfamp2', mst.fam, famsHere())}</label>` : ''}<fieldset class="fset"><legend>Vai trò</legend>${[['', 'Tất cả'], ...ROLE_DESC.slice(0, n - 1)].map(([v, l]) => `<label class="radio"><input type="radio" name="mrole" value="${v}" ${mst.role === v ? 'checked' : ''}> ${ROLE_LBL[v] || l}</label>`).join('')}</fieldset>`)}
     ${mst.fam && multiHere() ? ltags([['fam', 'Dòng họ: ' + S.familyLabel(mst.fam)]]) : ''}
     <div id="mbody"><p class="sub pad">Đang tải…</p></div>
+    <section id="invbox" class="stack"></section>
     ${card(`${calmRow({ href: hf('vai-tro'), title: 'Vai trò và quyền', dense: true })}`)}
     ${S.isAll() ? '' : '<div id="mthr"></div>'}`;
   setUntag((k) => { if (k === '*' || k === 'role') mst.role = ''; if (k === '*' || k === 'fam') mst.fam = ''; render(); });
@@ -1890,7 +1896,7 @@ async function loadMembers() {
   try {
     const got = await Promise.all(famsFor('members').map((f) => S.listMembers(f).then((j) => ({ f, j }))));
     membersData = { items: got.flatMap(({ f, j }) => j.items.map((m) => ({ ...m, fam: f }))) };
-    paintMembers(); refreshSugCount(true);
+    paintMembers(); refreshSugCount(true); loadInviteBox();
   }
   catch (e) { if ($('#mbody')) $('#mbody').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -1916,6 +1922,17 @@ function roleDialog(m) {
     <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn">Lưu</button></div>`,
     async (f) => { await S.setMemberRole(m.id, f.get('mrs'), m.fam); loadMembers(); });
 }
+// Per-person invite links: the sheet and the list use the family the page shows (or the first one in "Tất cả").
+function inviteLinkDialog() {
+  const fams = famsHere().map((f) => ({ id: f, name: S.familyName(f) }));
+  if (fams.length) INV.createInviteSheet({ fams, def: mst.fam || fams[0].id, onDone: loadInviteBox });
+}
+// The list follows the family filter when one is picked; otherwise every family the admin manages, grouped by family.
+function loadInviteBox() {
+  const box = $('#invbox'); if (!box || !canAdminHere()) return;
+  const ids = mst.fam ? [mst.fam] : famsHere();
+  if (ids.length) INV.loadInvites(box, ids.map((f) => ({ id: f, name: S.familyName(f) })));
+}
 function inviteDialog() {
   const fams = famsHere(); const def = mst.fam || fams[0];
   const famField = multiHere() ? `<label class="fld">Dòng họ<select name="fam">${fams.map((f) => `<option value="${esc(f)}" ${f === def ? 'selected' : ''}>${esc(S.familyName(f))}</option>`).join('')}</select></label>` : '';
@@ -1934,7 +1951,7 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'mfamp2') { mst.fam = e.target.value; e.target.closest('dialog')?.close(); render(); }
 });
 main.addEventListener('click', async (e) => {
-  if (e.target.closest('#minv')) return inviteDialog();
+  if (e.target.closest('#minv')) return popMenu(e.target.closest('#minv'), [['Mời qua email', () => inviteDialog()], ['Tạo liên kết mời', () => inviteLinkDialog()]], '', { title: 'Mời thành viên' });
   const mm = e.target.closest('[data-mmenu]');
   if (mm) { const m = memberById(mm.dataset.mmenu); if (m) popMenu(mm, [['Đổi vai trò', () => roleDialog(m)], dangerItem('Gỡ khỏi họ', () => confirmDanger({ title: `Gỡ ${m.name || m.email} khỏi họ?`, lose: 'Người này không còn đăng nhập được với quyền thành viên.', restore: 'Có thể mời lại sau.', confirm: 'Gỡ khỏi họ', onConfirm: async () => { await S.removeMember(m.id, m.fam); loadMembers(); } }))]); return; }
   const pro = e.target.closest('[data-g2-promote]'); // G2: a manager invites the member as Biên tập viên (the suggestion's button)

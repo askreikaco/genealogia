@@ -586,6 +586,12 @@ export const rejectMember = (id, f = curFam) => jfetch(`/api/members/${id}/rejec
 export const setMemberRole = (id, role, f = curFam) => jfetch(`/api/members/${id}/role?${famQ(f)}`, 'POST', { role });
 export const removeMember = (id, f = curFam) => jfetch(`/api/members/${id}/remove?${famQ(f)}`, 'POST', {});
 export const inviteMember = (email, role, f = curFam) => jfetch('/api/members/invite?' + famQ(f), 'POST', { email, role });
+// Per-person invite links (server: /api/invites, invite-rules.js). The token is only in the link; the server never returns it again.
+export const createInvite = (body, f = curFam) => jfetch('/api/invites?' + famQ(f), 'POST', body);
+export const listInvites = (f = curFam) => jfetch('/api/invites?' + famQ(f));
+export const revokeInvite = (id, f = curFam) => jfetch(`/api/invites/${Number(id)}/revoke?` + famQ(f), 'POST', {});
+export const peekInvite = (token) => jfetch('/api/invites/peek', 'POST', { token });
+export const redeemInvite = (token) => jfetch('/api/invites/redeem', 'POST', { token });
 
 // Anonymous suggestions (no sign-in). Editors review them on the "Duyệt đóng góp" page.
 // Returns {ok, id, receipt}: the caller keeps the receipt on this device (addReceipt).

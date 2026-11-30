@@ -1245,3 +1245,13 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .redact.redact-yr{width:calc(var(--sz-icon) * 2);height:var(--sz-icon);margin:0}
 .rel.priv .priv-txt{margin:var(--sp-2) 0 0}
 .rel.priv .priv-cta{color:var(--c-accent);font-weight:600}
+/* Per-person invite links (invite.js): the QR under the link, the guest page (crest, name, the sign-in button: full
+   width on phone, fluid and capped at 320px on desktop, 48px tall), and the grouped lists. */
+.inv-qr{display:grid;justify-items:center;margin-block:var(--sp-5)}
+.inv-qr svg{width:min(100%,var(--qr-size));height:auto}
+.inv-note{margin-block:var(--sp-4)}
+.inv-head{display:flex;align-items:center;gap:var(--sp-4)}
+.inv-fam{font-weight:600}
+.btn.inv-go{display:flex;justify-content:center;width:100%;height:var(--tap-h);box-sizing:border-box}
+:root[data-layout="desk"] .btn.inv-go,:root[data-layout="wide"] .btn.inv-go{width:100%;max-width:var(--inv-go-max)}
+.inv-group{margin-block-start:var(--sp-5)}

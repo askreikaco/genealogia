@@ -77,6 +77,7 @@ const SHELL = [
   '/js/addflow.js',
   '/js/store.js',
   '/js/succession.js',
+  '/js/invite.js',
   '/js/claim.js',
   '/js/claim-vi.js', '/js/gov-vi.js', '/js/gov-g2.js', '/js/gov-g3.js', '/js/pledge.js', '/js/watch.js',
   '/js/treechart.js',

@@ -34,6 +34,27 @@
         "test/e2e/no-touching.test.js"
       ]
     },
+    "invite-links": {
+      "paths": [
+        "server/invite-rules.js",
+        "server/invites.js",
+        "server/migrations/065_family_invites.sql",
+        "server/server.js",
+        "server/test/invite-rules.test.js",
+        "server/test/invites.test.js",
+        "web/js/invite.js",
+        "web/js/store.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/tokens.css",
+        "web/sw.js",
+        "test/e2e/invite-links.test.js"
+      ],
+      "e2e": [
+        "test/e2e/invite-links.test.js",
+        "test/e2e/no-touching.test.js"
+      ]
+    },
     "family-settings-tabs": {
       "paths": [
         "web/js/app.js",
