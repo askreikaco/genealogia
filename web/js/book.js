@@ -135,10 +135,10 @@ function itemHtml(it) {
   switch (it[0]) {
     case 1: return entryHtml(it[1], it[2], it[3], it[4]);
     case 2: return `<div class="genh">${T('genLabel')} ${it[1]}</div>`;
-    case 3: { const d = P(it[1]); const pa = P(it[2]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(rank(d))} ${esc(d.name)}</span> <span class="mut">· ${T('gensWord')} ${d.gen} · ${esc(relOf(pa, d.sex))}</span></span><i></i><b>${esc(it[3])}</b></div>`; }
+    case 3: { const d = P(it[1]); const pa = P(it[2]); if (!d) return ''; return `<div class="ie"><span>${esc(rank(d))} ${esc(d.name)} <span class="mut">· ${T('gensWord')} ${d.gen} · ${esc(relOf(pa, d.sex))}</span></span><i></i><b>${esc(it[3])}</b></div>`; }
     case 4: return `<div class="il">${esc(it[1])}</div>`;
-    case 5: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(d.name)}</span>${d.sid ? ` <span class="pcode sid">${esc(formatSid(d.sid))}</span>` : ''}</span><i></i><b>${it[2] != null ? `<a class="xr" href="#${anc(it[3] || it[1])}">${it[2]}</a>` : '–'}</b></div>`; }
-    case 6: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(rank(d))} ${esc(d.name)}</span>: <span class="ie-why">${esc(d.verify)}</span></span><i></i><b>${it[2] ?? ''}</b></div>`; }
+    case 5: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span>${esc(d.name)}${d.sid ? ` <span class="pcode sid">${esc(formatSid(d.sid))}</span>` : ''}</span><i></i><b>${it[2] != null ? `<a class="xr" href="#${anc(it[3] || it[1])}">${it[2]}</a>` : '–'}</b></div>`; }
+    case 6: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><b>${esc(rank(d))} ${esc(d.name)}</b>: ${esc(d.verify)}</span><i></i><b>${it[2] ?? ''}</b></div>`; }
     default: return '';
   }
 }

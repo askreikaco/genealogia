@@ -323,7 +323,7 @@ export function evEditorHtml(item = {}, { people = [], persons = [], id = '', pa
       <label class="fld">${esc(GOVV.reason_label)}<input data-reason maxlength="200" autocomplete="off" placeholder="${esc(GOVV.reason_ph)}"></label>`,
       discHasValue([v.lunar, v.place_new, people, item.photos || [], item.sources || []]), { disc: true })}
     <p class="err" data-evx-err role="alert" hidden></p>
-    <div class="row end evx-acts${page ? ' fp-bar' : ''}"><button type="button" class="btn gh" data-evx-cancel>Hủy</button><button type="button" class="btn" data-evx-save>Lưu sự kiện</button></div>
+    <div class="row end evx-acts${page ? ' fp-bar' : ''}"><button type="button" class="btn" data-evx-save>Lưu sự kiện</button><button type="button" class="btn gh" data-evx-cancel>Hủy</button></div>
   </div>`;
 }
 const personChip = (pid, persons) => { const p = persons.find((x) => x.id === pid); return tag(esc(p ? p.name : pid), { kind: 'person', x: true, attrs: `data-pid="${esc(pid)}"` }); };

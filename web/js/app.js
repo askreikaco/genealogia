@@ -721,7 +721,7 @@ function person(id) {
    ${estHeadHtml(p)}
    <div data-g3-status></div>
    <div class="kpis">${[['Mất', d.died || (d.death_lunar ? d.death_lunar + ' ÂL' : '—'), 'c2'], ['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', ks.length, 'c5'], ['Cháu chắt', M.desc(sp ? sp.id : id) - ks.length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
-   <div class="row acts2"><div class="acts2-go">${gioOf(d) ? followBar(p) : ''}<button class="btn sm" data-act="${S.isEditor() ? 'edit' : 'suggest'}" data-id="${id}">${icon('pencil')}Sửa</button></div><button class="ib" data-menu="${id}" data-menu-ctx="prof" aria-label="Thêm thao tác">⋯</button></div>
+   <div class="row acts2"><div class="acts2-go"><button class="btn sm" data-act="${S.isEditor() ? 'edit' : 'suggest'}" data-id="${id}">${icon('pencil')}Sửa</button>${gioOf(d) ? followBar(p) : ''}</div><button type="button" class="btn ter sm" data-menu="${id}" data-menu-ctx="prof" aria-label="Thêm tùy chọn" title="Thêm tùy chọn">${cic('more', 16)}</button></div>
    <div data-prof-claim></div>
    ${profTabsHtml()}
    ${profBody(p, { groups, id, d })}${profTab === 'info' ? '<div data-gal-slot></div>' : ''}${profTab === 'info' ? GG3.threadSectionHtml() : ''}`; // G3: Thảo luận section (gov-g3.js)
@@ -1326,7 +1326,8 @@ function toggleFollow(id) { const f = [...follows()]; const i = f.indexOf(id); i
 const calUrl = (ids) => `${location.origin}/lich.ics${ids && ids.length ? '?ids=' + ids.join(',') : ''}`;
 function followBar(p) {
   const on = isFollow(p.id);
-  return `<button type="button" class="btn ${on ? '' : 'ter'} sm" data-follow="${p.id}" aria-pressed="${on}">${on ? '★ Đang theo dõi' : '☆ Theo dõi'}</button>`;
+  // secondary always: the page's main action (Sửa) is the one primary button; the state is in the star and aria-pressed
+  return `<button type="button" class="btn ter sm" data-follow="${p.id}" aria-pressed="${on}">${on ? '★ Đang theo dõi' : '☆ Theo dõi'}</button>`;
 }
 function soonBanner() {
   const f = follows(); if (!f.length) return '';
@@ -1855,7 +1856,7 @@ function paintMembers() {
     ${pend.map((m) => `${card(`${chipOf(m.fam)}<div class="pq-h"><div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)} · gửi ${sinceDate(m.created_at)}</span></div></div>
       <p class="claim">${claimText(m)}</p>
       <label class="fld">Vai trò khi duyệt ${roleSelect('mrl-' + m.id, 'member', m.fam)}</label>
-      <div class="row end"><button class="btn ter sm" type="button" data-mact="reject" data-id="${m.id}" data-fam="${esc(m.fam)}">Từ chối</button><button class="btn sm" type="button" data-mact="approve" data-id="${m.id}" data-fam="${esc(m.fam)}">Duyệt</button></div>`, { tag: 'article', cls: 'hl pq' })}`).join('')}`, { variant: 'members', id: 'h-pend' }) : ''}
+      <div class="row end"><button class="btn sm" type="button" data-mact="approve" data-id="${m.id}" data-fam="${esc(m.fam)}">Duyệt</button><button class="btn ter sm" type="button" data-mact="reject" data-id="${m.id}" data-fam="${esc(m.fam)}">Từ chối</button></div>`, { tag: 'article', cls: 'hl pq' })}`).join('')}`, { variant: 'members', id: 'h-pend' }) : ''}
     ${section(`Thành viên (${act.length})`, `${card(`${act.map((m) => `<div class="li mrow">${chipOf(m.fam)}<div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)}${m.person_name ? ' · đã gắn với ' + esc(m.person_name) : ''}</span></div>${roleTag(m.role)}
       ${canMenu(m) ? `${iconButton({ icon: 'more', label: `Tùy chọn cho ${m.name || m.email}`, attrs: `data-mmenu="${m.id}"` })}` : ''}</div>${GG2.editorSuggestRow({ ...m, fam: m.fam })}`).join('') || emptyState('Không có thành viên nào khớp.')}`, { cls: 'mem-list' })}`, { variant: 'members', id: 'h-mem' })}`;
 }
@@ -1950,7 +1951,7 @@ function join() {
       <div id="jrelw" class="fs-lead" hidden><label class="fld">Quan hệ với người đã chọn <select name="rel">${RELS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label></div>
       <p class="sub fs-lead">Thành viên dòng họ sẽ xem yêu cầu này để duyệt. Thông tin riêng tư chỉ mở sau khi được duyệt.</p>
       <p class="err fs-lead" id="jerr" hidden></p>
-      <div class="row btw fs-lead"><button type="button" class="btn gh" id="jback">Quay lại</button><button class="btn" type="submit">Gửi yêu cầu</button></div>
+      <div class="row btw fs-lead"><button class="btn" type="submit">Gửi yêu cầu</button><button type="button" class="btn gh" id="jback">Quay lại</button></div>
     </form>`;
   const form = $('#jform'); let pick = null; // a person id, 'none', or null
   const paint = () => {
@@ -3101,8 +3102,8 @@ function formPage(arg) {
     </form>
     <div class="fp-bar" role="toolbar" aria-label="Thao tác">
       <span class="fp-status" id="fpstat" role="status" aria-live="polite"></span>
-      <button type="button" class="btn gh" data-fp-cancel>Hủy</button>
       <button type="submit" form="fpform" class="btn" id="fpsave">${esc(saveLbl)}</button>
+      <button type="button" class="btn gh" data-fp-cancel>Hủy</button>
     </div>`;
   const form = $('#fpform');
   discWire(form); // the fold's closed summary follows the fields

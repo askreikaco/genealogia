@@ -37,6 +37,7 @@
   --sz-tile:var(--rk-tile);--sz-tile-sm:var(--rk-tile-sm);--sz-crest-sm:20px;--sz-crest-md:var(--rk-tile);--sz-crest-lg:64px;--r-pill:var(--rk-radius-pill);--r-icon:8px; /* crest and icon sizes are giapha-only (not in DS 0.2.0) */
   --sz-dialog:440px;
   --sz-icon:16px;--sz-icon-lg:20px;
+  --sz-btn:40px; /* button height (small and plain); touch (pointer: coarse) uses the large field size */
   --c-on-color:#fff;--c-shadow:rgba(0,0,0,.3);--shadow-pop:0 2px 6px var(--c-shadow); /* local: DS dark shadow is .8 alpha, giapha pops stay .3 */
   --mono:'IBM Plex Mono',monospace;--c-qr-bg:#fff; --sz-qr:200px; /* QR codes need a light quiet zone in both themes */
   /* surname tiles: today's colours in both themes (= --rk-tile-1..6 light). U2 moves dark to --rk-tile-* (contrast) with screenshots. */
@@ -49,3 +50,4 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 /* Print-only colours for the tree export (app.css .tree-print): black on white whatever the screen theme. */
 @media print { :root { --tp-ink: #161616; --tp-sub: #525252; } }
+@media (pointer: coarse) { :root { --sz-btn:var(--sz-field); } } /* touch: buttons are the large field size */

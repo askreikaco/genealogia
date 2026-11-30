@@ -66,14 +66,20 @@ const contactRow = (c, i, n, owner) => `<div class="succ-row">
 
 function actionRows(st) {
   const h = st.handover; const out = [];
+  // one primary per row: the first of confirm, back, cancel that is open is the main action; the others are tertiary
+  const main = st.can_confirm ? 'confirm' : st.can_back ? 'back' : st.can_cancel ? 'cancel' : '';
+  const cls = (k) => (k === main ? 'btn sm' : 'btn ter sm');
   if (st.can_report) out.push(`<button type="button" class="btn ter sm dng-t" data-succ="report">Báo tin Chủ họ đã khuất</button>`);
-  if (st.can_confirm) out.push(`<button type="button" class="btn sm" data-succ="confirm" data-id="${h.id}">Xác nhận đã khuất</button>`);
-  if (st.can_cancel) out.push(`<button type="button" class="btn sm" data-succ="cancel">Tôi vẫn giữ quyền, hủy việc chuyển</button>`);
+  if (st.can_confirm) out.push(`<button type="button" class="${cls('confirm')}" data-succ="confirm" data-id="${h.id}">Xác nhận đã khuất</button>`);
+  if (st.can_cancel) out.push(`<button type="button" class="${cls('cancel')}" data-succ="cancel">Tôi vẫn giữ quyền, hủy việc chuyển</button>`);
   if (st.can_object) out.push(`<button type="button" class="btn ter sm dng-t" data-succ="object" data-id="${h.id}">Phản đối việc nhận quyền</button>`);
-  if (st.can_back) out.push(`<button type="button" class="btn sm" data-succ="back" data-id="${h.id}">Ủng hộ người xin nhận quyền</button>`);
+  if (st.can_back) out.push(`<button type="button" class="${cls('back')}" data-succ="back" data-id="${h.id}">Ủng hộ người xin nhận quyền</button>`);
   // One entry, two paths (server: claim-rules.routeClaim). The one-liner says which one applies here.
   if (st.can_claim) out.push(`${st.claim_path === 'claim' ? '<p class="sub">Dòng họ không còn Người quản lý đang hoạt động: nộp quan hệ, bằng chứng và một tệp; công khai góp ý 90 ngày. Nếu không ai góp ý, đơn được ghi nhận; có góp ý thì cộng đồng bỏ phiếu.</p>' : ''}<button type="button" class="btn ter sm" data-succ="claim">Xin nhận quyền Chủ họ</button>`);
   if (st.reclaim) out.push(`<button type="button" class="btn ter sm" data-succ="reclaim">Lấy lại quyền Chủ họ (đến ${esc(DAYS_VN(st.reclaim.until))})</button>`);
+  // Carbon order: the primary comes first in the row, the tertiary actions follow
+  const at = main ? out.findIndex((x) => x.includes(`data-succ="${main}"`)) : -1;
+  if (at > 0) out.unshift(out.splice(at, 1)[0]);
   return out.length ? `<div class="succ-acts">${out.join('')}</div>` : '';
 }
 
