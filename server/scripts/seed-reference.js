@@ -12,10 +12,19 @@
 //             QID -> ext.wikidata; src key -> ext.src_ref. Book people carry no dates.
 //   link:   { parent, child } (parent-child, by ref) | { a, b, kind: 'couple' } (spouses, by ref)
 //   emblem (optional): a PNG file next to the spec (family_emblems, the app's emblem image; PNG only, 256 KB at most)
+//   event (optional, person.events): { key, type, date_text, date_cal?, place?, description, source_url }
+//             key: unique per person, a-z0-9- (2-60). Stored as events.legacy_key 'seed:<key>'. The date is read
+//             from date_text by the app's own rules (web/js/events.js parseEventDate). Born/died are NOT events here:
+//             the app derives them from the person's born and died.
+//   story (optional, person.stories): { key, title, body, source_url, kind? ('tom_tat' | 'chuyen', default 'chuyen') }
+//             key as for events (stories.legacy_key 'seed:<key>'). body is plain text (no HTML tags).
+//   A re-run matches a seeded row by (person, key): a changed spec field updates it, otherwise it is skipped. Rows
+//   without a seed key, or written by hand, are never touched or deleted. Both carry history (by 'seed-reference').
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { pathToFileURL } = require('url');
 const { Pool } = require('pg');
 
 const REF_EMAIL = 'reference@giapha.invalid'; // reserved .invalid domain: no person can sign in as it
@@ -68,6 +77,8 @@ function loadSpec(file) {
         if (p.ext.as_written !== undefined && typeof p.ext.as_written !== 'string') throw new Error(`${t.slug}: ${ref} ext.as_written must be a string`);
         if (p.ext.book_gen !== undefined && !Number.isInteger(p.ext.book_gen)) throw new Error(`${t.slug}: ${ref} ext.book_gen must be an integer`);
       }
+      checkSeedItems(`${t.slug}: ${ref}`, p.events, 'event');
+      checkSeedItems(`${t.slug}: ${ref}`, p.stories, 'story');
       refs.add(ref); allRefs.add(ref);
     }
     for (const l of t.links || []) {
@@ -79,11 +90,75 @@ function loadSpec(file) {
   return raw.trees;
 }
 
+// ---- events and stories (sourced, per person) ----------------------------------------------------------------------
+// The app's own rules (web/js/events.js) check each event and story: loaded once, as ESM, from the repo.
+let RULES = null;
+const rules = async () => RULES || (RULES = await import(pathToFileURL(path.resolve(__dirname, '..', '..', 'web', 'js', 'events.js')).href));
+const DATE_CALS = ['vn-lunar', 'cn-lunar', 'japanese', 'hebrew', 'islamic-umalqura', 'text']; // as server/events.js DATE_CALS
+const SEED_KEY = /^[a-z0-9][a-z0-9-]{1,59}$/;
+const HTTPS_URL = /^https:\/\/\S{3,2000}$/;
+const TAG_LIKE = /<\/?[a-zA-Z!][^>]*>/; // a story body is plain text
+const SITE_NAME = { 'www.wikidata.org': 'Wikidata', 'vi.wikipedia.org': 'Wikipedia tiếng Việt' };
+const legacyKey = (key) => `seed:${key}`; // events.legacy_key / stories.legacy_key of a row the seed wrote
+const itemId = (letter, slug, personId, key) => letter + crypto.createHash('sha1').update(`${slug}|${personId}|${key}`).digest('hex').slice(0, 12);
+
+function checkSeedItems(where, list, kind) {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length > 50) throw new Error(`${where}: ${kind}s must be an array of at most 50`);
+  const seen = new Set();
+  for (const it of list) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) throw new Error(`${where}: each ${kind} must be an object`);
+    if (!SEED_KEY.test(it.key || '')) throw new Error(`${where}: ${kind} key "${it.key}" must be a-z 0-9 - (2 to 60 characters)`);
+    if (seen.has(it.key)) throw new Error(`${where}: ${kind} key ${it.key} is repeated`);
+    seen.add(it.key);
+    if (!HTTPS_URL.test(it.source_url || '')) throw new Error(`${where}: ${kind} ${it.key} source_url must be an https link`);
+  }
+}
+const citation = (url) => { const host = new URL(url).host; return { title: SITE_NAME[host] || host, url }; };
+
+// An event as the app stores it (the same fields and checks as POST /api/events). Throws with the reason.
+function buildEvent(R, e, where) {
+  const pr = R.parseEventDate(e.date_text || '');
+  if (!e.date_text || pr.error || !pr.kind) throw new Error(`${where}: date_text "${e.date_text || ''}" is not a date the app reads`);
+  if (!R.EVENT_TYPE_KEYS.includes(e.type)) throw new Error(`${where}: type "${e.type}" is not an event type`);
+  if (typeof e.description !== 'string' || !e.description.trim()) throw new Error(`${where}: description missing`);
+  if (e.date_cal !== undefined && e.date_cal !== null && e.date_cal !== '' && !DATE_CALS.includes(e.date_cal)) throw new Error(`${where}: date_cal "${e.date_cal}" not allowed`);
+  const item = { type: e.type, title: null, date_text: e.date_text.trim(), date_kind: pr.kind, date_from: pr.from, date_to: pr.to || null,
+    lunar: '', date_cal: e.date_cal || null, place: (e.place || '').trim(), place_new: '', description: e.description.trim(),
+    people: [], sources: [citation(e.source_url)], photos: [], is_preferred: true };
+  const err = R.validateEvent(item);
+  if (err) throw new Error(`${where}: ${err}`);
+  return item;
+}
+// A story as the app stores it (the same checks as POST /api/stories), plain text body.
+function buildStory(R, s, where) {
+  const kind = s.kind === undefined ? 'chuyen' : s.kind;
+  if (!['chuyen', 'tom_tat'].includes(kind)) throw new Error(`${where}: kind must be chuyen or tom_tat`);
+  const title = (s.title || '').trim(); const body = (s.body || '').trim();
+  if (!title) throw new Error(`${where}: title missing`);
+  if (!body) throw new Error(`${where}: body missing`);
+  if (TAG_LIKE.test(body) || TAG_LIKE.test(title)) throw new Error(`${where}: body and title are plain text (no HTML tags)`);
+  const item = { kind, title, body, photos: [], people: [], sources: [citation(s.source_url)] };
+  const err = R.validateStory(item);
+  if (err) throw new Error(`${where}: ${err}`);
+  return item;
+}
+// All events and stories of the spec pass the app's checks before any database read (main and the tests call it).
+async function checkSeedContent(trees) {
+  const R = await rules();
+  for (const t of trees) for (const p of t.persons) {
+    const where = `${t.slug}: ${p.ref}`;
+    for (const e of p.events || []) buildEvent(R, e, `${where}: event ${e.key}`);
+    for (const s of p.stories || []) buildStory(R, s, `${where}: story ${s.key}`);
+    if ((p.stories || []).filter((s) => s.kind === 'tom_tat').length > 1) throw new Error(`${where}: one tom_tat (summary) per person`);
+  }
+}
+
 // ---- ids and data --------------------------------------------------------------------------------------------------
 // jsonb returns object keys in its own order: compare with sorted keys, or every re-run looks like a change.
-const canon = (v) => (v && typeof v === 'object' && !Array.isArray(v)
-  ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`
-  : JSON.stringify(v));
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`
+    : JSON.stringify(v));
 // Stable person id: N + ref part + short hash of the tree slug (fits the app's id rule, ^N[0-9a-z-]{6,40}$).
 // A QID gives its lower-case form; a src key gives 'src' + a hash of the key (the colon is not allowed in an id).
 const personId = (ref, slug) => {
@@ -202,8 +277,47 @@ async function planTree(q, t, hasCountry) {
     }
   }
   if (hasCycle(pairs)) plan.conflicts.push('parent-child links form a loop: check the source data');
+
+  // events and stories: matched by (person, key) through legacy_key; a person in conflict has none planned
+  const R = await rules();
+  plan.events = []; plan.stories = [];
+  for (const p of t.persons) {
+    const pid = plan.ids.get(p.ref);
+    if (!pid) continue;
+    for (const e of p.events || []) {
+      const want = buildEvent(R, e, `${t.slug}: ${p.ref}: event ${e.key}`);
+      const cur = (await q.query('select * from events where person_id = $1 and family_id = $2 and legacy_key = $3', [pid, t.slug, legacyKey(e.key)])).rows[0];
+      if (cur) {
+        const changed = EVENT_COLS.filter((k) => canon(cur[k] ?? null) !== canon(want[k] ?? null));
+        plan.events.push({ action: changed.length ? 'update' : 'skip', id: cur.id, personId: pid, key: e.key, want, before: cur });
+      } else {
+        const id = itemId('E', t.slug, pid, e.key);
+        if ((await q.query('select 1 from events where id = $1', [id])).rowCount) plan.conflicts.push(`event ${e.key} of ${p.ref}: id ${id} already used`);
+        plan.events.push({ action: 'create', id, personId: pid, key: e.key, want });
+      }
+    }
+    for (const s of p.stories || []) {
+      const want = buildStory(R, s, `${t.slug}: ${p.ref}: story ${s.key}`);
+      const cur = (await q.query('select * from stories where person_id = $1 and family_id = $2 and legacy_key = $3', [pid, t.slug, legacyKey(s.key)])).rows[0];
+      if (cur) {
+        const changed = STORY_COLS.filter((k) => canon(cur[k] ?? null) !== canon(want[k] ?? null));
+        plan.stories.push({ action: changed.length ? 'update' : 'skip', id: cur.id, personId: pid, key: s.key, want, before: cur });
+      } else {
+        if (want.kind === 'tom_tat' && (await q.query("select 1 from stories where person_id = $1 and family_id = $2 and kind = 'tom_tat' and legacy_key is null", [pid, t.slug])).rowCount) {
+          plan.conflicts.push(`${p.ref} has a summary (tom_tat) not written by the seed: not touched`);
+        }
+        const id = itemId('S', t.slug, pid, s.key);
+        if ((await q.query('select 1 from stories where id = $1', [id])).rowCount) plan.conflicts.push(`story ${s.key} of ${p.ref}: id ${id} already used`);
+        plan.stories.push({ action: 'create', id, personId: pid, key: s.key, want });
+      }
+    }
+  }
   return plan;
 }
+const EVENT_COLS = ['type', 'title', 'date_text', 'date_kind', 'date_from', 'date_to', 'lunar', 'date_cal', 'place', 'place_new', 'description', 'people', 'sources', 'photos', 'is_preferred'];
+const STORY_COLS = ['kind', 'title', 'body', 'sources'];
+const evSummary = (r) => ({ type: r.type, title: r.title || '', date_text: r.date_text || '', place: r.place || '', description: (r.description || '').slice(0, 200) });
+const storySummary = (r) => ({ kind: r.kind, title: r.title || '' });
 
 // ---- writes (apply) ------------------------------------------------------------------------------------------------
 async function ensureAccount(c, plan) {
@@ -243,6 +357,36 @@ async function applyTree(c, plan, t, accountId, hasCountry) {
       }
     }
   }
+  // events and stories: the rows the app writes (one history row each, by the seed); a sourced row keeps its key
+  for (const e of plan.events) {
+    const w = e.want;
+    if (e.action === 'create') {
+      await c.query(`insert into events (id, family_id, person_id, type, title, date_text, date_kind, date_from, date_to, lunar, date_cal, place, place_new, description, people, sources, photos, is_preferred, legacy_key, created_by)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+      [e.id, t.slug, e.personId, w.type, w.title, w.date_text, w.date_kind, w.date_from, w.date_to, w.lunar, w.date_cal, w.place, w.place_new, w.description,
+        JSON.stringify(w.people), JSON.stringify(w.sources), JSON.stringify(w.photos), w.is_preferred, legacyKey(e.key), WHO]);
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'su_kien', null, $2, $3, 'seed')", [e.personId, JSON.stringify(evSummary(w)), WHO]);
+    } else if (e.action === 'update') {
+      await c.query(`update events set type=$2, title=$3, date_text=$4, date_kind=$5, date_from=$6, date_to=$7, lunar=$8, date_cal=$9, place=$10, place_new=$11,
+        description=$12, people=$13, sources=$14, photos=$15, is_preferred=$16, updated_at=now() where id=$1`,
+      [e.id, w.type, w.title, w.date_text, w.date_kind, w.date_from, w.date_to, w.lunar, w.date_cal, w.place, w.place_new, w.description,
+        JSON.stringify(w.people), JSON.stringify(w.sources), JSON.stringify(w.photos), w.is_preferred]);
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'su_kien', $2, $3, $4, 'seed')",
+        [e.personId, JSON.stringify(evSummary(e.before)), JSON.stringify(evSummary(w)), WHO]);
+    }
+  }
+  for (const s of plan.stories) {
+    const w = s.want;
+    if (s.action === 'create') {
+      await c.query('insert into stories (id, family_id, person_id, kind, title, body, photos, people, sources, legacy_key, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        [s.id, t.slug, s.personId, w.kind, w.title, w.body, JSON.stringify(w.photos), JSON.stringify(w.people), JSON.stringify(w.sources), legacyKey(s.key), WHO]);
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'cau_chuyen', null, $2, $3, 'seed')", [s.personId, JSON.stringify(storySummary(w)), WHO]);
+    } else if (s.action === 'update') {
+      await c.query('update stories set kind=$2, title=$3, body=$4, sources=$5, updated_at=now() where id=$1', [s.id, w.kind, w.title, w.body, JSON.stringify(w.sources)]);
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'cau_chuyen', $2, $3, $4, 'seed')",
+        [s.personId, JSON.stringify(storySummary(s.before)), JSON.stringify(storySummary(w)), WHO]);
+    }
+  }
   for (const r of plan.pc) {
     if (r.action !== 'create') continue;
     await c.query("insert into parent_child (family_id, parent_id, child_id, kind, created_by) values ($1, $2, $3, 'ruot', $4) on conflict do nothing", [t.slug, r.p, r.c, WHO]);
@@ -259,6 +403,7 @@ async function main() {
   if (!file) { console.error('usage: node scripts/seed-reference.js <spec.json> [--apply]'); process.exit(2); }
   const apply = flag === '--apply';
   const trees = loadSpec(file);
+  await checkSeedContent(trees);
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const c = await pool.connect();
   const tot = { create: 0, update: 0, skip: 0, conflict: 0 };
@@ -273,12 +418,13 @@ async function main() {
     for (const { t, plan } of plans) {
       const count = (arr) => ({ create: arr.filter((x) => x.action === 'create').length, update: arr.filter((x) => x.action === 'update').length, skip: arr.filter((x) => x.action === 'skip').length, conflict: arr.filter((x) => x.action === 'conflict').length });
       const P = count(plan.persons); const L = count(plan.pc); const C = count(plan.cp);
+      const EV = count(plan.events); const ST = count(plan.stories);
       const E = plan.emblem ? plan.emblem.action : null;
       // TOTAL counts what would be written; a tree with conflicts is written by no run, so it adds its conflicts only
       const writes = plan.conflicts.length ? { create: 0, update: 0, skip: 0 } : {
-        create: P.create + L.create + C.create + (plan.family.action === 'create' ? 1 : 0) + (E === 'create' ? 1 : 0),
-        update: P.update + (plan.family.action === 'update' ? 1 : 0) + (E === 'update' ? 1 : 0),
-        skip: P.skip + L.skip + C.skip + (plan.family.action === 'skip' ? 1 : 0) + (E === 'skip' ? 1 : 0),
+        create: P.create + L.create + C.create + EV.create + ST.create + (plan.family.action === 'create' ? 1 : 0) + (E === 'create' ? 1 : 0),
+        update: P.update + EV.update + ST.update + (plan.family.action === 'update' ? 1 : 0) + (E === 'update' ? 1 : 0),
+        skip: P.skip + L.skip + C.skip + EV.skip + ST.skip + (plan.family.action === 'skip' ? 1 : 0) + (E === 'skip' ? 1 : 0),
       };
       for (const [k, v] of Object.entries({ ...writes, conflict: P.conflict })) tot[k] += v;
       console.log(`\n[${plan.slug}] ${plan.name}${plan.country ? ` (${plan.country})` : ''}`);
@@ -286,6 +432,8 @@ async function main() {
       console.log(`  persons       create ${P.create} | update ${P.update} | skip ${P.skip} | conflict ${P.conflict}`);
       console.log(`  parent_child  create ${L.create} | skip ${L.skip}`);
       console.log(`  couple        create ${C.create} | skip ${C.skip}`);
+      console.log(`  events        create ${EV.create} | update ${EV.update} | skip ${EV.skip}`);
+      console.log(`  stories       create ${ST.create} | update ${ST.update} | skip ${ST.skip}`);
       if (E) console.log(`  emblem        ${E}`);
       for (const w of plan.warnings) console.log(`  WARN ${w}`);
       for (const x of plan.conflicts) console.log(`  CONFLICT ${x}`);
@@ -315,4 +463,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { loadSpec, personData, personId, refKey, mergeExisting };
+module.exports = { loadSpec, checkSeedContent, personData, personId, refKey, mergeExisting, buildEvent, buildStory, legacyKey };

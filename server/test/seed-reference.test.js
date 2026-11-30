@@ -418,3 +418,82 @@ test('an existing person keeps its ext (group, order), tags and source when the 
   assert.deepStrictEqual(merged.ext.tags, ['a', 'tham-khao', 'b']);
   assert.deepStrictEqual([merged.ext.group, merged.ext.order, merged.source], [Q9, 4, 'https://vi.wikipedia.org/wiki/Người_Chín']);
 });
+
+// ---- sourced events and stories (per person, matched by key) ----------------------------------------------------------
+const SLUG5 = `ref-test5-${TAG}`; const EQ1 = qid(10);
+const srcUrl = (q) => `https://www.wikidata.org/wiki/${q}`;
+const storyOk = { key: 'tom-tat', kind: 'tom_tat', title: 'Tóm tắt', body: 'Ông làm việc trong bộ máy huyện.\n\nNguồn: Wikipedia tiếng Việt (CC BY-SA 4.0).', source_url: 'https://vi.wikipedia.org/wiki/Th%E1%BB%AD' };
+const personEv = (over = {}) => ({ ref: EQ1, name: 'Người có sự kiện', born: '1900', died: '1970', events: [
+  { key: 'pos-1', type: 'nghe', date_text: '1945–1950', description: 'Chủ tịch huyện', source_url: srcUrl(EQ1) },
+  { key: 'pos-2', type: 'nghe', date_text: '1960', description: 'Đại biểu Quốc hội', source_url: srcUrl(EQ1) },
+], stories: [{ ...storyOk }], ...over });
+const evFile = (persons) => tmpSpec({ trees: [{ slug: SLUG5, name: `Họ Thử 5 ${TAG}`, visibility: 'public', tags: ['tham-khao'], source: 'test', persons, links: [] }] });
+const refuse = (person, re) => assert.rejects(async () => seedLib.checkSeedContent(seedLib.loadSpec(evFile([person]))), re);
+
+test('events and stories: the app rules pass a good spec and refuse a bad one before any write', async () => {
+  await seedLib.checkSeedContent(seedLib.loadSpec(evFile([personEv()])));
+  const cases = [
+    [(p) => { p.events[0].source_url = 'http://www.wikidata.org/wiki/Q1'; }, /source_url must be an https link/],
+    [(p) => { p.events[0].source_url = undefined; }, /source_url must be an https link/],
+    [(p) => { p.events[0].date_text = 'mùa xuân'; }, /not a date the app reads/],
+    [(p) => { p.events[0].type = 'bogus'; }, /not an event type/],
+    [(p) => { p.events[0].description = '  '; }, /description missing/],
+    [(p) => { p.events[0].description = 'x'.repeat(2001); }, /quá dài/],
+    [(p) => { p.events[1].key = 'pos-1'; }, /repeated/],
+    [(p) => { p.events[0].key = 'Bad Key'; }, /must be a-z/],
+    [(p) => { p.events[0].date_cal = 'mars'; }, /date_cal "mars" not allowed/],
+    [(p) => { p.stories[0].body = 'Ông <b>giỏi</b>.'; }, /plain text/],
+    [(p) => { p.stories[0].body = ''; }, /body missing/],
+    [(p) => { p.stories[0].kind = 'foo'; }, /kind must be/],
+    [(p) => { p.stories.push({ ...storyOk, key: 'tom-tat-2' }); }, /one tom_tat/],
+    [(p) => { p.stories[0].source_url = 'ftp://example.test/x'; }, /source_url must be an https link/],
+  ];
+  for (const [mut, re] of cases) {
+    const p = personEv(); mut(p);
+    await refuse(p, re);
+  }
+});
+
+test('events and stories: created once; re-run skips; a changed spec updates; a hand-written row is never touched', { skip }, async () => {
+  const f = evFile([personEv()]);
+  const dry = await run(['scripts/seed-reference.js', f]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /events        create 2 \| update 0 \| skip 0/);
+  assert.match(dry.out, /stories       create 1 \| update 0 \| skip 0/);
+  assert.deepStrictEqual(total(dry.out), [5, 0, 0, 0], 'family 1 + person 1 + events 2 + story 1');
+  assert.strictEqual(await count('select count(*)::int n from events where family_id = $1', [SLUG5]), 0, 'dry run writes nothing');
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  const pid = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG5, EQ1])).rows[0].id;
+  const evRows = (await pool.query('select type, date_kind, date_from, date_to, date_text, legacy_key, created_by, sources from events where person_id = $1 order by legacy_key', [pid])).rows;
+  assert.deepStrictEqual(evRows.map((r) => [r.legacy_key, r.type, r.date_kind, r.date_from, r.date_to, r.created_by]), [
+    ['seed:pos-1', 'nghe', 'between', '1945', '1950', 'seed-reference'],
+    ['seed:pos-2', 'nghe', 'exact', '1960', null, 'seed-reference'],
+  ]);
+  assert.deepStrictEqual(evRows[0].sources, [{ title: 'Wikidata', url: srcUrl(EQ1) }]);
+  const st = (await pool.query('select kind, title, legacy_key, sources, created_by from stories where person_id = $1', [pid])).rows;
+  assert.deepStrictEqual(st.map((r) => [r.kind, r.title, r.legacy_key, r.created_by, r.sources]), [['tom_tat', 'Tóm tắt', 'seed:tom-tat', 'seed-reference',
+    [{ title: 'Wikipedia tiếng Việt', url: storyOk.source_url }]]]);
+  assert.strictEqual(await count("select count(*)::int n from history where person_id = $1 and field = 'su_kien' and source = 'seed' and by_user = 'seed-reference'", [pid]), 2);
+  assert.strictEqual(await count("select count(*)::int n from history where person_id = $1 and field = 'cau_chuyen' and source = 'seed'", [pid]), 1);
+  // a re-run of the same spec: everything skipped, nothing written
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.deepStrictEqual(total(again.out), [0, 0, 5, 0]);
+  assert.match(again.out, /events        create 0 \| update 0 \| skip 2/);
+  assert.match(again.out, /stories       create 0 \| update 0 \| skip 1/);
+  // a hand-written event on the same person (no key) is not touched by the seed
+  const manualId = 'E' + crypto.randomBytes(6).toString('hex');
+  await pool.query("insert into events (id, family_id, person_id, type, description, people, created_by) values ($1, $2, $3, 'khac', 'Ghi chép tay', '[]', 'owner')", [manualId, SLUG5, pid]);
+  // a change in the spec updates that key's row only
+  const changed = personEv(); changed.events[1].description = 'Đại biểu Quốc hội khóa II';
+  const f2 = evFile([changed]);
+  const up = await run(['scripts/seed-reference.js', f2, '--apply']);
+  assert.strictEqual(up.code, 0, up.out);
+  assert.match(up.out, /events        create 0 \| update 1 \| skip 1/);
+  assert.strictEqual(await count("select count(*)::int n from history where person_id = $1 and field = 'su_kien' and old_value->>'description' = 'Đại biểu Quốc hội'", [pid]), 1);
+  const manual = (await pool.query('select description, created_by, legacy_key from events where id = $1', [manualId])).rows[0];
+  assert.deepStrictEqual(manual, { description: 'Ghi chép tay', created_by: 'owner', legacy_key: null });
+  assert.strictEqual(await count('select count(*)::int n from events where person_id = $1', [pid]), 3);
+  const seeded = (await pool.query("select description from events where person_id = $1 and legacy_key = 'seed:pos-2'", [pid])).rows[0];
+  assert.strictEqual(seeded.description, 'Đại biểu Quốc hội khóa II');
+});
