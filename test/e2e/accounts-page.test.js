@@ -113,7 +113,8 @@ for (const scheme of ['light', 'dark']) {
       assert.match(await page.textContent('.acc-head'), new RegExp(OWNER.replace(/\./g, '\\.')));
       // one list of summary rows, each a link to its subpage
       const rows = await page.$$eval('.acc-root > .mg .mg-g a.calm', (els) => els.map((e) => e.getAttribute('href')));
-      assert.deepEqual(rows, ['#tai-khoan/dang-nhap', '#tai-khoan/thiet-bi', '#tai-khoan/dong-ho', '#tai-khoan/bao-mat']);
+      // Cam kết đóng góp (the consent row, added in this PR) is the fifth summary row
+      assert.deepEqual(rows, ['#tai-khoan/dang-nhap', '#tai-khoan/thiet-bi', '#tai-khoan/dong-ho', '#tai-khoan/bao-mat', '#tai-khoan/cam-ket']);
       assert.match(await page.textContent('a[href="#tai-khoan/dang-nhap"]'), /1 email · Google/);
       assert.match(await page.textContent('a[href="#tai-khoan/dong-ho"]'), /Họ Dương · Chủ họ/);
       assert.match(await page.textContent('a[href="#tai-khoan/thiet-bi"]'), /\d+ thiết bị/);
@@ -121,7 +122,7 @@ for (const scheme of ['light', 'dark']) {
       assert.equal(await page.locator('.acc-root [data-soon]').count(), 0, 'no "Sắp có" rows on the main page');
       assert.equal(await page.locator('[data-add-email], [data-link="google"], [data-out-others]').count(), 0);
       assert.equal((await page.textContent('#logout')).trim(), 'Đăng xuất');
-      assert.equal(await page.locator('.acc-root .mg-g a.calm .ibox svg').count(), 4, 'a leading icon on each summary row');
+      assert.equal(await page.locator('.acc-root .mg-g a.calm .ibox svg').count(), 5, 'a leading icon on each summary row');
       assert.equal(await page.locator('#logout svg').count(), 1, 'sign out has a log-out icon');
       assert.equal(await page.locator('#logout').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)', 'sign out is outlined, not filled red');
       assert.equal(await page.locator('a.acc-quiet svg').count(), 1, 'danger zone link has a warning icon');

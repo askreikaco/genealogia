@@ -142,7 +142,7 @@ export function closeSheets() { document.querySelectorAll('dialog.dlg').forEach(
 export function sheet(html, onSubmit, { after, cls = '' } = {}) {
   closeSheets(); const d = document.createElement('dialog'); d.className = cls ? `dlg ${cls}` : 'dlg'; d.innerHTML = `<form method="dialog" class="form-stack">${html}</form>`;
   document.body.append(d); d.showModal();
-  d.querySelector('form').onsubmit = async (e) => { e.preventDefault(); try { if ((await onSubmit(new FormData(e.target), d)) === KEEP) return; d.close(); d.remove(); after?.(); } catch (err) { const m = d.querySelector('.err') || d.querySelector('form').appendChild(Object.assign(document.createElement('p'), { className: 'err' })); m.textContent = err.message; m.hidden = false; } };
+  d.querySelector('form').onsubmit = async (e) => { e.preventDefault(); try { if ((await onSubmit(new FormData(e.target), d)) === KEEP) return; d.close(); d.remove(); after?.(); } catch (err) { const m = d.querySelector('.err') || (() => { const p = Object.assign(document.createElement('p'), { className: 'err' }); const r = d.querySelector('form .row.end'); if (r) r.before(p); else d.querySelector('form').appendChild(p); return p; })(); m.textContent = err.message; m.hidden = false; } };
   d.querySelector('[data-cancel]')?.addEventListener('click', () => { d.close(); d.remove(); });
   return d;
 }

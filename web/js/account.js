@@ -7,6 +7,8 @@ import { esc } from './model.js';
 import { calmRow, calmAct, cic, popMenu, toast, confirmModal, fmtTime, fmtDate, moreFold } from './ui.js';
 import { dangerItem, dangerLabel, confirmDanger, dangerButton, dangerZone } from './danger.js';
 import { addPasskey, canAddPasskey } from './passkey.js';
+import { GOV_VI as G } from './gov-vi.js';
+import { consentLine } from './pledge.js';
 
 async function api(url, { method = 'GET', body } = {}) {
   const r = await fetch(url, { method, cache: 'no-store', headers: body !== undefined ? { 'content-type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -66,6 +68,7 @@ function mainPage(a) {
     calmRow({ href: '#tai-khoan/dong-ho', icon: tileOf('tree'), title: 'Dòng họ của tôi', subtitle: esc(famsText(a)), dense: true }),
   ];
   rows.push(calmRow({ href: '#tai-khoan/bao-mat', icon: tileOf('shield'), title: 'Bảo mật', subtitle: esc(a.totp?.enabled ? 'Xác minh 2 bước đang bật' : 'Xác minh 2 bước chưa bật'), dense: true }));
+  rows.push(calmRow({ href: '#tai-khoan/cam-ket', icon: tileOf('note'), title: 'Cam kết đóng góp', subtitle: esc(a.pledged_at ? `Đã đồng ý ngày ${fmtDate(a.pledged_at)}` : 'Chưa đồng ý'), dense: true }));
   return `<h1>Tài khoản</h1>${head(a)}<section class="mg"><div class="mg-g">${rows.join('')}</div></section>`
     + `<div class="acc-foot"><button type="button" class="acc-signout" id="logout">${ICON('logout')}Đăng xuất</button>`
     + `<a class="acc-quiet" href="#tai-khoan/vung-nguy-hiem">${ICON('warning')}Thao tác cần cẩn trọng</a></div>`;
@@ -102,6 +105,14 @@ function devicesPage(a) {
 function familiesPage(a) {
   const fams = a.families.map((f) => calmRow({ href: f.slug === 'duong' ? '#tree' : `#/${f.slug}/tree`, title: f.name, badge: tag(ROLE[f.role] || f.role), dense: true }));
   return `<h1>Dòng họ của tôi</h1>` + group('Dòng họ', fams, a.families.length ? '' : 'Bạn chưa là thành viên dòng họ nào.');
+}
+// Cam kết đóng góp (G1): the full text, and the status: the date it was agreed and how (with the account, by an invite, or
+// created by the system). Public: a guest reads the text; the status is the signed-in account's.
+function pledgePage(a) {
+  const lines = group('Năm điều', [1, 2, 3, 4, 5].map((i) => calmRow({ title: esc(G[`pledge_l${i}`]), trailing: 'none', dense: true })));
+  const status = a ? group('Trạng thái', [calmRow({ title: 'Đã đồng ý', trailing: 'none', dense: true,
+    subtitle: esc(a.pledged_at ? `Đã đồng ý ngày ${fmtDate(a.pledged_at)} (${a.pledged_how || 'do hệ thống tạo'})` : 'Chưa ghi nhận') })], 'Bạn có thể đọc lại cam kết này bất cứ lúc nào.') : '';
+  return `<h1>Cam kết đóng góp</h1>${lines}${status}`;
 }
 function securityPage(a) {
   const t = a.totp || {};
@@ -150,12 +161,12 @@ function recoveryPage(a) {
 function dangerPage() {
   return `<h1>Thao tác cần cẩn trọng</h1>` + group('Xóa tài khoản', [soon(dangerLabel('Xóa tài khoản'), 'Cần chuyển quyền Chủ họ trước')]);
 }
-const TITLE = { 'dang-nhap': 'Cách đăng nhập', 'thiet-bi': 'Thiết bị đang đăng nhập', 'dong-ho': 'Dòng họ của tôi', 'bao-mat': 'Bảo mật', 'xac-minh': 'Xác minh 2 bước', 'ma-khoi-phuc': 'Mã khôi phục', 'vung-nguy-hiem': 'Thao tác cần cẩn trọng' };
-const SUB = { 'dang-nhap': signInPage, 'thiet-bi': devicesPage, 'dong-ho': familiesPage, 'bao-mat': securityPage, 'xac-minh': twoStepPage, 'ma-khoi-phuc': recoveryPage, 'vung-nguy-hiem': dangerPage };
+const TITLE = { 'dang-nhap': 'Cách đăng nhập', 'thiet-bi': 'Thiết bị đang đăng nhập', 'dong-ho': 'Dòng họ của tôi', 'bao-mat': 'Bảo mật', 'cam-ket': 'Cam kết đóng góp', 'xac-minh': 'Xác minh 2 bước', 'ma-khoi-phuc': 'Mã khôi phục', 'vung-nguy-hiem': 'Thao tác cần cẩn trọng' };
+const SUB = { 'dang-nhap': signInPage, 'thiet-bi': devicesPage, 'dong-ho': familiesPage, 'bao-mat': securityPage, 'cam-ket': pledgePage, 'xac-minh': twoStepPage, 'ma-khoi-phuc': recoveryPage, 'vung-nguy-hiem': dangerPage };
 function page(a, which) { return `<div class="acc-root">${(SUB[which] || mainPage)(a)}</div>`; }
 function signedOut() {
   return '<div class="acc-root"><h1>Tài khoản</h1><section class="mg acc-out"><p class="sub">Đăng nhập để xem và đổi email, cách đăng nhập và thiết bị của bạn.</p>'
-    + '<button type="button" class="btn" data-acct="in">Đăng nhập</button></section></div>';
+    + '<button type="button" class="btn" data-acct="in">Đăng nhập</button>' + consentLine() + '</section></div>';
 }
 
 // Runs a change; a stale sign-in asks for a fresh one first. Then the page is drawn again.
@@ -196,8 +207,10 @@ let cur = null; let curSub = '';
 async function draw(main) {
   let a;
   try { a = await api('/api/account'); } catch (e) {
+    if (e.status === 401 && curSub === 'cam-ket') { cur = null; main.innerHTML = `<div class="acc-root">${pledgePage(null)}</div>`; titleFromPage(main); return; }
     main.innerHTML = e.status === 401 ? signedOut() : `<div class="acc-root"><h1>Tài khoản</h1><p class="sub pad">${esc(e.message)}</p></div>`; cur = null; titleFromPage(main); return;
   }
+  try { const me = await (await fetch('/api/me', { cache: 'no-store' })).json(); a.pledged_at = me.pledged_at || null; a.pledged_how = me.pledged_how || null; } catch { a.pledged_at = null; a.pledged_how = null; }
   cur = a;
   main.innerHTML = page(a, curSub);
   wireTotp(main);

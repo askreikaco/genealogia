@@ -6,7 +6,6 @@
 const RG = require('./gov-g3-rules');
 const RG2 = require('./gov-g2-rules');
 const PM = require('./person-managers');
-const { PLEDGE_MSG } = require('./gov-rules');
 const { SYSTEM_MEMBER_SQL } = require('./system-accounts');
 
 const lc = (s) => RG.norm(s);
@@ -124,9 +123,7 @@ async function settleVerify(pool, nowMs = Date.now(), { famId = null } = {}) {
 }
 
 function mount(app, d) {
-  const { pool, who, famOf, canRead, H, HttpError, sameSite, accountUnpledged } = d;
-  // G1 (server side): the community writes below wait for the Honor Code (a signed-in account's pledged_at); 428, then the client asks.
-  const pledgeWait = async (req) => { if (accountUnpledged && await accountUnpledged(req)) throw new HttpError(428, PLEDGE_MSG); };
+  const { pool, who, famOf, canRead, H, HttpError, sameSite } = d;
   const activeMember = async (famId, email) => (await pool.query(`select m.status from members m where m.family_id = $1 and m.email = $2 and ${NOT_SYS} limit 1`, [famId, lc(email)])).rows[0]?.status === 'active';
   const memberOk = async (famId, w) => signed(w) && w.status === 'active' && await activeMember(famId, w.email);
   const need = (f, w) => { if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.'); };
@@ -174,7 +171,6 @@ function mount(app, d) {
   // ---- propose: grant (needs a 'goc' source) or remove. Active members only. One open vote per profile.
   app.post('/api/persons/:id/verify-motion', sameSite, H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id); need(f, w);
-    await pledgeWait(req);
     if (!signed(w) || w.status !== 'active') throw new HttpError(signed(w) ? 403 : 401, 'Đăng nhập là thành viên để đề nghị.');
     const pid = String(req.params.id); const p = await personOf(f.id, pid);
     const kind = String(req.body?.kind || '');
@@ -236,7 +232,6 @@ function mount(app, d) {
   app.post('/api/persons/:id/threads', sameSite, H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id); need(f, w);
     if (!signed(w)) throw new HttpError(401, 'Đăng nhập để thảo luận.');
-    await pledgeWait(req);
     const pid = String(req.params.id); await personOf(f.id, pid);
     const key = String(req.body?.key || 'profile');
     if (!KEY.test(key)) throw new HttpError(400, 'Mục thảo luận không hợp lệ.');
@@ -298,7 +293,6 @@ function mount(app, d) {
 
   app.post('/api/threads/:id/comments', sameSite, H(async (req, res) => {
     const c = await threadCtx(req, Number(req.params.id));
-    await pledgeWait(req);
     const rateCount = signed(c.w) ? (await pool.query(`select count(*)::int as n from thread_comments where author_email = $1 and created_at > now() - make_interval(mins => $2)`, [c.me, RG.RATE.minutes])).rows[0].n : 0;
     const bad = RG.commentBlock({ signed: signed(c.w), allowed: c.allowed, body: req.body?.body, rateCount });
     if (bad) throw new HttpError(rateCount >= RG.RATE.max ? 429 : (!c.allowed && signed(c.w) ? 403 : 400), bad);

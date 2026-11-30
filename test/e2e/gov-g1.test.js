@@ -17,59 +17,33 @@ test.before(async () => {
 });
 test.after(() => { srv?.close(); });
 
-const PLEDGE_LINES = 5;
-const dialogOpen = (page) => page.waitForSelector('dialog.pledge[open]', { timeout: 8000 });
 const shot = (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); return page.screenshot({ path: path.join(SHOTS, name), fullPage: false }); } };
 
-test('pledge: shown once, the save waits for "Tôi đồng ý" (signed in and guest)', { skip }, async () => {
+test('pledge: no write is held and no form shows a notice (the Honor Code is given at account creation)', { skip }, async () => {
   const browser = await launch();
-  browser.pledgeOff = true; // this test shows the dialog itself
   try {
-    // signed-in editor: the first save opens the pledge; "Để sau" keeps the save off
+    // signed-in editor: the save goes straight through; the person form shows no consent notice
     const e = await open(browser, { role: 'editor', path: '#sua/K2' });
     await e.page.waitForSelector('#fpform', { timeout: 15000 });
     await expandAll(e.page);
     await e.page.fill('input[name=name]', 'Dương Văn Hai (thử)');
+    assert.equal(await e.page.locator('[data-pledge-note]').count(), 0, 'no notice on the form');
     await e.page.click('#fpsave');
-    await dialogOpen(e.page);
-    assert.equal(await e.page.$$eval('dialog.pledge li', (els) => els.length), PLEDGE_LINES, 'five lines');
-    assert.equal(await e.page.locator('dialog.pledge .btn.gh').count(), 1, 'the secondary button is the only ghost');
-    await shot(e.page, 'gov-pledge-390.png');
-    await e.page.click('dialog.pledge [data-pl-later]');
-    await e.page.waitForTimeout(400);
-    assert.equal(e.log.ops.length, 0, 'Để sau: nothing is saved');
-    // "Tôi đồng ý": the save goes on and the pledge is not shown again
-    await e.page.click('#fpsave');
-    await dialogOpen(e.page);
-    await e.page.click('dialog.pledge [data-pl-ok]');
-    await e.page.waitForFunction(() => document.querySelectorAll('dialog.pledge').length === 0);
-    await e.page.waitForTimeout(600);
+    await e.page.waitForTimeout(800);
+    assert.equal(await e.page.locator('dialog.pledge').count(), 0, 'no sheet');
     assert.ok(e.log.ops.length >= 1, 'the save went on');
-    assert.equal(await e.page.evaluate(() => localStorage.getItem('gp-pledge-v1')), '1', 'kept on this device');
-
-    // the same device, a second edit in the same browser profile: no dialog (shown once)
-    const again = await openIn(e.ctx, { role: 'editor', path: '#sua/K2' });
-    await again.page.waitForSelector('#fpform', { timeout: 15000 });
-    await expandAll(again.page);
-    await again.page.fill('input[name=name]', 'Dương Văn Hai (lần hai)');
-    await again.page.click('#fpsave');
-    await again.page.waitForTimeout(800);
-    assert.equal(await again.page.locator('dialog.pledge').count(), 0, 'not shown a second time');
-    assert.equal(again.log.ops.length, 1, 'the second save went on');
+    await shot(e.page, 'gov-pledge-390.png');
     await e.ctx.close();
 
-    // a guest's góp ý: the same pledge, and the suggestion says it was agreed to
+    // a guest's góp ý: no notice, and it is sent
     const g = await open(browser, { role: 'guest', path: '#sua/K2' });
     await g.page.waitForSelector('#fpform', { timeout: 15000 });
     await expandAll(g.page);
     await g.page.fill('input[name=name]', 'Dương Văn Hai (góp ý)');
+    assert.equal(await g.page.locator('[data-pledge-note]').count(), 0, 'no notice for a guest either');
     await g.page.click('#fpsave');
-    await dialogOpen(g.page);
-    await g.page.click('dialog.pledge [data-pl-ok]');
-    await g.page.waitForFunction(() => document.querySelectorAll('dialog.pledge').length === 0);
     await g.page.waitForTimeout(800);
     assert.equal(g.log.suggest.length, 1, 'the góp ý is sent');
-    assert.equal(g.log.suggest[0].pledged, true, 'with pledged: true');
     await g.ctx.close();
   } finally { await browser.close(); }
 });

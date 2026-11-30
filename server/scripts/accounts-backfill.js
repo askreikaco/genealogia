@@ -40,7 +40,7 @@ async function run({ apply, pool, log = console.log }) {
     out.candidates = list.length;
     for (const r of list) {
       if (await A.byEmail(c, r.email)) { out.existing++; continue; }
-      await A.createWithEmail(c, r.email, r.name);
+      await A.createWithEmail(c, r.email, r.name, 'system');
       out.created++;
     }
     for (const [t, col] of [['members', 'email'], ['person_managers', 'email'], ['user_prefs', 'email'], ['suggestions', 'account_email']]) {

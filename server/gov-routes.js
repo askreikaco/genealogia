@@ -36,25 +36,23 @@ async function stampReason(client, byUser, reason) {
   await client.query('update history set reason=$2 where at = now() and reason is null and by_user=$1', [byUser, r]);
 }
 
-// The signed-in account's pledge time (null when none): /api/me reports pledged true or false, or null for no account.
-async function pledgedOf(pool, all) {
+// The Honor Code (G1) is given when the account is created: its date, and how (signup, invite, system, backfill).
+// /api/me reports it: { pledged_at, pledged_how }, both null for no account.
+const HOW = { signup: 'khi tạo tài khoản', invite: 'qua lời mời', system: 'do hệ thống tạo', backfill: 'trước khi có mục này' };
+async function agreementOf(pool, all) {
   const aid = all && all.accs && all.accs[all.a] && all.accs[all.a].aid;
-  if (!aid) return null;
-  const { rows } = await pool.query('select pledged_at from accounts where id=$1', [aid]);
-  return !!(rows[0] && rows[0].pledged_at);
+  if (!aid) return { pledged_at: null, pledged_how: null };
+  const { rows } = await pool.query("select a.pledged_at, (select note from pledge_audit where account_id = a.id order by at, id limit 1) as note from accounts a where a.id = $1", [aid]);
+  const r = rows[0];
+  if (!r || !r.pledged_at) return { pledged_at: null, pledged_how: null };
+  const via = String(r.note || '').replace('đồng ý cam kết qua ', '');
+  return { pledged_at: new Date(r.pledged_at).toISOString(), pledged_how: HOW[via] || HOW.system };
 }
 
 function mount(app, d) {
   const { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite } = d;
   const signed = (w) => !!w.email && !w.code;
 
-  app.post('/api/me/pledge', sameSite, H(async (req, res) => {
-    const s = readSessionAll(req);
-    const aid = s && s.accs[s.a] && s.accs[s.a].aid;
-    if (!aid) throw new HttpError(401, 'Đăng nhập để ghi nhận cam kết.');
-    await pool.query('update accounts set pledged_at = coalesce(pledged_at, now()) where id=$1', [aid]);
-    res.json({ ok: true, pledged: true });
-  }));
 
   // The person ids the signed-in viewer watches in this family (the profile ⋯ menu reads them).
   app.get('/api/watches', H(async (req, res) => {
@@ -80,4 +78,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount, notifyWatchers, stampReason, pledgedOf, relationPersons };
+module.exports = { mount, notifyWatchers, stampReason, agreementOf, relationPersons };
