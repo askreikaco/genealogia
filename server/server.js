@@ -564,8 +564,9 @@ app.get('/api/book/outline', H(async (req, res) => {
     status: ['living', 'dead'].includes(q.status) ? q.status : 'all',
     layout: ['gen', 'summary'].includes(q.layout) ? q.layout : 'branch',
     orient: q.orient === 'port' ? 'port' : 'land',
+    fan: q.fan !== '0',
   };
-  const optKey = [opts.root, opts.dir, opts.maxGen, opts.spouses ? 1 : 0, opts.daughters, opts.status, opts.layout, opts.orient].join('|');
+  const optKey = [opts.root, opts.dir, opts.maxGen, opts.spouses ? 1 : 0, opts.daughters, opts.status, opts.layout, opts.orient, opts.fan ? 'fan' : 'nofan'].join('|');
   const view = await BRN.viewOf(pool, f, full); // a branch: its scope of the home tree
   const inView = (id) => !view.ids || view.ids.includes(id);
   const famLiv = await famLivingOf(view.famId);

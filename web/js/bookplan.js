@@ -1,6 +1,8 @@
 import { isDead } from './model.js';
 import { listOf } from './contacts-model.js';
 import { branchesOf, branchGen } from './branches.js';
+import { parentPair, fanSlots } from './fan-geom.js';
+const FAN_BOOK_GENS = 4; // generations of the book's fan (Biểu đồ quạt)
 // Book plan: the page list of the printed family book, computed from the person list alone (no DOM, no network).
 // The server (GET /api/book/outline) and the browser (book.js) both import this module, so the page count and the
 // numbering are the same wherever the book is built. Heights come from a text model, not from the DOM. The model
@@ -360,6 +362,15 @@ export function planBook(M, opts = '') {
 
   fixed({ kind: 'cover', cls: 'cv', run: '', ids: [root, scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...people.map((p) => p.data.gen || 0)), people: narrowed ? scopeCount : M.all.length, scope: !!scope });
   fixed({ kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: root ? [root.id] : [] });
+  // Biểu đồ quạt: the ancestors of the chosen subject (else the book's root) in a fan, paternal side left. The book keeps
+  // parent (first) and other_parent (second); sex sorts them. Only when the subject has a recorded parent (no empty fan).
+  const fanSubj = scope || root;
+  const fanCells = fanSubj ? fanSlots((id) => { const d = M.byId.get(id)?.data || {}; const ok = (x) => (x && M.byId.has(x) ? x : null); return parentPair([ok(d.parent), ok(d.other_parent)], (x) => M.byId.get(x)?.data.sex || ''); }, fanSubj.id, FAN_BOOK_GENS) : [];
+  // on by default (global book practice); skipped when the subject has fewer than 2 recorded ancestor generations; fan=0 turns it off
+  if (o.fan !== false && fanCells.some((c) => c.gen >= 2 && c.id)) {
+    const ids = [...new Set(fanCells.map((c) => c.id).filter(Boolean))];
+    fixed({ kind: 'fan', cls: 'fanpg', run: 'Biểu đồ quạt', toc: 'Biểu đồ quạt', title: 'Biểu đồ quạt', subject: fanSubj.id, gens: FAN_BOOK_GENS, cells: fanCells.map((c) => [c.gen, c.j, c.id]), ids: [...new Set([fanSubj.id, ...ids])] });
+  }
 
   for (const s of (chartsOn ? chartSheets(M, scope) : [])) {
     const lvl = !!s.overview || (/^Tông chi/.test(s.title) && !/các nhánh$/.test(s.title));

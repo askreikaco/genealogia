@@ -180,3 +180,18 @@ html[data-bk-orient=port]{--pw:595px;--ph:842px}
 .eh .sid{display:block;font-family:var(--mono)}
 .ie .sid{font-family:var(--mono)}
 html[data-bk-codes="0"] .sid{display:none}
+/* Biểu đồ quạt (fan-geom.js fanMarkup): the book's own colours; a private person is gray and italic */
+.fanbox{display:flex;justify-content:center}
+.fanbox .fan{display:block;width:auto;max-width:100%;height:58vh}
+.fan .fan-seg path{stroke:var(--paper);stroke-width:2}
+.fan .fan-seg text{stroke:none}
+.fan .fan-seg.m path{fill:var(--m)}
+.fan .fan-seg.f path{fill:var(--f)}
+.fan .fan-seg.u path,.fan .fan-seg.hid path{fill:var(--rule);fill-opacity:.35}
+.fan .fan-seg.empty path{fill:none;stroke:var(--rule);stroke-width:1.5;stroke-dasharray:4 4}
+.fan .fan-seg.m text,.fan .fan-seg.f text{fill:var(--paper)}
+.fan .fan-seg.u text{fill:var(--ink)}
+.fan .fan-redact .fan-bar{fill:var(--rule)}
+.fan .fan-redact .fan-lock rect{fill:var(--ink2)}
+.fan .fan-redact .fan-lock path{fill:none;stroke:var(--ink2)}
+.fan .fan-t{font-family:var(--sans)}

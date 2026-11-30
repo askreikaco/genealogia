@@ -44,7 +44,7 @@ async function mockApi(page, log = [], extra = {}) {
       log.push({ path: u.pathname, ids: [] });
       const q = u.searchParams;
       const opts = { root: q.get('root') || q.get('chi') || '', dir: q.get('dir') || 'down', maxGen: Number(q.get('gen')) || 0,
-        spouses: q.get('spouses') !== '0', daughters: q.get('daughters') || 'full', status: q.get('status') || 'all', layout: q.get('layout') || 'branch', orient: q.get('orient') || 'land' };
+        spouses: q.get('spouses') !== '0', daughters: q.get('daughters') || 'full', status: q.get('status') || 'all', layout: q.get('layout') || 'branch', orient: q.get('orient') || 'land', fan: q.get('fan') !== '0' };
       return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || []), emblem: !!extra.emblem });
     }
     if (u.pathname === '/api/persons') {

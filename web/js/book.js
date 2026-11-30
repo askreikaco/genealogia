@@ -2,6 +2,7 @@
 // is a fixed A4 box, filled with its persons (GET /api/persons?ids=) only when it is near the viewport, and emptied again
 // when it is far away. Print loads every page first. No store sync: the book needs no IndexedDB and no full pull.
 import { rank, years } from './bookplan.js';
+import { fanMarkup } from './fan-geom.js';
 import { figSvg } from './bookchart.js';
 import { toolbar, ltags, fpanel, setUntag, cic, familyCrest } from './ui.js';
 import { isDead } from './model.js';
@@ -54,6 +55,7 @@ const scopeQs = () => {
   if (Q.status !== 'all') p.set('status', Q.status);
   if (PREF.layout !== 'branch') p.set('layout', PREF.layout);
   if (PREF.orient === 'port') p.set('orient', 'port');
+  if (qs.get('fan') === '0') p.set('fan', '0'); // Biểu đồ quạt section is on by default; fan=0 turns it off
   return p.toString();
 };
 // Opened directly (not embedded, not inside the app): show it inside the app shell.
@@ -167,6 +169,17 @@ function bodyHtml(pg) {
     const b = P(pg.branch); const par = P(pg.parent); if (!b) return '';
     return `<div class="opener"><div class="kick">${T('branch')} ${esc(rank(b))}</div><h2>${esc(b.name.toUpperCase())}</h2><div class="rule"></div><p class="cs">${par ? `<a href="#${anc(pg.parent)}">${esc(relOf(par, b.sex))}</a>` : esc(relOf(par, b.sex))}.${b.spouse ? ` Vợ: ${esc(b.spouse)}.` : ''}${b.place ? ` ${T('livesAt')} ${esc(b.place)}.` : ''}</p>
       <div class="stats"><div><b>${pg.kids}</b><span>${T('childrenCount')}</span></div><div><b>${pg.desc}</b><span>${T('descCount')}</span></div></div></div>`;
+  }
+  if (pg.kind === 'fan') {
+    // Biểu đồ quạt: a private person is gray with the private label (no name, no sex colour), as in the app's fan.js
+    const subj = P(pg.subject);
+    const info = (id) => {
+      const d = P(id); if (!d) return { cls: 'u', name: '', years: '' };
+      if (d.living || d.hidden_living) return { cls: 'hid', name: T('privateLabel'), years: '' };
+      return { cls: d.sex === 'f' ? 'f' : d.sex === 'm' ? 'm' : 'u', name: d.name || '', years: years(d) };
+    };
+    const svg = fanMarkup(pg.cells.map(([gen, j, id]) => ({ gen, j, id })), info, { n: pg.gens, title: pg.title });
+    return `<h2 class="ch">${esc(pg.title)}</h2><p class="note">${esc(subj?.name || '')} · ${pg.gens} đời</p><div class="chartbox fanbox">${svg}</div>`;
   }
   if (pg.kind === 'chart') {
     const figs = pg.shelf

@@ -485,6 +485,22 @@
         "test/e2e/add-person-flow.test.js"
       ]
     },
+    "fan-chart": {
+      "paths": [
+        "web/js/fan*.js",
+        "web/js/bookplan.js",
+        "web/js/book.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/book.css",
+        "web/sw.js",
+        "server/test/fan*.test.js",
+        "test/e2e/fan-chart.test.js"
+      ],
+      "e2e": [
+        "test/e2e/fan-chart.test.js"
+      ]
+    },
     "relpath": {
       "paths": [
         "web/js/relpath*.js",

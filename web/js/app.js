@@ -54,6 +54,8 @@ import * as DP from './dupes.js';
 import * as CS from './consistency.js';
 import * as RP from './relpath.js';
 import { VI as RPV } from './relpath-vi.js';
+import * as FAN from './fan.js';
+import { VI as FANV } from './fan-vi.js';
 import { VI as CSV } from './consistency-vi.js';
 import { TEXT_SIZE_VI } from './text-size-vi.js';
 import { CAL_VI } from './calendars-vi.js';
@@ -327,6 +329,7 @@ function navLevel(r = route()) {
   if (view === 'tin') return { root: false, parent: hf('lich'), tab: 'lich' };
   if (view === 'tin-sua') return { root: false, parent: hf('tin'), tab: 'lich' };
   if (view === 'relpath') return { root: false, parent: arg ? hf(`person/${encodeURIComponent(arg)}`) : hf('list'), tab: 'list' };
+  if (view === 'quat') return { root: false, parent: arg ? hf(`person/${encodeURIComponent(arg)}`) : hf('list'), tab: 'list' };
   if (view === 'thung-rac' || view === 'nguon-tai-lieu' || view === 'nhap-goi' || view === 'theo-doi') return { root: false, parent: hf('more'), tab: 'more' };
   if (view === 'bieu-quyet' || view === 'nguoi-hieu-dinh') return { root: false, parent: hf('more'), tab: 'more' };
   if (view === 'place') return { root: false, parent: hf('list'), tab: 'list' };
@@ -397,7 +400,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -527,7 +530,7 @@ const saveOpen = () => sessionSet('gp_open', JSON.stringify([...open]));
 // The tree's header (both modes): the notices, the one toolbar (search, Bộ lọc, +, and on desktop the Sơ đồ / Danh sách switch and ⋯),
 // the active filter tags and the filter sheet with the Chi select.
 function treeHead({ arg = '', jump = '', chi, desk = false, mode = 'chart' }) {
-  const seg = desk ? `<span class="seg"><button type="button" id="mchart" class="${mode === 'chart' ? 'on' : ''}" aria-pressed="${mode === 'chart'}">Sơ đồ</button><button type="button" id="mlist" class="${mode === 'list' ? 'on' : ''}" aria-pressed="${mode === 'list'}">Danh sách</button></span>` : '';
+  const seg = desk ? `<span class="seg"><button type="button" id="mchart" class="${mode === 'chart' ? 'on' : ''}" aria-pressed="${mode === 'chart'}">Sơ đồ</button><button type="button" id="mlist" class="${mode === 'list' ? 'on' : ''}" aria-pressed="${mode === 'list'}">Danh sách</button><button type="button" id="mfan" title="${esc(FANV.tree_option_title)}">${esc(FANV.tree_option)}</button></span>` : '';
   const branches = branchesOf(M);
   return `${isCopy(S.curFamily()) ? '' : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}${soonBanner()}
     ${toolbar({ id: 'q', ph: 'Tìm trong cây', val: jump ? '' : arg, active: chi ? 1 : 0, add: isCopy(S.curFamily()) ? '' : addBtn('data-add="list"', 'Thêm người'), extra: `${seg}${iconButton({ icon: 'more', label: 'Tùy chọn cây', attrs: 'id="tmore" aria-haspopup="menu"' })}` })}
@@ -562,6 +565,7 @@ function treeWire({ desk, arg, keep }) {
   $('#chi').onchange = (e) => { setChi(e.target.value); pickSel(e.target.value || M.roots[0].id); render(); };
   $('#mchart')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'chart'); render(); });
   $('#mlist')?.addEventListener('click', () => { localStorageSet('gp_tmode', 'list'); render(); });
+  $('#mfan')?.addEventListener('click', () => { location.hash = hf(`quat/${encodeURIComponent(localStorageGet('gp_sel') || M.roots[0]?.id || '')}`); }); // Biểu đồ quạt of the selected person
   $('#tmore').onclick = (e) => { e.stopPropagation(); popMenu(e.currentTarget, [['Mở hết', () => { M.ps.forEach((p) => M.kids(p.id).length && open.add(p.id)); saveOpen(); treeReset = true; render(); }], ['Đóng hết', () => { open.clear(); if (keep) M.ps.forEach((p) => M.kids(p.id).length && !keep.has(p.id) && open.add('!' + p.id)); saveOpen(); treeReset = true; render(); }], ['Ý nghĩa các đường nối', treeLinesSheet]], '<span class="dot m"></span> Nam · <span class="dot f"></span> Nữ · <b class="badge">+6</b> nhánh đóng'); };
   $('#tr')?.querySelector('[data-tier-more]')?.addEventListener('click', () => { localStorageSet('gp_tier', tierOpen() ? '0' : '1'); render(); });
   $('#q').oninput = (e) => { clearTimeout(tree.t); tree.t = setTimeout(() => {
@@ -659,7 +663,7 @@ function profRelItems(p) {
 const isCopy = (fam) => !!S.familyMeta(fam)?.read_only;
 function rowMenu(id, anchor, ctx = '') {
   const p = M.byId.get(id); const ed = S.isEditor() && !isCopy(p.fam || S.curFamily()); const prof = ctx === 'prof'; // a copy: no edit, link or claim entries
-  const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(prof ? [['relpath', RPV.button]] : []), ...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
+  const items = [...(prof ? [] : [['view', 'Xem hồ sơ']]), ['treeview', 'Xem trên cây'], ...(prof ? [['relpath', RPV.button], ['fan', FANV.button]] : []),...(gioOf(p.data) ? [['ics', 'Thêm vào lịch']] : []), ...(S.isMember() && !S.isAll() ? [['gedcom', 'Xuất nhánh (GEDCOM)']] : []), ...(S.isAdmin() && !S.isAll() && !BT.isBranch(S.curFamily()) ? [['branch', 'Tạo cây cho nhánh này']] : []), ['history', 'Lịch sử sửa'],
     ...(prof && !isCopy(p.fam || S.curFamily()) ? CLM.profileClaimItems(p.data) : []), // Đây là tôi / Tôi là con cháu người này (profile claims, claim.js)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) && CLM.trustedCan(id) ? [['trusted', GOVV.trust_menu]] : []), // G2: Người tin cậy (managers only)
     ...(prof && S.signedIn() && !isCopy(p.fam || S.curFamily()) ? [['watch', WT.isWatched(p.fam || S.curFamily(), id) ? GOVV.watch_off : GOVV.watch_on]] : []), // G1: Theo dõi hồ sơ
@@ -676,6 +680,7 @@ function act(k, id) {
   if (k === 'view') location.hash = hf('person/' + id);
   else if (k === 'treeview') { setChi(''); location.hash = hf('tree/@' + id); }
   else if (k === 'relpath') location.hash = hf(`relpath/${encodeURIComponent(id)}`); // Quan hệ với… (was the Quan hệ card button)
+  else if (k === 'fan') location.hash = hf(`quat/${encodeURIComponent(id)}`); // Biểu đồ quạt (fan.js)
   else if (k === 'ics') { const a = document.createElement('a'); a.href = calUrl([id]); a.download = `gio-${id}.ics`; a.click(); }
   else if (k === 'gedcom') gedBranch(id, p.fam || S.curFamily());
   else if (k === 'branch') BT.openCreate({ fam: S.curFamily(), personId: id, personName: p.data.name, done: () => renderSoon() });
@@ -1634,6 +1639,15 @@ async function treePng() {
 }
 // Print / PDF: the tree as a print-only block (app.css .tree-print: A3 landscape, three columns), then the browser's print
 // dialog, where "Lưu dưới dạng PDF" makes the file. window.print() blocks until the dialog closes, then the block goes.
+// A block built for the print sheet (fan.js): app.css shows only .fan-print while printing, then the block goes.
+// A gap in the fan (fan.js): an editor adds the missing parent with the add-parent flow; a viewer sends a góp ý for the
+// child, with the request prefilled in its note.
+function gapAdd(childId) {
+  const p = M.byId.get(childId); if (!p) return;
+  if (S.isEditor() && !S.isAll() && !isCopy(p.fam || S.curFamily())) return act('parent', childId);
+  goForm({ kind: 'sua', p, note_hint: FANV.gap_request.replace('{name}', p.data.name) });
+}
+function printSheet(node) { document.body.append(node); try { window.print(); } finally { node.remove(); } }
 function treePrint() {
   const box = document.createElement('div');
   box.className = 'tree-print';
@@ -2752,7 +2766,7 @@ function fpSections(st) {
   if (st.contrib) out += `${card(`<h3 class="fp-h">Người góp ý</h3><div class="fgrid">
       <label class="fld">Tên của bạn<input name="by_name" maxlength="80" autocomplete="name"></label>
       <label class="fld">SĐT / Email (để người quản lý liên hệ)<input name="by_contact" maxlength="200" autocomplete="off"></label>
-      <label class="fld wide">Ghi chú (cho người quản lý)<input name="suggest_note" maxlength="1000" autocomplete="off"></label></div>
+      <label class="fld wide">Ghi chú (cho người quản lý)<input name="suggest_note" maxlength="1000" autocomplete="off" value="${fpE(st.note_hint || '')}"></label></div>
       <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>`, { tag: 'section', cls: 'fp-sec' })}`;
   return out;
 }
@@ -3112,7 +3126,7 @@ function formPage(arg) {
   const serverD = p ? { ...p.data } : {};
   const d = patch ? { ...serverD, ...patch.d } : p ? { ...p.data } : { ...(st0?.prefill || {}) };
   const only = st0?.only || null;
-  const st = { p, patch, suggest, d, only, title: st0?.title, base: inferThuBase(M.ps.filter(famPeople)), fam, inAll, fams, famPeople,
+  const st = { p, patch, suggest, d, only, title: st0?.title, note_hint: st0?.note_hint || '', base: inferThuBase(M.ps.filter(famPeople)), fam, inAll, fams, famPeople,
     A: { gen: null, thu: null, birth_lunar: null, death_lunar: null }, eff: {}, contrib: suggest && !patch && !S.isMember(),
     serverD: patch ? serverD : d, mode: patch ? 'patch' : suggest ? 'suggest' : 'edit', autoDraft: !!st0?.autoDraft, draftHold: true,
     draftKey: draftKeyOf(fam, suggest, p, patch),
@@ -3927,7 +3941,7 @@ function famGate(view) {
   return false;
 }
 // Views that read the family's people: until the device has some (or the first pull ends), they draw a loading skeleton.
-const DATA_VIEWS = ['tree', 'list', 'lich', 'tin', 'tin-sua', 'verify', 'map', 'stats', 'doi-chi', 'person', 'sua', 'su-kien', 'them', 'export', 'place', 'relpath'];
+const DATA_VIEWS = ['tree', 'list', 'lich', 'tin', 'tin-sua', 'verify', 'map', 'stats', 'doi-chi', 'person', 'sua', 'su-kien', 'them', 'export', 'place', 'relpath', 'quat'];
 const skeleton = () => { main.innerHTML = '<div class="skel" role="status" aria-live="polite"><p class="sub">Đang tải dữ liệu…</p><span class="skel-l"></span><span class="skel-l w2"></span><span class="skel-l w3"></span></div>'; };
 // Delegated follow buttons (follow bar, find page).
 document.addEventListener('click', (e) => {

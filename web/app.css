@@ -731,7 +731,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .elder-card .elder-qr svg { width: 196px; }
 .elder-print-bar { display: flex; gap: 7px; }
 @media print {
-  body > *:not(.elder-print):not(.tree-print) { display: none !important; }
+  body > *:not(.elder-print):not(.tree-print):not(.fan-print) { display: none !important; }
   .elder-print { position: static; }
   .elder-print-bar { display: none; }
   @page { size: A6; margin: 8mm; }
@@ -1186,6 +1186,44 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .g3-compose{display:grid;gap:var(--sp-2)}
 .g3-compose textarea{width:100%;min-height:var(--sz-field)}
 .g3-pick{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0;max-height:var(--sz-dialog);overflow:auto}
+/* Biểu đồ quạt (fan.js, fan-geom.js): the sex tokens fill the cells, an empty ancestor is a dashed outline, a private
+   person is gray with no name. Text is in SVG units, so the chart scales with the page width (phone: fits the width). */
+.fan-bar{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center;justify-content:space-between;margin-bottom:var(--sp-4)}
+.fan-acts{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.fan-wrap{width:100%;margin:0 auto}
+.fan{display:block;width:100%;height:auto;touch-action:pan-x pan-y pinch-zoom}
+.fan .fan-seg path{stroke:var(--c-bg);stroke-width:2}
+.fan .fan-seg text{stroke:none}
+.fan a.fan-seg{cursor:pointer;text-decoration:none}
+.fan .fan-seg:focus{outline:none}
+.fan .fan-seg:focus-visible path{stroke:var(--c-accent);stroke-width:3}
+.fan .fan-seg:hover path{filter:brightness(.96)}
+.fan .fan-seg.m path{fill:var(--c-sex-m)}
+.fan .fan-seg.f path{fill:var(--c-sex-f)}
+.fan .fan-seg.u path,.fan .fan-seg.hid path{fill:var(--c-layer-2)}
+.fan .fan-seg.empty path{fill:none;stroke:var(--c-border);stroke-width:1.5;stroke-dasharray:4 4}
+.fan .fan-seg.m text,.fan .fan-seg.f text{fill:var(--c-bg)}
+.fan .fan-seg.u text{fill:var(--c-text)}
+.fan .fan-redact .fan-bar{fill:var(--c-border-strong)}
+.fan .fan-redact .fan-lock rect{fill:var(--c-text-2)}
+.fan .fan-redact .fan-lock path{fill:none;stroke:var(--c-text-2)}
+.fan-legend{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);list-style:none;padding:0;margin:var(--sp-3) 0 0;color:var(--c-text-2);font-size:var(--fs-1)}
+.fan-legend li{display:flex;align-items:center;gap:var(--sp-1)}
+.fan-legend .sw{display:inline-block;width:var(--sp-3);height:var(--sp-3);border-radius:var(--r-icon);background:var(--c-layer-2)}
+.fan-legend .sw.m{background:var(--c-sex-m)}
+.fan-legend .sw.f{background:var(--c-sex-f)}
+.fan-legend .sw.empty{background:none;border:1px dashed var(--c-border)}
+.fan-print{display:none}
+@media print {
+  .fan-print{display:block !important;page:fan-a4;box-sizing:border-box;min-height:100vh;padding:var(--sp-6);color:var(--c-text);background:var(--c-bg);font-family:var(--sans)}
+  .fan-print .fp-h{margin:0 0 var(--sp-4);font-size:var(--fs-5);font-weight:600}
+  .fan-print .fan{width:100%}
+}
+@page fan-a4{size:A4 landscape;margin:12mm}
+.fan .fan-seg.gap{cursor:pointer}
+.fan .fan-seg.gap:focus-visible path{stroke:var(--c-accent);stroke-width:2}
+.fan .fan-plus{stroke:var(--c-text-3);stroke-width:1.5;fill:none}
+
 
 /* Redaction bar: a hidden person's name place (censored-document look). Fixed width; no text inside. Shared with the private-label PR. */
 .redact{display:inline-flex;align-items:center;justify-content:center;width:calc(var(--sz-field) * 3);max-width:100%;height:var(--sz-icon);margin:var(--sp-2) 0;border-radius:var(--r-icon);background:var(--c-layer-2);color:var(--c-text-2)}

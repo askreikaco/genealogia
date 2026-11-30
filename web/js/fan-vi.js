@@ -1,0 +1,23 @@
+// Vietnamese copy of the fan chart page (fan.js) and its entry points. Read by the e2e test, so keep the keys.
+export const VI = {
+  button: 'Biểu đồ quạt',
+  page_title: 'Biểu đồ quạt',
+  gens: 'đời',
+  gens_label: 'Số đời',
+  hint: 'Chạm vào một ô để xem tổ tiên ở ô đó.',
+  svg: 'Tải SVG',
+  print: 'In / PDF',
+  no_person: 'Không tìm thấy người này.',
+  legend_m: 'Nam',
+  legend_f: 'Nữ',
+  legend_u: 'Chưa rõ giới tính',
+  legend_empty: 'Chưa có tổ tiên',
+  legend_hidden: 'Riêng tư',
+  private_label: 'Riêng tư',
+  tree_option: 'Quạt',
+  tree_option_title: 'Biểu đồ quạt của người đang chọn',
+  book_title: 'Biểu đồ quạt',
+  gap_title: 'Chưa có — bấm để thêm',
+  gap_note: 'Ô trống = chưa có thông tin tổ tiên',
+  gap_request: 'Bổ sung cha/mẹ của {name}',
+};
