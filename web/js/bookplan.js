@@ -22,11 +22,10 @@ const SHELF_COL_GAP = 12.03; // .shelf column gap
 const SHELF_ROW_GAP = 8.02; // .shelf row gap
 const CW = 0.55; // mean glyph width in em, Vietnamese serif text (overestimates)
 
-// Column geometry: flows are grids of equal columns (book.css .cols).
-const COLS4_FS = 0.905 * BODY; // .cols.idx3 font size
+// Column geometry: every flow (list section) is a grid of 3 equal columns (book.css .cols). Prose and chart pages are full width.
 // Khổ: landscape A4 (the reference page) or portrait A4 (595 x 842, same margins). Geometry of the page in use.
 export const PAGES = { land: PAGE, port: { w: 595, h: 842, padX: 34, padT: 44, padB: 36 } };
-const geoOf = (orient) => { const P = PAGES[orient] || PAGE; const CW = P.w - 2 * P.padX; const CH = P.h - P.padT - P.padB; return { CH, CW, COLS3: { n: 3, w: (CW - 2 * 2.095 * BODY) / 3 }, COLS4: { n: 4, w: (CW - 3 * 1.524 * COLS4_FS) / 4 } }; };
+const geoOf = (orient) => { const P = PAGES[orient] || PAGE; const CW = P.w - 2 * P.padX; const CH = P.h - P.padT - P.padB; return { CH, CW, COLS3: { n: 3, w: (CW - 2 * 2.095 * BODY) / 3 } }; };
 let GEO = geoOf('land'); // the page in use: set at the start of planBook (the planner is synchronous)
 
 // ---- pure helpers (same rules as the book) ----
@@ -407,9 +406,9 @@ export function planBook(M, opts = '') {
     const L = q.data.name.split(' ').pop()[0].toUpperCase();
     if (L !== cur) { cur = L; it.push({ t: 'il', L, h: 21 }); }
     // a spouse's row shows the partner's entry number, linked to the partner's entry
-    it.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS4.w, COLS4_FS) }); // 8: the code (.pcode) after the name
+    it.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS3.w, BODY) }); // 8: the code (.pcode) after the name
   }
-  blocks.push({ fixed: false, items: it, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: 'idx3', ncols: GEO.COLS4.n });
+  blocks.push({ fixed: false, items: it, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n });
 
   // what needs verification
   const vf = people.filter((p) => p.data.verify);

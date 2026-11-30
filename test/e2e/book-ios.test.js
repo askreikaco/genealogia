@@ -1,7 +1,7 @@
 // E2E: the book on a phone (iPhone 13 emulation). Every page is an 842x595 px box laid out at the reference size and scaled
 // with transform (no zoom): all content stays inside its page box, the cover shows its stats row, the 楊 tile keeps its
 // reference size, the scale follows the width (resize, orientation), the page count equals the plan, and print keeps the
-// print layout (no transform, zoom 1.33; 54-page PDF for the seed). Chromium always; WebKit when it can launch on this host.
+// print layout (no transform, zoom 1.33; a PDF with one page per plan page for the seed). Chromium always; WebKit when it can launch on this host.
 //   NODE_PATH=<dir with playwright> node --test test/e2e/book-ios.test.js
 'use strict';
 const test = require('node:test');
@@ -119,7 +119,7 @@ test('chromium iPhone: the scale follows a resize and an orientation change', { 
   } finally { await ctx.close(); }
 });
 
-test('chromium: print keeps the print layout (no transform, zoom 1.33) and a 54-page PDF', { skip }, async () => {
+test('chromium: print keeps the print layout (no transform, zoom 1.33) and a PDF with one page per plan page', { skip }, async () => {
   const plan = await seedPlan('');
   const { ctx, page } = await openPhone(browsers.chromium);
   try {
