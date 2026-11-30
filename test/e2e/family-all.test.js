@@ -143,7 +143,7 @@ test('phone: Dòng họ filter in the sheet, active tag removes it; person links
       await page.click('[data-fp]'); await page.screenshot({ path: path.join(SHOTS, 'list-filter-sheet-390.png') });
       await page.keyboard.press('Escape');
     }
-    await page.click('.ltags .tag.remove');
+    await page.click('.ltags .tag-close');
     await page.waitForFunction(() => document.querySelectorAll('.cards .pi-card').length === 5);
     assert.equal(await page.locator('.ltags .tag.remove').count(), 0);
     assert.deepStrictEqual(errors, []);

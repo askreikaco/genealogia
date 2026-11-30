@@ -1357,7 +1357,7 @@ function gio() {
   ${feed ? NW.topCardsHtml(fam, hf, S.getPrefs) : ''}
   ${toolbar({ id: 'gq', ph: 'Tìm tên hoặc ngày (ví dụ 3/8)', active: mine ? 1 : 0, quick: `<select id="gallq" aria-label="Hiển thị"><option value="0" ${mine ? 'selected' : ''} ${f.length ? '' : 'disabled'}>★ Người tôi theo dõi (${f.length})</option><option value="1" ${mine ? '' : 'selected'}>Cả họ</option></select>`, add: addBtn('data-add="gio"', 'Thêm người đã khuất') })}
   ${NW.chipsHtml()}
-  ${ltags(mine ? [['mine', '★ Người tôi theo dõi (' + f.length + ')']] : [])}
+  ${ltags(mine ? [['mine', 'Người tôi theo dõi (' + f.length + ')', '★']] : [])}
   ${fpanel(`<fieldset class="fset"><legend>Hiển thị</legend><label class="radio"><input type="radio" name="gall" data-gioall="0" ${mine ? 'checked' : ''} ${f.length ? '' : 'disabled'}> ★ Người tôi theo dõi (${f.length})</label><label class="radio"><input type="radio" name="gall" data-gioall="1" ${mine ? '' : 'checked'}> Cả họ</label></fieldset>`)}
   <p class="sub">☆ Theo dõi để nhận nhắc giỗ. Ngày âm lịch tự đổi theo từng năm.</p>
   ${S.signedIn() ? '' : deviceNote(S.myAccount().google)}

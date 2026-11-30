@@ -94,6 +94,9 @@ test('event edit is a page with back and a sticky Hủy · Lưu bar; delete is i
       await page.waitForSelector('[data-ev-edit]', { timeout: 20000 });
       await page.locator('[data-ev-edit]').first().click();
       await page.waitForSelector('.evpage [data-evx]', { timeout: 15000 });
+      // the store emits again once its first sync lands and re-renders the route: let that settle before measuring or clicking
+      await page.waitForLoadState('networkidle');
+      await page.waitForSelector('.evpage .dzone [data-evp-del]', { timeout: 15000 });
       assert.match(await page.evaluate(() => location.hash), new RegExp(`/su-kien/${P1}\\?id=`), 'its own route');
       assert.equal(await page.locator('dialog[open]').count(), 0, 'not a sheet');
       assert.ok(await page.locator('#cbback').isVisible(), 'back in the top bar');

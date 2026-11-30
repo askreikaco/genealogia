@@ -47,7 +47,9 @@ export const tag = (label, { kind = 'tag', tone = '', sm = false, on = false, hr
       ? `<a class="${cls}" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`
       : `<button type="button" class="${cls}" aria-pressed="${on}" ${attrs}>${label}</button>`;
   }
-  if (kind === 'remove') return `<button type="button" class="tag remove" ${attrs} aria-label="Bỏ lọc ${label.replace(/"/g, '&quot;')}">${label} <span aria-hidden="true">×</span></button>`;
+  // kind 'remove': Carbon dismissible tag. The label is text; the close button (attrs = its data-untag key) is its own
+  // element with a 24 px+ hit area and an aria-label. lead: an optional glyph/icon html (16 px) before the label.
+  if (kind === 'remove') return `<span class="tag remove">${lead ? `<span class="tag-ico" aria-hidden="true">${lead}</span>` : ''}<span class="tag-lbl">${label}</span><button type="button" class="tag-close" ${attrs} aria-label="Bỏ lọc ${label.replace(/"/g, '&quot;')}">${cic('close', 16)}</button></span>`;
   if (kind === 'person') return `<span class="tag person"${attrs ? ' ' + attrs : ''}>${label}${x ? '<button type="button" class="tag-x" data-pchip-x aria-label="Bỏ người này">×</button>' : ''}</span>`;
   if (kind === 'family') return `<span class="tag family">${lead}<span class="tag-n">${label}</span></span>`;
   return `<span class="tag${tone ? ' ' + tone : ''}${sm ? ' sm' : ''}">${label}</span>`;
@@ -64,7 +66,8 @@ export const section = (title, body, { variant = 'group', id = '', label = '', c
   if (variant === 'members') return `<section class="msec" aria-labelledby="${id}"><h2 id="${id}">${title}</h2>${body}</section>`;
   return `<section class="mg">${title ? `<h2 class="mg-h">${title}</h2>` : ''}${body}</section>`;
 };
-export const ltags = (tags) => tags.length ? `<div class="ltags">${tags.map(([k, l]) => tag(esc(l), { kind: 'remove', attrs: `data-untag="${k}"` })).join('')}${tags.length > 1 ? '<button type="button" class="btn gh sm" data-untag="*">Xóa lọc</button>' : ''}</div>` : '';
+// Active filter tags: [key, label, icon?] per filter (icon: a glyph shown at 16 px before the label, e.g. ★). Two or more: a "Xóa bộ lọc" link.
+export const ltags = (tags) => tags.length ? `<div class="ltags">${tags.map(([k, l, ico]) => tag(esc(l), { kind: 'remove', attrs: `data-untag="${k}"`, lead: ico ? esc(ico) : '' })).join('')}${tags.length > 1 ? '<button type="button" class="btn gh sm" data-untag="*">Xóa bộ lọc</button>' : ''}</div>` : '';
 // Shared sheet shell (bottom sheet on phones, centred modal from 672 px: listui.css dialog.fpanel). The body scrolls;
 // actions (optional) stay in a sticky footer at the bottom. Closes on its close button, Esc and (data-fpx) actions.
 export const fsheet = (title, body, actions = '') => `<dialog class="fpanel" aria-labelledby="fp-h"><div class="fp-hd"><h2 id="fp-h">${esc(title)}</h2><button type="button" class="csw-x" data-fpx aria-label="Đóng">${cic('close', 20)}</button></div><div class="fp-body">${body}</div>${actions ? `<div class="fp-foot">${actions}</div>` : ''}</dialog>`;

@@ -648,6 +648,25 @@
         "test/e2e/totien-section.test.js"
       ]
     },
+    "filter-tags": {
+      "paths": [
+        "web/js/ui.js",
+        "web/js/app.js",
+        "web/listui.css",
+        "web/tokens.css",
+        "test/e2e/_e2e-harness.js",
+        "test/e2e/_form-mock.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/filter-tags.test.js"
+      ],
+      "e2e": [
+        "test/e2e/filter-tags.test.js",
+        "test/e2e/family-all.test.js",
+        "test/e2e/stories-tab.test.js",
+        "test/e2e/tatca-combined.test.js",
+        "test/e2e/book-tools.test.js"
+      ]
+    },
     "quick-chips": {
       "paths": [
         "web/js/ui.js",

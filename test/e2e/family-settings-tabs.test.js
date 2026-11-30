@@ -98,7 +98,8 @@ test('admin: four tabs in order; Thông tin is the default; ?tab= opens the righ
     assert.equal(await s.page.locator('input[name=vis]').count(), 0, 'Ai thấy is not on Thông tin');
 
     await s.page.locator('.ptab', { hasText: 'Quyền riêng tư' }).click();
-    await s.page.waitForFunction(() => location.hash.includes('tab=rieng-tu'));
+    // the hash changes first; the tab strip re-renders on the hashchange event, so wait for the active tab itself
+    await s.page.waitForFunction(() => location.hash.includes('tab=rieng-tu') && document.querySelector('.ptabs .ptab.on')?.textContent.trim() === 'Quyền riêng tư');
     assert.equal((await activeTab(s.page)).trim(), 'Quyền riêng tư');
     assert.equal(await s.page.locator('input[name=vis]').count(), 3);
     assert.equal(await s.page.locator('#fclan').count(), 0, 'the clan form is not on Quyền riêng tư');
