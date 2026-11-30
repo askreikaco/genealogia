@@ -144,8 +144,11 @@ test('admin: the members tab counts active members by role; pending is shown apa
   const b = await launch();
   try {
     const s = await open(b, { role: 'admin', hash: '#/duong/cai-dat-dong-ho?tab=thanh-vien' });
-    await s.page.waitForFunction(() => /Đang hoạt động/.test(document.querySelector('#fset-mem')?.textContent || ''));
-    const t = await s.page.locator('#fset-mem').innerText();
+    // the text is read in the same step as the predicate that finds the counts, so a later re-render cannot change it
+    const t = await (await s.page.waitForFunction(() => {
+      const x = document.querySelector('#fset-mem')?.innerText || '';
+      return /Đang hoạt động/.test(x) && !/Đang đếm/.test(x) ? x : false;
+    })).jsonValue();
     assert.match(t, /Đang hoạt động\s*3/);
     assert.match(t, /Chờ duyệt\s*1/);
     assert.match(t, /Chủ họ\s*1/);

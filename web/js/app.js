@@ -3688,7 +3688,7 @@ function famSettings() {
     ${LV.livingFamilyCard(f, admin)}
     ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}`,
     'thanh-vien': `${admin
-      ? section('Thành viên', `<div id="fset-mem"><p class="sub">Đang đếm…</p></div>${calmRow({ href: `#/${f.slug}/members`, title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
+      ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.slug) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: `#/${f.slug}/members`, title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
       : section('Thành viên', '<p class="sub">Chỉ Chủ họ và Người quản lý xem được danh sách thành viên.</p>', { variant: 'card' })}
     ${NW.postersCard(S.isOwner())}
     ${section('Theo dõi', `
@@ -3744,13 +3744,16 @@ function famSettings() {
   if (admin) wireMirror(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
 }
 // Thành viên tab: how many people hold each role (managers only: the server lists members for them). A failed count leaves the link alone.
+// The loaded counts are kept per family, so a re-render of the tab paints them again instead of the placeholder.
+const memCounts = new Map();
 async function fsetMembers(slug) {
   const box = $('#fset-mem'); if (!box) return;
   try {
     const j = await S.listMembers(slug);
     const act = j.items.filter((m) => m.status === 'active');
     const byRole = Object.keys(ROLE_LBL).filter((r) => act.some((m) => m.role === r)).map((r) => [ROLE_LBL[r], String(act.filter((m) => m.role === r).length)]);
-    box.innerHTML = famRowsHtml([['Đang hoạt động', String(act.length)], ['Chờ duyệt', String(j.counts?.pending || 0)], ...byRole]);
+    const html = famRowsHtml([['Đang hoạt động', String(act.length)], ['Chờ duyệt', String(j.counts?.pending || 0)], ...byRole]);
+    memCounts.set(slug, html); box.innerHTML = html;
   } catch { box.innerHTML = '<p class="sub">Không tải được số thành viên.</p>'; }
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
