@@ -493,9 +493,32 @@ dialog.cfm{max-width:440px}
 .add-dup{display:flex;align-items:center;gap:var(--sp-3);border-left:var(--bw-strong) solid var(--c-warn);background:var(--c-layer);padding:var(--sp-3) var(--sp-4)}
 .add-dup .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
 .rel-tog{display:flex;align-items:center;gap:var(--sp-3);min-height:44px}
-/* a list of people (relpath chain and picker results): rows are the shared calmRow */
+/* Tổ tiên card and lists of people (relpath chain, picker results): rows are the shared calmRow; one indent step per generation */
 .ped{list-style:none;margin:var(--sp-3) 0 0;padding:0}
 .ped li{margin:0;padding-left:calc((var(--d, 1) - 1) * var(--sp-5))}
+/* Tổ tiên (relui.js pedigreeHtml): the lineage list, the Cây list's own rows (.tn, .tsp, .tgen.tlk, .tcard); 16px between the
+   groups (a card with its spouse row, the toggle, the clan cards); no fixed widths, so the rows wrap at 390 px */
+.lin{--lin-step:clamp(var(--sp-3),2vw,var(--sp-5));list-style:none;display:grid;gap:var(--sp-5);min-width:0;margin:var(--sp-3) 0 0;padding:0}
+.lin .tn{margin-left:calc(var(--d) * var(--lin-step))}
+.lin .tsp{margin-left:calc(var(--d) * var(--lin-step) + var(--sp-5))}
+.lin .tgen.tlk{margin-left:calc(var(--d) * var(--lin-step) + var(--sp-4))}
+.lin .ghost-lead{display:inline-flex;flex:none;transform:rotate(90deg);color:var(--c-text-3)}
+.lin>li{display:grid;gap:var(--sp-2);min-width:0;margin:0;padding:0}
+.lin>li.lin-fold,.lin>li.lin-tag,.lin>li.lin-clan{gap:var(--sp-3)}
+.lin .ghost-body>.lin{margin-top:var(--sp-5)}
+.lin .tn,.lin .tsp,.lin .tcard{max-width:100%}
+.lin .tnm{min-width:0;overflow-wrap:anywhere}
+.lin-bar{display:inline-block;width:40%;max-width:var(--sz-field-min);height:var(--sp-3);border-radius:var(--sp-1);background:var(--c-border-strong);vertical-align:middle}
+/* ghost row (ui.js ghostRow): a person row with a dashed tile of overlapping mini crests; muted closed text */
+.ghost-row{list-style:none}
+.ghost-row::-webkit-details-marker{display:none}
+.ghost-tile{display:flex;align-items:center;flex:none;padding:var(--sp-1);border:1px dashed var(--c-border-strong);border-radius:var(--r-icon)}
+.ghost-tile .crest-sq+.crest-sq{margin-left:calc(var(--sz-crest-sm) * -.45);box-shadow:0 0 0 1px var(--c-layer)}
+.ghost-n{color:var(--c-text-2)}
+.ghost .gh-open,.ghost[open] .gh-closed{display:none}
+.ghost[open] .gh-open{display:inline}
+.ghost .gh-chev{transition:transform var(--dur-fast)}
+.ghost[open] .gh-chev{transform:rotate(180deg)}
 .more-fold{margin-top:var(--sp-5)}
 .btn.more-sum{display:flex;width:100%;min-height:48px;padding:var(--sp-3) var(--sp-5);gap:var(--sp-3);white-space:normal;text-align:center;list-style:none}
 .more-sum::-webkit-details-marker{display:none}

@@ -22,7 +22,7 @@ async function open(browser, opts) {
   if (opts.init) await ctx.addInitScript(opts.init);
   return { ...(await openIn(ctx, opts)), ctx };
 }
-async function openIn(ctx, { role, path: hash, persons = PERSONS, personsDelay = 0, rel, events, ready = '#fpform, .fp-form, main h1' }) {
+async function openIn(ctx, { role, path: hash, persons = PERSONS, personsDelay = 0, rel, events, clans, ready = '#fpform, .fp-form, main h1' }) {
   const page = await ctx.newPage();
   const log = { ops: [], suggest: [], errors: [], logout: 0, personsServed: 0 };
   page.on('pageerror', (e) => log.errors.push(e.message));
@@ -33,6 +33,7 @@ async function openIn(ctx, { role, path: hash, persons = PERSONS, personsDelay =
     if (p === '/api/me') return json({ editor: null, role, status: role === 'guest' ? null : 'active', person_id: null, email: role === 'guest' ? null : 'tester@test.local', name: 'Tester', google: false, roles: role === 'guest' ? {} : { duong: role }, acct: role === 'guest' ? null : 'g-test', accounts: role === 'guest' ? 0 : 1 });
     if (p === '/api/accounts') return json({ max: 5, active: role === 'guest' ? null : 'g-test', items: role === 'guest' ? [] : [{ key: 'g-test', kind: 'google', email: 'tester@test.local', name: 'Tester', initial: 'T', active: true, memberships: [{ role, family: { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊' } }] }] });
     if (p.startsWith('/api/families/')) return json(FAM);
+    if (p.startsWith('/api/clans/')) return json(clans || {}); // the clan's trees and countries (clan.js clanMeta); none by default
     // like the server: rows with a version above the cursor (every row is version 1 unless a test bumps it)
     if (p === '/api/persons') {
       const since = Number(new URL(req.url()).searchParams.get('since')) || 0; const rows = persons.filter((x) => (x.v || 1) > since);

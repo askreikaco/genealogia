@@ -114,9 +114,11 @@ test('Ông bà rows are the same person row as Quan hệ (calm row, tile, sex ma
       await page.evaluate(() => indexedDB.databases?.().then((ds) => Promise.all(ds.map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })))));
       await page.goto(base + '/#/duong/person/K1'); await page.reload();
       await page.waitForSelector('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm', { timeout: 8000 });
-      // Tổ tiên (restored): the line from the root to K1, right after Quan hệ; the person's own row is last and not a link
+      // Tổ tiên (restored card): the ancestors of K1 (Cha PA, then the root PR), right after Quan hệ; each is a link
       assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
-      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] li', (lis) => lis.map((li) => !!li.querySelector('a'))), [true, true, false], 'the line PR, PA, K1');
+      const plain = (t) => t.replace(/^(Ông|Bà)( \d+)? · /, '');
+      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] .tn .tnm b', (ns) => ns.map((n) => n.textContent.trim())).then((a) => a.map(plain)), ['Dương Văn Một', 'Dương Văn Cha', 'Ông Tổ'], 'K1 (the person), then the ancestors PA, PR');
+      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] .tn a.tnm', (as) => as.length), 2, 'the two ancestor rows are links; the person row is not');
       const anc = page.locator('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm').first();
       const rel = page.locator('section.relsec h3.relgrp:text-is("Cha mẹ") + .relrows > a.calm').first();
       assert.equal(await anc.getAttribute('class'), await rel.getAttribute('class'), 'same row classes as Quan hệ');
