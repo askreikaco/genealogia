@@ -52,6 +52,7 @@ html.inapp .pages{background:var(--c-bg)}
 .flagi{background:var(--warnb);color:var(--warnf);padding:0 0.286em;font-family:var(--sans);font-size:0.857em}
 .toc{display:flex;flex-direction:column;gap:0.476em;font-size:1.095em}
 .toc div,.ie{display:flex;align-items:baseline;gap:0.571em}.toc i,.ie i{flex:1;border-bottom:1px dotted var(--rule)}.toc b,.ie b{font-weight:400;font-variant-numeric:tabular-nums}
+.ie>span{min-width:0;overflow-wrap:anywhere}
 .genh{font-family:var(--sans);font-weight:600;font-size:1.048em;letter-spacing:.14em;color:var(--red);border-top:0.19em solid var(--red);border-bottom:.5px solid var(--red);padding:0.381em 0}
 .genh span{font-weight:400;letter-spacing:0;color:var(--ink2);font-family:var(--serif);font-style:italic;font-size:1em}
 /* flows: explicit equal columns (the plan decides what goes in each; no multicol breaking) */
@@ -77,7 +78,12 @@ html.inapp .pages{background:var(--c-bg)}
 .tb td{border-bottom:.5px solid var(--rule);padding:0.381em 0.571em}
 .num{font-variant-numeric:tabular-nums;color:var(--red);font-weight:600}.mut{color:var(--ink2);font-style:italic}
 .il{font-family:var(--sans);font-weight:600;color:var(--red);font-size:1.048em;margin:0.381em 0 0.19em;break-after:avoid}
-.ie b{font-family:var(--mono);font-size:0.714em;color:var(--ink2)}
+/* one entry pattern for every .ie list (index, gio, verify): the name is the book's serif at body size, semibold; the issue
+   after it is smaller and muted; the page number (last child) keeps its mono small figure and dot leaders */
+.ie .ie-nm{font-weight:600}
+.ie>b:last-child,.ie .ie-why{font-size:0.857em}
+.ie .ie-why{color:var(--ink2)}
+.ie>b:last-child{font-family:var(--mono);color:var(--ink2)}
 /* structured entry (Register / Gramps style) */
 .eh{display:flex;gap:0.762em;align-items:flex-start;flex-wrap:nowrap}
 .reg{font-family:var(--sans);font-weight:600;font-size:1.238em;color:var(--paper);background:var(--red);min-width:2.476em;height:2.095em;padding:0 0.381em;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums;flex:none}

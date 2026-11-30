@@ -595,7 +595,8 @@
       ],
       "e2e": [
         "test/e2e/book-*.test.js",
-        "test/e2e/book-codes.test.js"
+        "test/e2e/book-codes.test.js",
+        "test/e2e/book-entry-type.test.js"
       ]
     },
     "tree": {

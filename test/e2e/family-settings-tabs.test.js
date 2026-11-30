@@ -99,6 +99,7 @@ test('admin: four tabs in order; Thông tin is the default; ?tab= opens the righ
 
     await s.page.locator('.ptab', { hasText: 'Quyền riêng tư' }).click();
     await s.page.waitForFunction(() => location.hash.includes('tab=rieng-tu'));
+    await s.page.waitForFunction(() => document.querySelector('.ptabs .ptab.on')?.textContent.trim() === 'Quyền riêng tư');
     assert.equal((await activeTab(s.page)).trim(), 'Quyền riêng tư');
     assert.equal(await s.page.locator('input[name=vis]').count(), 3);
     assert.equal(await s.page.locator('#fclan').count(), 0, 'the clan form is not on Quyền riêng tư');
@@ -110,6 +111,7 @@ test('admin: four tabs in order; Thông tin is the default; ?tab= opens the righ
 
     await s.page.goto(base + '/#/duong/cai-dat-dong-ho?tab=nang-cao');
     await s.page.waitForSelector('#setdef');
+    await s.page.waitForFunction(() => document.querySelector('.ptabs .ptab.on')?.textContent.trim() === 'Nâng cao');
     assert.equal((await activeTab(s.page)).trim(), 'Nâng cao');
     assert.equal(await s.page.locator('#gx-import').count(), 1, 'GEDCOM import is on Nâng cao');
     assert.equal(await s.page.locator('input[name=vis]').count(), 0);
