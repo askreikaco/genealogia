@@ -350,3 +350,16 @@ test('Tổ tiên chain: a mother line under her, ending with her own Thủy tổ
   assert.deepEqual(inner.map((it) => (it.type === 'fold' ? `fold@${it.d} gens ${it.gens} people ${it.people}` : `${it.type} ${it.id}@${it.d}`)),
     ['row V1@2', 'fold@3 gens 1 people 1', 'root V3@3'], 'the fold inside her line, the Thủy tổ after it');
 });
+
+// P1e: a private person's kin word is neutral (the sex and the kind are not known to the viewer).
+test('neutralKin: gendered kin words become the neutral family term; other words stay', async () => {
+  const { K } = await load();
+  const n = K.neutralKin;
+  assert.equal(n('em gái'), 'Anh chị em'); assert.equal(n('em trai'), 'Anh chị em'); assert.equal(n('anh'), 'Anh chị em'); assert.equal(n('chị'), 'Anh chị em');
+  assert.equal(n('con trai'), 'Con'); assert.equal(n('con gái'), 'Con'); assert.equal(n('cháu trai'), 'Cháu'); assert.equal(n('cháu gái'), 'Cháu');
+  assert.equal(n('ông nội'), 'Ông bà'); assert.equal(n('bà ngoại'), 'Ông bà');
+  assert.equal(n('cô'), 'Người thân'); assert.equal(n('chú'), 'Người thân'); assert.equal(n('bác'), 'Người thân');
+  assert.equal(n('vợ'), 'Bạn đời'); assert.equal(n('chồng'), 'Bạn đời');
+  assert.equal(n('Cha'), 'Cha', 'a word with no gendered kin stays as it is');
+  assert.equal(n(''), '');
+});

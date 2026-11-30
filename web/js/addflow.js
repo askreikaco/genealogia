@@ -10,6 +10,8 @@
 import * as S from './store.js';
 import { esc, years } from './model.js';
 import { calmRow, toast, fmtDate } from './ui.js';
+import { titleHtml } from './person-item.js';
+import { pRef } from './hidden.js';
 import { searchPeople } from './fuzzy.js';
 import { parseSmartDate, fullDate, yearOf, suggestGen, suggestThu, inferThuBase } from './formrules.js';
 
@@ -39,7 +41,7 @@ export function addSearch({ fam, people, q = '', prefill = {}, title = 'Thêm ng
     const t = st.q.trim(); if (!t) return '';
     const list = searchPeople(people, t, { all: true, limit: 8 });
     return list.length
-      ? `<p class="sub">Kết quả (${list.length})</p>` + list.map((p) => calmRow({ attrs: `data-pick="${esc(p.id)}"`, sex: p.data.sex, title: esc(p.data.name), dense: true,
+      ? `<p class="sub">Kết quả (${list.length})</p>` + list.map((p) => calmRow({ attrs: `data-pick="${esc(p.id)}"`, sex: p.data.sex, title: esc(p.data.name), titleHtml: titleHtml({ ...pRef(p.data), rank: '' }), dense: true,
         subtitle: esc([p.data.gen ? 'Đời ' + p.data.gen : '', years(p.data)].filter(Boolean).join(' · ')) })).join('')
       : '';
   };

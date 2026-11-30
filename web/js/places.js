@@ -172,7 +172,7 @@ function suggText(s) {
 function pendingPlacesHtml(items) {
   if (!items.length) return '';
   return section('Địa danh chờ duyệt', `${items.map((p) => `<div class="rv pl-pend-place">
-    <div class="row wrap"><a class="pl-link" href="#place/${p.id}"><b>${esc(p.name || '(chưa có tên)')}</b></a>${tag(`${esc(KIND[p.kind] || 'Địa danh')}`, { tone: 'gray', sm: true })}${p.status === 'pending' ? '<span class="tag gray sm">chưa xác minh</span>' : ''}${JOB[p.job] ? `<span class="sub">${JOB[p.job]}</span>` : ''}</div>
+    <div class="row wrap"><a class="pl-link" href="#place/${p.id}"><b>${esc(p.name || 'Chưa rõ tên')}</b></a>${tag(`${esc(KIND[p.kind] || 'Địa danh')}`, { tone: 'gray', sm: true })}${p.status === 'pending' ? '<span class="tag gray sm">chưa xác minh</span>' : ''}${JOB[p.job] ? `<span class="sub">${JOB[p.job]}</span>` : ''}</div>
     ${p.suggestions.map((s) => `<div class="pl-sug"><p>${suggText(s)}<br><span class="sub">${SRC[s.source]} · độ khớp ${Math.round(s.confidence * 100)}%</span></p><div class="row end"><button type="button" class="btn ter sm" data-psug="reject" data-id="${s.id}">Không nhận</button><button type="button" class="btn sm" data-psug="accept" data-id="${s.id}">Nhận</button></div></div>`).join('')}
     ${p.status === 'pending' ? `<div class="row end"><button type="button" class="btn gh sm" data-pverify="${p.id}">Xác minh địa danh</button></div>` : ''}</div>`).join('')}`, { variant: 'card', cls: 'pl-pend', level: 2 });
 }

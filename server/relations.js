@@ -32,6 +32,12 @@ function relLabel(r, names, sexOf = () => '') {
 
 // Viewer's relation rows and the person ids. full = members and above (private rows included).
 // Table families: the tables. Legacy families: rows derived from the person fields (no private rows exist there).
+// A guest's view of the parent links: a link to a hidden person keeps its existence and its order (unless that is private),
+// never its kind (ruột, nuôi…). hiddenIds: the ids the viewer may not see by name.
+function hideLinkKinds(pc, hiddenIds) {
+  return pc.map((r) => (hiddenIds.has(r.child_id) || hiddenIds.has(r.parent_id) ? { ...r, kind: '', birth_order: r.private ? null : r.birth_order } : r));
+}
+
 async function readRel(q, fam, full) {
   if (await isTable(q, fam)) {
     const { rows: ids } = await q.query('select id from persons where family_id = $1', [fam]);
@@ -227,4 +233,4 @@ function relSuggestLabel(r, names) {
 }
 
 module.exports = { RelError, readRel, withRel, applyRelOp, mirrorLegacy, isTable, relLabel, namesOf, LEGACY,
-  projectFamily, relShapeError, precheckRel, relSuggestLabel };
+  projectFamily, relShapeError, precheckRel, relSuggestLabel, hideLinkKinds };

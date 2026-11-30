@@ -283,7 +283,7 @@ export function storiesBodyHtml({ name, events, summary, stories, canEdit, selfI
     + `${storyTextHtml(body, { full })}`, { tag: 'section', cls: 'lifestory', attrs: `aria-label="Câu chuyện đời"` })}` : '';
   const storyCard = (s) => {
     const photos = (s.photos || []).length ? `<div class="stry-ph">${s.photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : '';
-    const teller = s.created_by_hidden ? nameOf({ hidden_living: true }) : (s.created_by || '');
+    const teller = s.created_by_hidden ? nameOf({ private: true }) : (s.created_by || '');
     const others = [s.person_id, ...(s.people || [])].filter((x, i, a) => x && x !== selfId && a.indexOf(x) === i);
     const withLine = others.length ? others.map((x) => `<a href="${esc(personHref(x))}">${esc(personName(x) || '')}</a>`).join(', ') : '';
     const by = teller || withLine ? `<p class="sub stry-by">${teller ? `${esc(STORIES_VI.told_by)} ${esc(teller)}` : ''}${teller && withLine ? ' · ' : ''}${withLine ? `${esc(STORIES_VI.with)} ${withLine}` : ''}</p>` : '';

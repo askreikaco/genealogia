@@ -32,7 +32,7 @@ const REL = { source: 'table', parent_child: [pc(1, 'T0', 'T1'), pc(2, 'T1', 'T2
 const totienRows = (page) => page.evaluate(() => {
   const s = document.querySelector('section[aria-label="Tổ tiên"]');
   return s ? [...s.querySelectorAll('li')].map((li) => ({
-    name: li.querySelector('b')?.textContent.trim(), link: li.querySelector('a')?.getAttribute('href') || '', sub: li.querySelector('.sub')?.textContent.trim() || '',
+    name: li.querySelector('.redact') ? 'Riêng tư' : li.querySelector('b')?.textContent.trim(), link: li.querySelector('a')?.getAttribute('href') || '', sub: li.querySelector('.sub')?.textContent.trim() || '',
   })) : null;
 });
 
@@ -75,7 +75,7 @@ test('a root has no Tổ tiên card; a second root too', { skip }, async () => {
 test('a hidden living ancestor shows the Riêng tư label, as the side panel does', { skip }, async () => {
   const browser = await launch();
   try {
-    const hidden = PERSONS.map((x) => (x.id === 'T1' ? P('T1', { hidden_living: true, gen: 2, parent: 'T0' }) : x));
+    const hidden = PERSONS.map((x) => (x.id === 'T1' ? P('T1', { hidden_living: true, private: true, gen: 2, parent: 'T0' }) : x));
     const s = await open(browser, { role: 'guest', path: '#person/T3', persons: hidden, rel: REL, ready: 'section.relsec' });
     await s.page.waitForSelector('section[aria-label="Tổ tiên"] li', { timeout: 15000 });
     const rows = await totienRows(s.page);

@@ -4,11 +4,13 @@ import * as S from './store.js';
 import { esc, rank, years, isDead } from './model.js';
 import { index, siblingsOf, descendantLevels, ancestorLevels, coupleNotes, PC_LABEL, CP_LABEL, PC_KINDS, CP_KINDS } from './relgraph.js';
 import { kinPath, lineDesc, term as kinTerm, resolveRegion, KIN_REGION_KEY } from './kin/index.js';
-import { calmRow, calmAct, popMenu, cic, surnameTile, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
+import { calmRow, calmAct, popMenu, cic, isWide, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
 import { relPrefill, nextOrder } from './prefill.js';
 import { gopYNote, joinHrefOf, isMemberRole } from './plus.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import { moreFold } from './ui.js';
+import { personTile, titleHtml } from './person-item.js';
+import { displayName, isPrivatePerson, privateHintHtml, lockSvg, redactHtml, pRef } from './hidden.js';
 import { FORMS_VI } from './forms-vi.js';
 import { GOV_VI as GOVV } from './gov-vi.js'; // G1: Lý do / nguồn
 import { ensurePledge, pledgedFlag, retryOn428 } from './pledge.js';
@@ -35,7 +37,15 @@ export const kinRegion = () => {
   return resolveRegion(pref);
 };
 const gTitle = (g, region) => kinTerm(lineDesc(0, g), { locale: 'vi', region });
-const pname = (M, id) => M.byId.get(id)?.data.name || '(chưa có tên)';
+const pname = (M, id) => displayName(M.byId.get(id)?.data);
+const ptile = (M, id) => personTile(M.byId.get(id)?.data);
+// A hidden person's subtitle gets the sign-in hint on wide layouts only (phone: the relation info alone).
+// The kind of a parent link (ruột, nuôi…) is private for a hidden person: not written for them.
+const kindOf = (M, r, other) => (isPrivatePerson(M.byId.get(other)?.data) ? '' : esc(PC_LABEL[r.kind] || r.kind));
+const subOf = (M, id, sub) => sub;
+// A hidden person's row gets the sign-in line under it on wide layouts (a sibling, so its link is not inside the row link).
+const hintAfter = (M, id) => (isPrivatePerson(M.byId.get(id)?.data) && isWide() ? `<p class="sub relnotice-row">${privateHintHtml(undefined, joinLinks())}</p>` : '');
+const joinLinks = () => ({ joinHref: joinHrefOf(S.curFamily()), loginHref: '/api/auth/google?next=join' });
 const roleTo = (sex) => (sex === 'f' ? 'Mẹ' : sex === 'm' ? 'Cha' : 'Cha/Mẹ');
 const spouseWord = (sex) => (sex === 'f' ? 'Vợ' : sex === 'm' ? 'Chồng' : 'Bạn đời');
 const rowKey = (r) => `${r.fam || 'duong'}|${r.id}|${r.parent_id ? 'pc' : 'cp'}`;
@@ -110,6 +120,8 @@ export function relSection(M, p, ctx = {}) {
 }
 function relBody(M, p, ctx) {
   const id = p.id; const { parents, partners, kids, sibs, ix } = rowsFor(M, id);
+  const hiddenHere = [...parents.map((x) => x.other), ...partners.map((x) => x.other), ...kids.map((x) => x.other), ...sibs.map((x) => x.id)].some((x) => isPrivatePerson(M.byId.get(x)?.data));
+  const phoneNotice = hiddenHere && !isWide() ? `<p class="sub relnotice">${lockSvg('redact-lock relnotice-ic')} Riêng tư — ${privateHintHtml(undefined, joinLinks())}</p>` : '';
   const rel = relsOf(M); const editable = !!ctx.editable && rel.editable;
   const href = (x) => (ctx.personHref ? ctx.personHref(x) : '#');
   // a relation row: editors edit it in place, others open the person
@@ -117,7 +129,8 @@ function relBody(M, p, ctx) {
     const name = pname(M, otherId); const k = rowKey(rw); keyMap.set(k, rw);
     // the row opens the person's profile for everyone; editors get ⋯ beside it (Sửa quan hệ, Xem trên cây, Xóa quan hệ)
     const action = editable ? calmAct({ icon: cic('more', 20), label: `Tùy chọn cho ${name}`, attrs: `data-rel-more="${esc(k)}" data-other="${esc(otherId)}"` }) : '';
-    return calmRow({ href: href(otherId), tile: surnameTile(name), title: name, subtitle: sub, action, sex: M.byId.get(otherId)?.data.sex });
+    const row = calmRow({ href: href(otherId), tile: ptile(M, otherId), title: name, titleHtml: titleHtml(M.byId.get(otherId)?.data), subtitle: subOf(M, otherId, sub), action, sex: M.byId.get(otherId)?.data.sex });
+    return row + hintAfter(M, otherId);
   };
   const group = (title, rows) => rows ? `<h3 class="relgrp">${title}</h3><div class="relrows">${rows}</div>` : '';
   const lv = descendantLevels(ix, id);
@@ -130,7 +143,7 @@ function relBody(M, p, ctx) {
     return (!RF.lv || RF.lv === level) && (!RF.liv || (RF.liv === 'mat') === isDead(d)) && (!RF.sex || d.sex === RF.sex)
       && (!RF.br || br.get(x) === RF.br) && (!q || fold(pname(M, x)).includes(q));
   };
-  const pRows = parents.filter((x) => keep(x.other, 'cm')).map(({ r, other }) => relRow(r, other, `${esc(roleTo(M.byId.get(other)?.data.sex))} · ${esc(PC_LABEL[r.kind] || r.kind)}`)).join('');
+  const pRows = parents.filter((x) => keep(x.other, 'cm')).map(({ r, other }) => relRow(r, other, [esc(roleTo(M.byId.get(other)?.data.sex)), kindOf(M, r, other)].filter(Boolean).join(' · '))).join('');
   const cRows = partners.filter((x) => keep(x.other, 'vc')).map(({ r, other, order }) => {
     const sx = M.byId.get(other)?.data.sex;
     const word = spouseWord(sx) + (order && (partners.length > 1) ? ' thứ ' + order : '');
@@ -138,13 +151,17 @@ function relBody(M, p, ctx) {
     const sub = `${esc(word)} · ${esc(CP_LABEL[r.kind] || r.kind)}${r.start_year ? ' ' + r.start_year : ''}${r.end_year ? '–' + r.end_year : ''}${r.private ? ' · riêng tư' : ''}`;
     return relRow(r, other, sub + notes.map((n) => `<span class="sub relnote">${esc(n)}</span>`).join(''));
   }).join('');
-  const sRows = sibs.filter((s) => keep(s.id, 'ace')).map((s) => calmRow({ href: href(s.id), tile: surnameTile(pname(M, s.id)), sex: M.byId.get(s.id)?.data.sex, title: pname(M, s.id), subtitle: `tự tính · ${s.shared === 'cha mẹ' ? 'cùng cha mẹ' : 'cùng ' + esc(s.shared)}` })).join('');
+  const sRows = sibs.filter((s) => keep(s.id, 'ace')).map((s) => calmRow({ href: href(s.id), tile: ptile(M, s.id), sex: M.byId.get(s.id)?.data.sex, title: pname(M, s.id), titleHtml: titleHtml(M.byId.get(s.id)?.data), subtitle: subOf(M, s.id, `tự tính · ${s.shared === 'cha mẹ' ? 'cùng cha mẹ' : 'cùng ' + esc(s.shared)}`) }) + hintAfter(M, s.id)).join('');
   // each child's row says how many grandchildren come through them (the whole Cháu level, by parent)
   const cháuOf = new Map(); for (const x of lv[1] || []) cháuOf.set(x.parent, (cháuOf.get(x.parent) || 0) + 1);
   const kidsF = kids.filter((x) => keep(x.other, 'con'));
-  const kRows = kidsF.map(({ r, other }) => relRow(r, other, `Con · ${esc(PC_LABEL[r.kind] || r.kind)}${r.birth_order ? ' · Thứ ' + r.birth_order : ''}${r.private ? ' · riêng tư' : ''}${cháuOf.get(other) ? ' · ' + cháuOf.get(other) + ' cháu' : ''}`)).join('');
+  const kRows = kidsF.map(({ r, other }) => relRow(r, other, ['Con', kindOf(M, r, other), r.birth_order ? 'Thứ ' + r.birth_order : '', r.private ? 'riêng tư' : '', cháuOf.get(other) ? cháuOf.get(other) + ' cháu' : ''].filter(Boolean).join(' · '))).join('');
   const region = kinRegion();
-  const descRow = (x, g) => { const d = { ...lineDesc(0, g, sexOf(M)(x.id)), kind: x.row?.kind === 'nuoi' ? 'adopted' : 'blood' }; return calmRow({ href: href(x.id), tile: surnameTile(pname(M, x.id)), sex: M.byId.get(x.id)?.data.sex, title: pname(M, x.id), subtitle: `${esc(kinTerm(d, { locale: 'vi', region }))} · con của ${esc(pname(M, x.parent))}` }); };
+  // a hidden parent is not named (Riêng tư): the subtitle says the parent's birth order instead when it is known
+  const parentOf = (pid) => (isPrivatePerson(M.byId.get(pid)?.data)
+    ? (() => { const o = (ix.parentsOf.get(pid) || []).find((r) => r.birth_order)?.birth_order; return o ? ` · con của Con thứ ${o}` : ''; })()
+    : ` · con của ${esc(pname(M, pid))}`);
+  const descRow = (x, g) => { const d = { ...lineDesc(0, g, sexOf(M)(x.id)), kind: x.row?.kind === 'nuoi' ? 'adopted' : 'blood' }; return calmRow({ href: href(x.id), tile: ptile(M, x.id), sex: M.byId.get(x.id)?.data.sex, title: pname(M, x.id), titleHtml: titleHtml(M.byId.get(x.id)?.data), subtitle: subOf(M, x.id, `${esc(kinTerm(d, { locale: 'vi', region, private: isPrivatePerson(M.byId.get(x.id)?.data) }))}${parentOf(x.parent)}`) }) + hintAfter(M, x.id); };
   const cháu = (lv[1] || []).filter((x) => keep(x.id, 'chau'));
   const cháuRows = cháu.map((x) => descRow(x, 2)).join('');
   // grandparents: the parents of each parent, one row per person (up to 4, in order of first appearance). A person who is a
@@ -158,11 +175,11 @@ function relBody(M, p, ctx) {
     for (const r of side.parentsOf.get(p) || []) {
       const gp = r.parent_id; if (gp === id) continue;
       if (!obPeople.has(gp)) obPeople.set(gp, []);
-      const label = kinTerm(kinPath(side, id, gp, kin), { locale: 'vi', region });
+      const label = kinTerm(kinPath(side, id, gp, kin), { locale: 'vi', region, private: isPrivatePerson(M.byId.get(id)?.data) || isPrivatePerson(M.byId.get(gp)?.data) });
       if (label && !obPeople.get(gp).includes(label)) obPeople.get(gp).push(label);
     }
   }
-  const obRows = [...obPeople].slice(0, 4).filter(([x]) => keep(x, 'ob')).map(([x, labels]) => calmRow({ href: href(x), tile: surnameTile(pname(M, x)), sex: M.byId.get(x)?.data.sex, title: pname(M, x), subtitle: esc(labels.join(' · ')) })).join('');
+  const obRows = [...obPeople].slice(0, 4).filter(([x]) => keep(x, 'ob')).map(([x, labels]) => calmRow({ href: href(x), tile: ptile(M, x), sex: M.byId.get(x)?.data.sex, title: pname(M, x), titleHtml: titleHtml(M.byId.get(x)?.data), subtitle: subOf(M, x, esc(labels.join(' · '))) }) + hintAfter(M, x)).join('');
   // deeper than Cháu: one tree link, when great-grandchildren exist (lv[2]); above grandparents likewise (anc[2])
   const downN = lv.length > 2 ? lv.length - 2 : 0; const upN = anc.length > 2 ? anc.length - 2 : 0;
   const treeLink = (to, title) => `<div class="relrows">${calmRow({ href: to, title })}</div>`;
@@ -173,7 +190,7 @@ function relBody(M, p, ctx) {
     group(counted(gTitle(2, region), cháu.length), cháuRows) + (downN ? treeLink(ctx.treeHref || '#', `Xem con cháu trên cây · ${downN} đời`) : '');
   // a search that found no one: say so, and point at "+" (only when this viewer has the "+")
   const none = q && rel.editable ? `Không thấy “${esc(RF.q.trim())}”. Bấm + để thêm người này.` : filtering ? 'Không có ai khớp.' : 'Chưa ghi quan hệ nào.';
-  return `${ltags(tags)}${body || `<p class="sub rel-empty">${none}</p>`}${upN ? treeLink(ctx.treeOf ? ctx.treeOf(id) : '#', `Xem tổ tiên trên cây · ${upN} đời`) : ''}`;
+  return `${phoneNotice}${ltags(tags)}${body || `<p class="sub rel-empty">${none}</p>`}${upN ? treeLink(ctx.treeOf ? ctx.treeOf(id) : '#', `Xem tổ tiên trên cây · ${upN} đời`) : ''}`;
 }
 
 // ---------- sheets ----------
@@ -250,7 +267,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
       b.innerHTML = head(types.find((t) => t[0] === st.type)[1]) + `
         <label class="fld">Tìm người<input id="rel-q" value="${esc(st.q)}" autocomplete="off" placeholder="Nhập tên"></label>
         ${d0 ? `<div class="rel-dup"><b>Có thể là cùng một người: ${esc(d0.data.name)}${d0.data.born ? ' (' + esc(d0.data.born) + ')' : ''}</b><button class="btn ter sm" type="button" data-pick="${esc(d0.id)}">Dùng người này ›</button></div>` : ''}
-        ${list.length ? `<p class="sub">Kết quả (${list.length})</p>` + list.map((p) => calmRow({ attrs: `data-pick="${esc(p.id)}"`, sex: p.data.sex, title: `${rank(p.data)} ${p.data.name}`, subtitle: esc([p.data.gen ? 'Đời ' + p.data.gen : '', years(p.data)].filter(Boolean).join(' · ')), dense: true })).join('') : ''}
+        ${list.length ? `<p class="sub">Kết quả (${list.length})</p>` + list.map((p) => calmRow({ attrs: `data-pick="${esc(p.id)}"`, sex: p.data.sex, title: `${rank(p.data)} ${p.data.name}`, titleHtml: titleHtml({ ...pRef(p.data), rank: rank(p.data) }), subtitle: esc([p.data.gen ? 'Đời ' + p.data.gen : '', years(p.data)].filter(Boolean).join(' · ')), dense: true })).join('') : ''}
         ${S.isEditor() ? `<div class="relrows">${calmRow({ attrs: 'data-newp', title: 'Không thấy — tạo người mới', subtitle: 'Nhập tên, giới tính, năm sinh và mất; quan hệ được ghi sau khi lưu' })}</div>` : '<p class="sub">Người mới: gửi góp ý trước (nút Sửa), thành viên dòng họ sẽ duyệt.</p>'}
         <div class="rel-foot"><button class="btn ter" type="button" data-back>Quay lại</button>${st.pick ? '<button class="btn" type="button" data-next>Tiếp</button>' : ''}</div>`;
       const qi = b.querySelector('#rel-q'); qi?.addEventListener('input', (e) => { st.q = e.target.value; draw(d); requestAnimationFrame(() => { const x = d.querySelector('#rel-q'); x?.focus(); x?.setSelectionRange(x.value.length, x.value.length); }); });
@@ -399,7 +416,7 @@ export function relWire(root, getM) {
       const items = [['Sửa quan hệ', () => openEdit(getM(), k)],
         ...(RLAST?.ctx?.treeOf ? [['Xem trên cây', () => { location.hash = RLAST.ctx.treeOf(other).replace(/^#/, ''); }]] : []),
         dangerItem('Xóa quan hệ', () => openEdit(getM(), k, { confirm: true }))];
-      return popMenu(mo, items, '', { title: pname(M, other) });
+      return popMenu(mo, items, '', { title: pname(M, other), titleHtml: titleHtml(M.byId.get(other)?.data) });
     }
   });
   // the Quan hệ search filters in place (the toolbar and its input stay, so typing keeps focus); the sheet's selects repaint both

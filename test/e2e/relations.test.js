@@ -84,7 +84,7 @@ test('profile: Quan hệ section at phone width, no horizontal scroll, no Hán o
   const { ctx, page } = await ownerPage(390);
   try {
     await openProfile(page, 'P001');
-    // names render after the section appears (a read can catch "(chưa có tên)"): wait for them first
+    // names render after the section appears (a read can catch the raw "Riêng tư" or "Chưa rõ tên" rows): wait for them first
     await page.waitForFunction(() => {
       const m = document.querySelector('#main')?.innerText || '';
       return /Giả Ngọc Giao/.test(m) && /Giả Thanh Huệ/.test(m) && /Vợ thứ 2/.test(m);

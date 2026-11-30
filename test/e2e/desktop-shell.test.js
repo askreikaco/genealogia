@@ -19,7 +19,7 @@ for (let i = 0; i < 6; i++) {
     for (let k = 0; k < 2; k++) PERSONS.push(P(`H${i}_${j}_${k}`, { gen: 4, sex: k ? 'f' : 'm', name: `Thử Chắt ${i}-${j}-${k}`, born: '1980', parent: `G${i}_${j}` }));
   }
 }
-PERSONS.push(P('HL', { gen: 3, sex: 'm', name: '', hidden_living: true, parent: 'C0' }));
+PERSONS.push(P('HL', { gen: 3, sex: 'm', name: '', hidden_living: true, private: true, parent: 'C0' }));
 const SELECTED = 'H3_1_1'; // a deep person: the selection must come back into view after Mở hết
 const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊', visibility: 'public' };
 const GUEST = { editor: null, role: 'guest', status: null, person_id: null, email: null, name: null, google: true, roles: {} };

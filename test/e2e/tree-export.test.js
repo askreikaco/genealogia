@@ -25,7 +25,7 @@ const PERSONS = [
   P('PA', { name: 'Dương Văn Cha', sex: 'm', gen: 6, thu: '1', parent: 'PR', order: 1, born: '1925' }),
   P('K1', { name: 'Dương Văn Một', sex: 'm', gen: 7, thu: '1', parent: 'PA', order: 2, born: '1950' }),
   // A living person: the server sends the label only (name null, hidden_living), never the name or the years.
-  P('HL', { hidden_living: true, name: null, sex: 'f', gen: 8, thu: '1', parent: 'K1', order: 3, born: '1994' }),
+  P('HL', { hidden_living: true, private: true, name: null, sex: 'f', gen: 8, thu: '1', parent: 'K1', order: 3, born: '1994' }),
 ];
 const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊', visibility: 'public', has_emblem: false };
 

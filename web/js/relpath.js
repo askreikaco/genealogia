@@ -2,7 +2,7 @@
 // The walk is the kin engine's own (engine.js shortest), so the steps and the kin terms agree with the Quan he section.
 // Client-side only: the viewer's loaded tree (M) and relation rows (relsOf). Every visible string comes from relpath-vi.js (VI).
 import { esc } from './model.js';
-import { nameOf } from './hidden.js';
+import { displayName, pRef } from './hidden.js';
 import { section, card, emptyState, toolbar } from './ui.js';
 import { personItem } from './person-item.js';
 import { searchPeople } from './fuzzy.js';
@@ -20,9 +20,9 @@ export function relpathPage(main, { hf, M, a = '', b = '' }) {
   const { ix } = relsOf(M);
   const region = kinRegion(); const kin = kinOpts(M);
   const visible = (id) => M.byId.has(id);
-  const nameById = (id) => nameOf(M.byId.get(id)?.data);
+  const nameById = (id) => displayName(M.byId.get(id)?.data);
   const sexOf = (id) => M.byId.get(id)?.data.sex || '';
-  const term = (x, y) => kinTerm(kinPath(ix, x, y, kin), { locale: 'vi', region });
+  const term = (x, y) => kinTerm(kinPath(ix, x, y, kin), { locale: 'vi', region, private: !!(M.byId.get(x)?.data.private || M.byId.get(y)?.data.private) });
   const go = (x, y) => { location.hash = hf(`relpath/${enc(x)}${y ? `?b=${enc(y)}` : ''}`); };
   let q = '';
 
@@ -31,8 +31,8 @@ export function relpathPage(main, { hf, M, a = '', b = '' }) {
     return r.nodes.map((id, i) => {
       const sub = i === r.apexIndex ? VI.common_ancestor : '';
       const who = r.hidden[i]
-        ? personItem({ name: '', sex: '' }, { tile: false, sub, trailing: 'none' }) // hidden person: the row without the name
-        : personItem({ name: nameById(id), sex: sexOf(id) }, { href: hf(`person/${enc(id)}`), sub });
+        ? personItem({ name: '', private: true, sex: '' }, { sub, trailing: 'none' }) // hidden person: the privacy label and a lock
+        : personItem({ ...pRef(M.byId.get(id)?.data), sex: sexOf(id) }, { href: hf(`person/${enc(id)}`), sub });
       const between = i < r.steps.length
         ? `<li class="sub">${esc(term(id, r.nodes[i + 1]))}${r.viaMarriage[i] ? ` \u00b7 ${esc(VI.via_marriage)}` : ''}</li>` : '';
       return `<li>${who}</li>${between}`;
@@ -53,7 +53,7 @@ export function relpathPage(main, { hf, M, a = '', b = '' }) {
   // Person B picker: the shared search helper over the people on screen (never a hidden person).
   function results() {
     const hits = q.trim() ? searchPeople(M.all.filter((p) => p.id !== a), q, { limit: 8 }) : [];
-    return hits.map((p) => `<li>${personItem({ name: p.data.name, sex: p.data.sex || '' }, { variant: 'compact', attrs: `data-pick="${esc(p.id)}"` })}</li>`).join('');
+    return hits.map((p) => `<li>${personItem({ ...pRef(p.data), sex: p.data.sex || '' }, { variant: 'compact', attrs: `data-pick="${esc(p.id)}"` })}</li>`).join('');
   }
 
   main.innerHTML = `<h1>${esc(VI.page_title)}</h1>`

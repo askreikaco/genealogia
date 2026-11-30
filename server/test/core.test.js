@@ -35,6 +35,28 @@ test('public sees only the birth year (dead); a living person is a placeholder',
   assert.equal(publicView({ name: 'B', died: '2000', birth_date: '02/03/1920' }).birth_date, undefined);
 });
 
+test('a guest projection of a hidden person has no sex, and its parent links no kind', () => {
+  const { hideLinkKinds } = require('../relations');
+  const hidden = publicView({ name: 'Người Ẩn', sex: 'f', gen: 2, parent: 'P1' }, { living: 'private' });
+  assert.equal(hidden.sex, undefined, 'no sex for a hidden person');
+  assert.equal(publicView({ name: 'Có Tên', sex: 'f' }, { living: 'names' }).sex, 'f', 'a shown name keeps its sex');
+  const pc = [{ id: 1, parent_id: 'P1', child_id: 'H', kind: 'nuoi', birth_order: 2, private: false }, { id: 2, parent_id: 'P1', child_id: 'V', kind: 'ruot', birth_order: 1, private: true }];
+  const out = hideLinkKinds(pc, new Set(['H', 'V']));
+  assert.equal(out[0].kind, '', 'the kind of a link to a hidden person is not sent');
+  assert.equal(out[0].birth_order, 2, 'its order stays when it is not private');
+  assert.equal(out[1].birth_order, null, 'a private order is not sent');
+  assert.equal(hideLinkKinds(pc, new Set(['X']))[0].kind, 'nuoi', 'a visible link keeps its kind');
+});
+
+test('a hidden living name is flagged private (the client labels it); a shown name with no name is not', () => {
+  const hidden = publicView({ name: 'Người Ẩn', sex: 'f', gen: 2, born: '1990', parent: 'P1' }, { living: 'private' });
+  assert.equal(hidden.private, true); assert.equal(hidden.name, ''); assert.equal(hidden.parent, 'P1');
+  assert.equal(publicView({ name: 'Người Ẩn', born: '1990' }).private, true, 'the default is private');
+  assert.equal(publicView({ name: 'Có Tên', born: '1990' }, { living: 'names' }).private, false, 'names shown: not private');
+  assert.equal(publicView({ name: '', born: '1990' }, { living: 'names' }).private, false, 'a visible record with no name is unnamed, not private');
+  assert.equal(publicView({ name: 'Đã Mất', died: '2000' }).private, undefined, 'a dead person is never a placeholder');
+});
+
 test('death_date is private like birth_date; birth_place is public', () => {
   assert.equal(publicView({ name: 'B', died: '2000', death_date: '03/05/2000', birth_place: 'Huế' }).death_date, undefined);
   assert.equal(publicView({ name: 'B', died: '2000', death_date: '03/05/2000', birth_place: 'Huế' }).birth_place, 'Huế');

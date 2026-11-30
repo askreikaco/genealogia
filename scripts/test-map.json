@@ -344,12 +344,25 @@
       "paths": [
         "web/js/hidden.js",
         "web/js/privacy-copy-vi.js",
+        "web/js/private-hint-vi.js",
+        "web/js/person-item.js",
+        "web/js/relui.js",
+        "web/js/relpath.js",
+        "web/js/match.js",
+        "web/js/dupes.js",
+        "web/js/places.js",
         "web/index.html",
-        "web/app.css"
+        "web/app.css",
+        "web/listui.css",
+        "server/core.js",
+        "server/test/core.test.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/privacy-label-p1e.test.js"
       ],
       "e2e": [
         "test/e2e/privacy-notice-*.test.js",
-        "test/e2e/hidden-profile-*.test.js"
+        "test/e2e/hidden-profile-*.test.js",
+        "test/e2e/privacy-label-*.test.js"
       ]
     },
     "text-size": {
@@ -613,7 +626,8 @@
         "test/e2e/tree-roots-order.test.js",
         "test/e2e/desktop-shell.test.js",
         "test/e2e/tree-unified.test.js",
-        "test/e2e/follow-tree.test.js"
+        "test/e2e/follow-tree.test.js",
+        "test/e2e/tree-dead-unnamed.test.js"
       ]
     },
     "profile-totien": {

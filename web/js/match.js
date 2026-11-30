@@ -11,7 +11,7 @@ async function getJson(url, opts) {
   return j;
 }
 const post = (url, fam) => getJson(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: fam }) });
-const who = (name, yrs) => `<b>${esc(name || '(chưa có tên)')}</b>${yrs ? ` <span class="sub">(${esc(yrs)})</span>` : ''}`;
+const who = (name, yrs) => `<b>${esc(name || 'Chưa rõ tên')}</b>${yrs ? ` <span class="sub">(${esc(yrs)})</span>` : ''}`;
 
 function rowHtml(s, fam, href) {
   return `<div class="rv mt-row" data-mt-row="${s.id}">

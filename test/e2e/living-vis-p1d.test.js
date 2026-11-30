@@ -12,7 +12,7 @@ const PA = { id: 'PA', deleted: false, v: 1, data: { gen: 1, sex: 'm', name: 'T�
 // A living person the family shows by name only (self_visibility names or the family setting names): name, sex, generation.
 const NAMED = { id: 'PN', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: 'Trần Thị Bốn', hidden_living: true, parent: 'PA' } };
 // A living person kept private: the placeholder (no name, no dates).
-const LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'm', name: '', hidden_living: true, parent: 'PA' } };
+const LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'm', name: '', hidden_living: true, private: true, parent: 'PA' } };
 const FULL_LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'm', name: 'Trần Văn Năm', born: '1955', parent: 'PA' } };
 const FAM = (living) => ({ id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public', living_visibility: living });
 const GUEST = { editor: null, role: 'guest', status: null, person_id: null, email: null, name: null, google: true, roles: {} };

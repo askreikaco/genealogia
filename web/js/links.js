@@ -5,6 +5,7 @@
 // A tree with no owner or admin: the link has a 30-day public notice on both profiles; members of either tree may object
 // (the objection sheet below); with no objection it is accepted by the server when the notice ends. Copy: links-vi.js.
 import { esc } from './model.js';
+import { linkedName } from './hidden.js';
 import { toast, sheet, section } from './ui.js';
 import { personItem } from './person-item.js';
 import { LINKS_VI as V } from './links-vi.js';
@@ -57,10 +58,10 @@ const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
 function noticeHtml(l) {
   const hidden = !!l.hidden;
   const key = l.incoming ? (hidden ? 'notice_in_hidden' : 'notice_in') : (hidden ? 'notice_out_hidden' : 'notice_out');
-  const text = fill(V[key], { tree: l.other_label, name: l.other_name, date: l.notice_until ? dateVn(l.notice_until) : '' });
+  const text = fill(V[key], { tree: l.other_label, name: linkedName(l), date: l.notice_until ? dateVn(l.notice_until) : '' });
   const objected = l.stage === 'objected' ? `<p class="sub">${esc(V.objected)}</p>` : '';
   const mine = l.my_objection ? `<p class="sub">${esc(V.mine)}</p>` : '';
-  const btn = l.objectable ? `<button type="button" class="btn ter sm" data-xl-object="${l.id}" data-fam="${esc(l.fam || '')}" data-name="${esc(l.other_name || l.other_label)}">${esc(V.btn_object)}</button>` : '';
+  const btn = l.objectable ? `<button type="button" class="btn ter sm" data-xl-object="${l.id}" data-fam="${esc(l.fam || '')}" data-name="${esc(linkedName(l))}">${esc(V.btn_object)}</button>` : '';
   return `<div class="xlink pend xl-notice"><span class="xlink-i" aria-hidden="true">⇄</span><div><p>${esc(text)}</p>${objected}${mine}${btn}</div></div>`;
 }
 
@@ -73,9 +74,9 @@ export function linesHtml(fam, personId, { clan = '' } = {}) {
     if (l.remote && l.status === 'accepted') return `<a class="xlink" href="${esc(l.other_uri)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_accepted, { name: l.other_name, host: l.other_host }))}</span><span aria-hidden="true">›</span></a>`;
     if (l.remote && l.status === 'pending' && !l.incoming) return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_pending_out, { host: l.other_host }))}</span></p>`;
     if (l.remote && l.status === 'pending' && l.stage === 'manager') return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${esc(fill(FV.line_pending_in, { host: l.other_host }))}${l.other_name ? ' · ' + esc(l.other_name) : ''}</span></p>`;
-    if (l.status === 'accepted') return `<a class="xlink" href="${href(l.other_family, l.other_person)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>Cũng có trong cây: <b>${esc(l.other_label)}</b>${l.other_name ? ' · ' + esc(l.other_name) : ''}${l.other_years ? ' · ' + esc(l.other_years) : ''}</span><span aria-hidden="true">›</span></a>`;
+    if (l.status === 'accepted') return `<a class="xlink" href="${href(l.other_family, l.other_person)}"><span class="xlink-i" aria-hidden="true">⇄</span><span>Cũng có trong cây: <b>${esc(l.other_label)}</b>${' · ' + esc(linkedName(l))}${l.other_years ? ' · ' + esc(l.other_years) : ''}</span><span aria-hidden="true">›</span></a>`;
     if (l.stage === 'notice' || l.stage === 'objected' || l.stage === 'due') return noticeHtml({ ...l, fam });
-    return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${l.incoming ? `Cây <b>${esc(l.other_label)}</b> đề nghị liên kết${l.other_name ? ' với ' + esc(l.other_name) : ''}` : `Đang chờ cây <b>${esc(l.other_label)}</b> duyệt liên kết`}</span></p>`;
+    return `<p class="xlink pend"><span class="xlink-i" aria-hidden="true">⇄</span><span>${l.incoming ? `Cây <b>${esc(l.other_label)}</b> đề nghị liên kết${' với ' + esc(linkedName(l))}` : `Đang chờ cây <b>${esc(l.other_label)}</b> duyệt liên kết`}</span></p>`;
   }).join('')}${clan && ls.some((l) => l.status === 'accepted') ? clan : ''}</div>`;
 }
 
@@ -142,7 +143,7 @@ export function openSheet({ fam, personId, personName, families, done }) {
     if (q.length < 2) { res.innerHTML = ''; return; }
     try {
       const j = await getJson(`/api/links/search?family=${encodeURIComponent(f.fam.value)}&q=${encodeURIComponent(q)}`);
-      res.innerHTML = j.items.map((p) => personItem({ name: p.name }, { attrs: `role="option" data-pick="${esc(p.id)}"`, tile: false, dense: true, sub: esc([p.years, p.gen ? 'Đời ' + p.gen : ''].filter(Boolean).join(' · ')) })).join('') || '<p class="sub">Không thấy ai khớp.</p>';
+      res.innerHTML = j.items.map((p) => personItem({ name: p.name, private: !p.name }, { attrs: `role="option" data-pick="${esc(p.id)}"`, tile: false, dense: true, sub: esc([p.years, p.gen ? 'Đời ' + p.gen : ''].filter(Boolean).join(' · ')) })).join('') || '<p class="sub">Không thấy ai khớp.</p>';
     } catch (e) { res.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   f.q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 250); });
@@ -158,7 +159,7 @@ export function openSheet({ fam, personId, personName, families, done }) {
 export function pendingHtml(fam) {
   const ls = pendingIncoming(fam);
   if (!ls.length) return '';
-  return section('Liên kết chờ duyệt', `${ls.map((l) => `<div class="rv"><p>Cây <b>${esc(l.other_label)}</b> đề nghị: <a href="${href(fam, l.person)}">người này</a> là cùng một người với <b>${esc(l.other_name || '(riêng tư)')}</b>${l.reason ? ` · “${esc(l.reason)}”` : ''}</p><div class="row end"><button type="button" class="btn ter sm" data-xl="reject" data-id="${l.id}">Không nhận</button><button type="button" class="btn sm" data-xl="accept" data-id="${l.id}">Nhận</button></div></div>`).join('')}`, { variant: 'card', cls: 'xl-pend', level: 2 });
+  return section('Liên kết chờ duyệt', `${ls.map((l) => `<div class="rv"><p>Cây <b>${esc(l.other_label)}</b> đề nghị: <a href="${href(fam, l.person)}">người này</a> là cùng một người với <b>${esc(linkedName(l))}</b>${l.reason ? ` · “${esc(l.reason)}”` : ''}</p><div class="row end"><button type="button" class="btn ter sm" data-xl="reject" data-id="${l.id}">Không nhận</button><button type="button" class="btn sm" data-xl="accept" data-id="${l.id}">Nhận</button></div></div>`).join('')}`, { variant: 'card', cls: 'xl-pend', level: 2 });
 }
 export function wirePending(root, fam) {
   root.querySelectorAll('[data-xl]').forEach((b) => { b.onclick = async () => {

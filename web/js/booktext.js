@@ -47,6 +47,7 @@ const T = {
   layoutSummary: ['Tóm tắt', 'Summary'],
   hideLiving: ['Ẩn hồ sơ riêng tư', 'Hide living people'],
   privateLabel: ['Riêng tư', 'Private'],
+  unnamedLabel: ['Chưa rõ tên', 'Name unknown'],
   showCodes: ['Hiện mã người', 'Show person codes'],
   codeLabel: ['Mã', 'Code'],
   language: ['Ngôn ngữ', 'Language'],

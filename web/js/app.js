@@ -1,5 +1,5 @@
 import * as S from './store.js';
-import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly } from './hidden.js';
+import { displayName, pRef, isHiddenLiving, isPrivatePerson, redactHtml, noticeNeeded, noticeHtml, isLabelOnly, linkHidden, linkedName } from './hidden.js';
 import { EXPORT_VI } from './export-vi.js';
 import { PKG_VI } from './package-vi.js';
 import { downloadPackage, importPage as importPackagePage } from './package.js';
@@ -36,7 +36,7 @@ import * as LK from './links.js';
 import * as FD from './fed-links.js'; // F3: "same person" with a person on another server (the ⋯ menu)
 import { AI_RECIPES } from './ai-recipes.js';
 import * as BT from './branch-trees.js';
-import { personItem } from './person-item.js';
+import { personItem, personTile } from './person-item.js';
 import { openContactImport } from './contacts-import.js';
 import { CONTACT_TYPES, TYPE as CTYPE, listOf as contactList, contactHref, itemError as contactError, cleanList, sameList } from './contacts-model.js';
 import { FORMS_VI } from './forms-vi.js';
@@ -395,7 +395,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, review, members, join, mine, 'gop-y': gopyOpen, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, review, members, join, mine, 'gop-y': gopyOpen, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => (pp.data.private ? displayName(pp.data) : `${rank(pp.data)} ${displayName(pp.data)}`.trim()) }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -446,7 +446,7 @@ function upperCards() {
   const mine = country; const qg = clanOk && ((mine && qgs.find((c) => c.code === mine)) || (mine ? { code: mine, trees: 1 } : qgs[0]));
   if (qg) head.push({ kind: 'Quốc gia', title: `Họ ${surname} · ${countryName(qg.code)}`, han: meta.han, sub: `${qg.trees} cây`, href: `${CL.clanHref(name, country)}?qg=${qg.code}`, style: 'dot', why: 'nhóm theo họ' });
   const middle = []; // levels between the nation and the nearest upper tree (none known yet: one link is followed)
-  const near = up && upP ? [{ kind: 'Cây trên', title: up.other_label, sub: [up.other_name, up.other_years].filter(Boolean).join(' · '), href: LK.treeHref(up.other_family, up.other_person), style: 'dot', why: 'nhóm theo họ', tile: surnameTileOf(surname) }] : [];
+  const near = up && upP ? [{ kind: 'Cây trên', title: up.other_label, sub: [linkedName(up), up.other_years].filter(Boolean).join(' · '), href: LK.treeHref(up.other_family, up.other_person), style: 'dot', why: 'nhóm theo họ', tile: surnameTileOf(surname) }] : [];
   const toRoot = near.length ? { style: 'solid', why: `${up.other_parents.map((x) => x.name).join(' và ')} là ${up.other_parents.length > 1 ? 'cha mẹ' : 'cha/mẹ'} của ${nmOf(upP)}` } : { style: 'dot', why: 'cùng họ, chưa nối người' };
   const open = tierOpen();
   const toggle = middle.length ? `<button type="button" class="tmore" data-tier-more aria-expanded="${open}">${open ? 'Ẩn bớt' : `Hiện thêm ${middle.length} tầng`}</button>` : '';
@@ -455,7 +455,7 @@ function upperCards() {
     + `<div class="tgen tlk tl-${toRoot.style}" style="--d:0"><span>Cây này</span><span class="tlk-why">${esc(toRoot.why)}</span></div>` };
 }
 // Rows inside the list for a person: "↓ Cây …" (they founded a linked lower tree), and the spouse's birth tree.
-const lowerCards = (p, depth) => LK.downLinksOf(S.curFamily(), p.id).filter((l) => !l.other_inlaw).map((l) => CL.treeCardHtml({ depth: depth + 1, style: 'solid', kind: 'Cây dưới', why: `${nmOf(p)} là thủy tổ`, title: `↓ ${l.other_label}`, href: LK.treeHref(l.other_family, l.other_person), tile: surnameTile(l.other_name) })).join('');
+const lowerCards = (p, depth) => LK.downLinksOf(S.curFamily(), p.id).filter((l) => !l.other_inlaw).map((l) => CL.treeCardHtml({ depth: depth + 1, style: 'solid', kind: 'Cây dưới', why: `${nmOf(p)} là thủy tổ`, title: `↓ ${l.other_label}`, href: LK.treeHref(l.other_family, l.other_person), tile: personTile({ name: l.other_name, private: linkHidden(l) }) })).join('');
 const spouseTree = (s, depth) => {
   if (!s.id) return '';
   const l = LK.linksOf(S.curFamily(), s.id).find((x) => x.status === 'accepted'); if (!l) return '';
@@ -467,7 +467,7 @@ function maybeCards() {
   const seen = new Set(); const out = [];
   for (const h of CL.matchHints(S.curFamily(), renderSoon)) {
     if (seen.has(h.other_family) || out.length >= 2) continue; seen.add(h.other_family);
-    out.push(CL.treeCardHtml({ depth: 0, style: 'dash', maybe: true, kind: 'Có thể liên quan', why: `có thể cùng người (khớp ${Math.round(h.score * 100)}%)`, title: h.other_label, sub: `${h.name} ↔ ${h.other_name} · chưa xác nhận`, href: LK.treeHref(h.other_family, h.other_person), tile: surnameTile(h.other_name) }));
+    out.push(CL.treeCardHtml({ depth: 0, style: 'dash', maybe: true, kind: 'Có thể liên quan', why: `có thể cùng người (khớp ${Math.round(h.score * 100)}%)`, title: h.other_label, sub: `${h.name} ↔ ${linkedName(h)} · chưa xác nhận`, href: LK.treeHref(h.other_family, h.other_person), tile: surnameTile(h.other_name) }));
   }
   return out.join('');
 }
@@ -517,7 +517,7 @@ function treeRowsHtml({ show, hits, jump, inlawJump, chi, plain, isOpen, desk, s
     const d = p.data;
     const sub = [depth ? '' : 'Đời ' + (d.gen || '?'), yearsHtmlOf(p), d.gio_lunar || d.death_lunar ? 'Giỗ ' + esc(d.gio_lunar || d.death_lunar) + ' ÂL' : ''].filter(Boolean).join(' · ');
     const toggle = ks.length ? `<button class="tg ${open_ ? 'op' : ''}" data-tg="${p.id}" aria-expanded="${open_}" aria-label="${open_ ? 'Đóng' : 'Mở'} nhánh">${open_ ? '−' : '+' + ks.length}</button>` : '';
-    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
+    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), ...pRef(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
     for (const s of (M.inlaws(p.id).length ? M.inlaws(p.id).map((q) => ({ n: q.data.spouse_n, name: q.data.name, note: years(q.data), id: q.id })) : spousesOf(d))) out.push(`<${s.id ? 'a href="' + hf('person/' + s.id) + '"' : 'div'} class="tsp${s.id && s.id === inlawJump ? ' hit' : ''} ${d.sex === 'f' ? 'm' : 'f'}" style="--d:${depth}"><span class="tsl">${d.sex === 'f' ? 'Chồng' : 'Vợ'}${spousesOf(d).length > 1 ? ' ' + s.n : ''}</span><b>${esc(s.name)}</b>${s.note ? `<span class="sub">${esc(s.note)}</span>` : ''}</${s.id ? 'a' : 'div'}>` + (plain ? spouseTree(s, depth) : ''));
     if (plain) out.push(lowerCards(p, depth));
     if (open_ && ks.length) out.push(`<div class="tgen" style="--d:${depth + 1}">Đời ${(d.gen || 0) + 1} · ${ks.length} người con</div>`);
@@ -608,9 +608,9 @@ function listView(arg) {
    <label>Đời<select id="fgen"><option value="">Mọi đời</option>${gens.map((g) => `<option ${String(g) === F.gen ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
    <div class="row wrap">${tag('Đang sống', { kind: 'chip', on: F.living, attrs: 'id="fliv"' })}${tag('Cần xác minh', { kind: 'chip', on: F.flag, attrs: 'id="fflag"' })}</div>`)}
    ${isWide() ? `<div class="kpis lk">${[['Tổng số', M.all.length, 'ia'], ['Nam / Nữ', M.all.filter((p) => p.data.sex !== 'f').length + ' / ' + M.all.filter((p) => p.data.sex === 'f').length, 'c2'], ['Có ngày giỗ', M.all.filter((p) => gioOf(p.data)).length, 'c3'], ['Cần xác minh', M.all.filter((p) => p.data.verify).length, 'warn']].map(([l, v, c]) => `<div class="kpi" style="border-top-color:var(--${c})"><span class="sub">${l}</span><b>${v}</b></div>`).join('')}</div>` : ''}
-   ${!isWide() ? `<div class="cards">${rows.slice(0, 400).map((p) => { const d = p.data; return personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'card', href: ph(p, `person/${p.id}`), flag: !!d.verify, badge: famChipIf(p), sub: `${sidHits.length && d.sid ? esc(formatSid(d.sid)) + ' · ' : cq && codeOf(M, p.id) ? esc(codeOf(M, p.id)) + ' · ' : ''}${gd ? `Giỗ ${esc(gioOf(d).label)} ÂL` : `${d.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsHtmlOf(p) ? ' · ' + yearsHtmlOf(p) : ''}${d.place ? ' · ' + esc(d.place) : ''}`}`, foot: d.verify ? `${tag(`${esc(d.verify)}`, { tone: 'yellow', sm: true })}` : '', action: iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` }) }); }).join('')}</div>` : `<div class="scroll"><table class="tb"><thead><tr><th></th><th>Đời</th><th>Họ tên</th><th>Cha/Mẹ</th><th>Sinh</th><th>Mất</th><th>Giỗ ÂL</th><th>Nơi sống</th><th>Cần xác minh</th><th>Thao tác</th></tr></thead><tbody>
+   ${!isWide() ? `<div class="cards">${rows.slice(0, 400).map((p) => { const d = p.data; return personItem({ rank: isLabelOnly(d) ? '' : rank(d), ...pRef(d), sex: d.sex }, { variant: 'card', href: ph(p, `person/${p.id}`), flag: !!d.verify, badge: famChipIf(p), sub: `${sidHits.length && d.sid ? esc(formatSid(d.sid)) + ' · ' : cq && codeOf(M, p.id) ? esc(codeOf(M, p.id)) + ' · ' : ''}${gd ? `Giỗ ${esc(gioOf(d).label)} ÂL` : `${d.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsHtmlOf(p) ? ' · ' + yearsHtmlOf(p) : ''}${d.place ? ' · ' + esc(d.place) : ''}`}`, foot: d.verify ? `${tag(`${esc(d.verify)}`, { tone: 'yellow', sm: true })}` : '', action: iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` }) }); }).join('')}</div>` : `<div class="scroll"><table class="tb"><thead><tr><th></th><th>Đời</th><th>Họ tên</th><th>Cha/Mẹ</th><th>Sinh</th><th>Mất</th><th>Giỗ ÂL</th><th>Nơi sống</th><th>Cần xác minh</th><th>Thao tác</th></tr></thead><tbody>
    ${rows.map((p) => { const d = p.data; const par = M.byId.get(d.parent); return `<tr class="${d.verify ? 'flag' : ''}"><td>${sexMark(d.sex)}</td><td class="num">${genOf(M, p) || ''}</td>
-   <td><a href="${ph(p, `person/${p.id}`)}"><b>${isLabelOnly(d) ? esc(nameOf(d)) : `${esc(rank(d))} ${esc(d.name)}`}</b></a>${famChipIf(p)}</td><td>${esc(par?.data.name || '')}</td><td class="num">${esc(d.born || '')}${d.born ? '' : estCell(p, 'born')}</td><td class="num">${esc(d.died || '')}${d.died ? '' : estCell(p, 'died')}</td><td class="num">${esc(d.gio_lunar || d.death_lunar || '')}</td><td>${esc(d.place || '')}</td><td>${esc(d.verify || '')}</td>
+   <td><a href="${ph(p, `person/${p.id}`)}"><b>${isPrivatePerson(d) ? redactHtml('name') : isLabelOnly(d) ? esc(displayName(d)) : `${esc(rank(d))} ${esc(d.name)}`}</b></a>${famChipIf(p)}</td><td>${esc(par?.data.name || '')}</td><td class="num">${esc(d.born || '')}${d.born ? '' : estCell(p, 'born')}</td><td class="num">${esc(d.died || '')}${d.died ? '' : estCell(p, 'died')}</td><td class="num">${esc(d.gio_lunar || d.death_lunar || '')}</td><td>${esc(d.place || '')}</td><td>${esc(d.verify || '')}</td>
    <td class="acts">${S.isEditor() ? `${iconButton({ icon: 'pencil', label: 'Sửa', attrs: `data-act="edit" data-id="${p.id}"` })}${iconButton({ icon: 'plus', label: 'Thêm con', attrs: `data-act="child" data-id="${p.id}"` })}` : ''}${iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` })}</td></tr>`; }).join('')}
    </tbody></table></div>`}`;
   $('#q').oninput = (e) => { clearTimeout(listView.t); listView.t = setTimeout(() => { history.replaceState(null, '', hf('list/' + encodeURIComponent(e.target.value))); render(); const i = $('#q'); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -690,7 +690,7 @@ function person(id) {
   // the address names the open tab (?tab=story): a plain link to the person opens Thông tin, as before the tabs had addresses
   const urlTab = route().qs.get('tab'); profTab = PTABS.some(([k]) => k === urlTab) ? urlTab : 'info';
   if (profFor !== id) profFor = id;
-  if (p.data.hidden_living) { main.innerHTML = `<section class="card"><h1 class="keep">${esc(nameOf(p.data))}</h1></section>`; return; } // a living person (visitor view): the label only, no data
+  if (p.data.hidden_living) { main.innerHTML = `<section class="card"><h1 class="keep">${isPrivatePerson(p.data) ? redactHtml('name') : esc(displayName(p.data))}</h1></section>`; return; } // a living person (visitor view): the label only, no data
   if (S.signedIn()) WT.loadWatches(p.fam || S.curFamily()); // G1: the ⋯ menu's watch entry reads this
   const d = p.data; const sp = d.spouse_of && M.byId.get(d.spouse_of); const ks = sp ? (M.kidsOf2(id).length || M.inlaws(sp.id).length > 1 ? M.kidsOf2(id) : M.kids(sp.id)) : M.kids(id); const br = branchOf(M, sp || p);
   const row = (k, v) => (v ? [k, v] : null); // one fact: [label, value html], or null when empty
@@ -787,7 +787,7 @@ function yearsPlainOf(p) {
 }
 const evDirect = (fam) => !modeOf(fam); // editors write at once; others send a suggestion
 const evMemberOf = (fam) => isMemberRole(S.roleIn(fam));
-const evNameOf = (fam) => { const names = new Map(personsOf(fam).map((x) => [x.id, x.data.name])); return (id) => names.get(id) || ''; };
+const evNameOf = (fam) => { const names = new Map(personsOf(fam).map((x) => [x.id, x.data])); return (id) => (names.has(id) ? displayName(names.get(id)) : ''); };
 const evPickList = (fam) => personsOf(fam).map((x) => ({ id: x.id, name: x.data.name, years: years(x.data), data: x.data })); // data: for the fuzzy picker
 const storyPickList = (fam, ownerId) => evPickList(fam).filter((x) => x.id !== ownerId); // a story's tagged people (not its owner)
 async function evLoad(fam, pid, force = false) {
@@ -1383,7 +1383,7 @@ function verify() {
   ${ltags([st.fam && ['fam', 'Dòng họ: ' + S.familyLabel(st.fam)], st.k && ['k', K.find((x) => x[0] === st.k)[1]]].filter(Boolean))}
   <p class="sub lcount">${show.length}${show.length !== rows.length ? ' / ' + rows.length : ''} chỗ còn thiếu</p>
   ${fpanel(`<fieldset class="fset"><legend>Loại</legend>${[['', 'Tất cả'], ...K].map(([k, l]) => `<label class="radio"><input type="radio" name="vk" value="${k}" ${st.k === k ? 'checked' : ''}> ${l} (${rows.filter((p) => !k || kind(p.data.verify) === k).length})</label>`).join('')}</fieldset>`)}
-  ${card(`${show.map((p) => personItem({ rank: rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: esc(p.data.verify) })).join('') || emptyState('Không có mục nào.')}`)}`;
+  ${card(`${show.map((p) => personItem({ rank: rank(p.data), ...pRef(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: esc(p.data.verify) })).join('') || emptyState('Không có mục nào.')}`)}`;
   $('#vq').oninput = (e) => { clearTimeout(verify.t); verify.t = setTimeout(() => { st.qRaw = e.target.value; st.q = fold(e.target.value).trim(); render(); const i = $('#vq'); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }, 200); };
   $('#vkq')?.addEventListener('change', (e) => setKind(e.target.value));
   $('#vfam')?.addEventListener('change', (e) => { st.fam = e.target.value; render(); });
@@ -1413,7 +1413,7 @@ const mapGroups = (people) => {
   return [...groups.values()];
 };
 const fcOf = (groups) => ({ type: 'FeatureCollection', features: groups.map((g, i) => ({ type: 'Feature', id: i, properties: { n: g.people.length, prec: g.precision, i, fi: groupFi(g) }, geometry: { type: 'Point', coordinates: [g.lon, g.lat] } })) });
-const mapRow = (p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: `${p.data.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsPlainOf(p) ? ' · ' + esc(yearsPlainOf(p)) : ''}${p.data.place ? ' · ' + esc(p.data.place) : ''}` });
+const mapRow = (p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: `${p.data.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsPlainOf(p) ? ' · ' + esc(yearsPlainOf(p)) : ''}${p.data.place ? ' · ' + esc(p.data.place) : ''}` });
 // Filter bar (toolbar + fpanel + active tags). Rebuilt when a filter changes; the search box itself is kept.
 // Chi and Đời options from the people on the map's side (all of them, not only the filtered ones).
 function mapOpts() {
@@ -1462,7 +1462,7 @@ function mapHitList() { const q = fold(MF.qRaw).trim(); return q.length < 2 ? []
 function mapHits() {
   const box = $('#mqhits'); if (!box) return;
   const hits = mapHitList();
-  box.innerHTML = hits.length ? `${card(`${hits.map((p) => calmRow({ attrs: `data-pick="${p.id}"`, sex: p.data.sex, title: isLabelOnly(p.data) ? nameOf(p.data) : `${rank(p.data)} ${p.data.name}`, subtitle: locate(p.data) ? 'Đời ' + (p.data.gen || '?') + (p.data.place ? ' · ' + esc(p.data.place) : '') : 'Chưa có nơi sống', dense: true })).join('')}`, { cls: 'mhits' })}` : '';
+  box.innerHTML = hits.length ? `${card(`${hits.map((p) => calmRow({ attrs: `data-pick="${p.id}"`, sex: p.data.sex, title: isLabelOnly(p.data) ? displayName(p.data) : `${rank(p.data)} ${p.data.name}`, titleHtml: isPrivatePerson(p.data) ? redactHtml('name') : null, subtitle: locate(p.data) ? 'Đời ' + (p.data.gen || '?') + (p.data.place ? ' · ' + esc(p.data.place) : '') : 'Chưa có nơi sống', dense: true })).join('')}`, { cls: 'mhits' })}` : '';
 }
 function mapPick(id) {
   const p = M.byId.get(id); if (!p) return;
@@ -1479,7 +1479,7 @@ function mapPopup(g) {
   MAPX.popup?.remove();
   const more = g.people.length > 12 ? `<span class="sub">và ${g.people.length - 12} người nữa, xem danh sách bên dưới</span>` : '';
   MAPX.popup = new maplibregl.Popup({ maxWidth: '260px', offset: 12 }).setLngLat([g.lon, g.lat])
-    .setHTML(`<b>${esc(g.key)}</b><ul class="mpop">${g.people.slice(0, 12).map((p) => `<li><a href="${ph(p, `person/${p.id}`)}">${isLabelOnly(p.data) ? esc(nameOf(p.data)) : `${esc(rank(p.data))} ${esc(p.data.name)}`}</a></li>`).join('')}</ul>${more}`).addTo(MAPX.m);
+    .setHTML(`<b>${esc(g.key)}</b><ul class="mpop">${g.people.slice(0, 12).map((p) => `<li><a href="${ph(p, `person/${p.id}`)}">${isPrivatePerson(p.data) ? redactHtml('name') : isLabelOnly(p.data) ? esc(displayName(p.data)) : `${esc(rank(p.data))} ${esc(p.data.name)}`}</a></li>`).join('')}</ul>${more}`).addTo(MAPX.m);
 }
 function mapList() { renderMapList(mapG, mapPeople()); }
 function renderMapList(groups, people) {
@@ -1563,7 +1563,7 @@ function treeRows() {
   const out = []; const walk = (p, d) => { out.push({ p, d }); M.kids(p.id).forEach((c) => walk(c, d + 1)); }; M.roots.forEach((r) => walk(r, 0));
   return out.map(({ p, d }) => {
     const x = p.data; const hid = isHiddenLiving(x);
-    return { d, sex: x.sex, rank: hid ? '' : rank(x), name: nameOf(x), years: hid ? '' : (years(x) || '') };
+    return { d, sex: x.sex, rank: hid ? '' : rank(x), name: displayName(x), years: hid ? '' : (years(x) || '') };
   });
 }
 // IBM Plex Sans (self-hosted, Vietnamese included) as base64 @font-face: an SVG drawn alone (an img, a saved file) carries its own font.
@@ -1702,19 +1702,20 @@ function paintReview() {
     const pend = s.status === 'pending'; const idl = ids.join(',');
     const hasConflict = pend && s.changes.some((c) => c.status === 'conflict');
     const status = s.status === 'approved' ? ' · Đã duyệt' : s.status === 'rejected' ? ` · Từ chối${s.reason ? ': ' + esc(s.reason) : ''}` : '';
-    const title = grouped ? '' : (s.is_new ? `Người mới: ${s.person_name || '(chưa có tên)'}` : s.person_name);
+    const hiddenRef = !s.is_new && isPrivatePerson(M.byId.get(s.person_id)?.data);
+    const title = grouped ? '' : (s.is_new ? `Người mới: ${s.person_name || 'Chưa rõ tên'}` : s.person_name);
     const times = ids.length > 1 ? ` <span class="tag gray sm">×${ids.length}</span>` : '';
     const sub = `${grouped ? '' : `<span class="rv-ch">${rvSummary(s)}</span>`}<span class="rv-meta">${chipOf(s.fam)}${rvMeta(s)}${status}</span>${s.why ? `<span class="rv-why sub">${esc(GOVV.review_reason)} ${esc(s.why)}</span>` : ''}${rvNote(s.note)}`;
     const acts = pend ? calmAct({ icon: ico('check'), label: `Duyệt góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="approve" data-id="${idl}"${hasConflict ? ' data-conflict="1"' : ''}` })
       + calmAct({ icon: ico('close'), label: `Từ chối góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="reject" data-id="${idl}"` }) : '';
     const pick = sel.on && pend ? `<label class="rv-sel"><input type="checkbox" data-rvsel="${idl}" ${ids.every((i) => sel.ids.has(String(i))) ? 'checked' : ''} aria-label="Chọn góp ý"></label>` : '';
-    const row = calmRow({ attrs: `data-rvx aria-expanded="false" aria-controls="rvm-${ids[0]}"`, tile: grouped ? '' : surnameTile(s.person_name || '?'), title: grouped ? '' : title, subtitle: grouped ? `<span class="rv-ch rv-ch1">${rvSummary(s)}${times}</span>${sub}` : sub, badge: grouped ? '' : times, trailing: 'none', action: acts, sex: grouped ? '' : M.byId.get(s.person_id)?.data.sex });
+    const row = calmRow({ attrs: `data-rvx aria-expanded="false" aria-controls="rvm-${ids[0]}"`, tile: grouped ? '' : personTile({ name: hiddenRef ? '' : s.person_name, private: hiddenRef }), title: grouped ? '' : title, titleHtml: !grouped && hiddenRef ? redactHtml('name') : null, subtitle: grouped ? `<span class="rv-ch rv-ch1">${rvSummary(s)}${times}</span>${sub}` : sub, badge: grouped ? '' : times, trailing: 'none', action: acts, sex: grouped ? '' : M.byId.get(s.person_id)?.data.sex });
     const link = s.is_new ? '' : `<a class="sub" href="${rowHref(s.fam, `person/${esc(s.person_id)}`)}">Mở hồ sơ ›</a> <a class="sub" data-rv-thread="${s.id}" href="${rowHref(s.fam, `person/${esc(s.person_id)}?thread=${encodeURIComponent('sug:' + s.id)}`)}">${esc(GOVV.review_thread)} ›</a>`;
     const more = `<div class="rv-more" id="rvm-${ids[0]}" hidden>${reviewDiff(s, pend)}${s.note ? `<p class="rv-note">“${esc(s.note)}”</p>` : ''}<span class="sub">${esc(s.by_name || 'Khách')}${s.by_contact ? ' · liên hệ: ' + esc(s.by_contact) : ''} · ${fmtTime(s.created_at)}</span>${link}</div>`;
     return `<div class="rv${sel.on ? ' rv-pick' : ''}" data-ids="${idl}">${pick}${row}${more}</div>`;
   };
   const html = [...byPerson.values()].map((gs) => (gs.length > 1
-    ? `<section class="rv-grp"><h3 class="rv-ph">${surnameTile(gs[0].s.person_name || '?')}<span>${esc(gs[0].s.person_name || 'Người mới')}</span><span class="sub">${gs.reduce((n, g) => n + g.ids.length, 0)} góp ý</span></h3>${gs.map((g) => item(g, true)).join('')}</section>`
+    ? `<section class="rv-grp"><h3 class="rv-ph">${personTile({ name: !gs[0].s.is_new && isPrivatePerson(M.byId.get(gs[0].s.person_id)?.data) ? '' : gs[0].s.person_name, private: !gs[0].s.is_new && isPrivatePerson(M.byId.get(gs[0].s.person_id)?.data) })}<span>${!gs[0].s.is_new && isPrivatePerson(M.byId.get(gs[0].s.person_id)?.data) ? redactHtml('name') : esc(gs[0].s.person_name || 'Người mới')}</span><span class="sub">${gs.reduce((n, g) => n + g.ids.length, 0)} góp ý</span></h3>${gs.map((g) => item(g, true)).join('')}</section>`
     : item(gs[0], false))).join('');
   const nSel = sel.ids.size;
   const bar = st.status === 'pending' && rows.length ? `<div class="row btw rv-bar">${sel.on
@@ -1957,7 +1958,7 @@ function join() {
     const ho = form.ho.value.trim(); const ten = form.ten.value.trim();
     const hits = ho && ten ? searchPeople(M.all, `${ho} ${ten}`, { limit: 5 }) : [];
     const hint = !(ho && ten) ? '<span class="sub pad">Nhập họ và tên để xem gợi ý.</span>' : !hits.length ? '<span class="sub pad">Chưa thấy tên nào giống. Chọn dòng dưới nếu bạn chưa có trong gia phả.</span>' : '';
-    $('#jsug').innerHTML = hint + hits.map((p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data) }, { variant: 'compact', on: pick === p.id, attrs: `role="option" aria-selected="${pick === p.id}" data-jpick="${p.id}"`, sub: esc(joinDesc(p)) })).join('')
+    $('#jsug').innerHTML = hint + hits.map((p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data) }, { variant: 'compact', on: pick === p.id, attrs: `role="option" aria-selected="${pick === p.id}" data-jpick="${p.id}"`, sub: esc(joinDesc(p)) })).join('')
       + personItem({ name: 'Tôi chưa có trong gia phả' }, { variant: 'compact', sep: true, on: pick === 'none', attrs: `role="option" aria-selected="${pick === 'none'}" data-jpick="none"`, sub: esc('Thành viên dòng họ sẽ xem và thêm bạn vào cây') });
     $('#jrelw').hidden = !(pick && pick !== 'none');
   };
@@ -2278,7 +2279,7 @@ function fpGroupClick(e) {
 }
 function mineCard(s) {
   const [, label, tone] = mineStat(s.status); const pend = s.status === 'pending';
-  const who = s.is_new ? `<b>Người mới: ${esc(s.person_name || '(chưa có tên)')}</b>`
+  const who = s.is_new ? `<b>Người mới: ${esc(s.person_name || 'Chưa rõ tên')}</b>`
     : `<a class="plink" href="${hf(`person/${esc(s.person_id)}`)}"><b>${esc(s.person_name || 'Người trong gia phả')}</b></a>`;
   const dif = fieldDiff(Object.entries(s.changes).map(([f, v]) => frow(`<b>${esc(FL(f))}</b> <span>${esc(sugShow(f, v))}</span>`)).join(''));
   return `${card(`
@@ -2320,7 +2321,7 @@ BT.setOnChange(() => renderSoon());
 main.addEventListener('click', (e) => { if (e.target.closest?.('[data-bt-del]')) BT.deleteBranch(S.curFamily(), () => renderSoon()); });
 PL.setOnChange(() => renderSoon());
 VR.setOnChange(() => renderSoon());
-VR.wire(main, { fam: () => { const pp = M.byId.get(route().arg); return pp?.fam || S.curFamily(); }, nameOf: (pid) => M.byId.get(pid)?.data?.name || '', done: () => { S.sync(); renderSoon(); } });
+VR.wire(main, { fam: () => { const pp = M.byId.get(route().arg); return pp?.fam || S.curFamily(); }, nameOf: (pid) => displayName(M.byId.get(pid)?.data), done: () => { S.sync(); renderSoon(); } });
 PL.wire(main, { fam: () => { const pp = M.byId.get(route().arg); return pp?.fam || S.curFamily(); }, textOf: (pid, field) => M.byId.get(pid)?.data?.[field] || '', done: () => renderSoon() });
 addEventListener('hashchange', () => elder.handleHash());
 elder.handleHash();
@@ -2913,7 +2914,7 @@ function fpPickSearch(form, st, q) {
   const v = q.value.trim(); if (!v) { list.hidden = true; return; }
   const ex = fpPickExcluded(st);
   const hits = searchPeople(M.ps.filter((x) => !ex.has(x.id) && st.famPeople(x)), v, { limit: 6 });
-  list.innerHTML = hits.map((x) => personItem({ name: x.data.name }, { variant: 'compact', attrs: `role="option" data-pk="${fpE(x.id)}"`, sub: fpE(fpPickDesc(x)) })).join('')
+  list.innerHTML = hits.map((x) => personItem({ ...pRef(x.data) }, { variant: 'compact', attrs: `role="option" data-pk="${fpE(x.id)}"`, sub: fpE(fpPickDesc(x)) })).join('')
     || '<span class="sub pad">Không thấy tên nào.</span>';
   list.hidden = false; q.setAttribute('aria-expanded', 'true');
 }
@@ -3277,7 +3278,7 @@ function revealInCanvas(cv, el) {
 // person shows the privacy label (nameOf), the same as everywhere else.
 function lineageList(M, p, hrefOf) {
   return `<ol class="tl">${lineage(M, p).map((q) => {
-    const h = hrefOf(q); const name = `<b>${esc(nameOf(q.data))}</b>`;
+    const h = hrefOf(q); const name = `<b>${isPrivatePerson(q.data) ? redactHtml('name') : esc(displayName(q.data))}</b>`;
     return `<li>${h ? `<a href="${esc(h)}">${name}</a>` : name}<span class="sub">Đời ${q.data.gen || '?'}${q.data.place ? ' · ' + esc(q.data.place.split('→').pop().trim()) : ''}</span></li>`;
   }).join('')}</ol>`;
 }
@@ -3425,7 +3426,7 @@ function acShow() {
   const r = inp.getBoundingClientRect();
   const w = Math.min(Math.max(r.width, 320), innerWidth - 32); const l = Math.max(16, Math.min(r.left, innerWidth - 16 - w));
   Object.assign(ac.box.style, { left: l + 'px', top: r.bottom + 'px', width: w + 'px' });
-  ac.box.innerHTML = ac.hits.map((p, i) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data) }, { variant: 'compact', tag: 'div', on: i === ac.i, attrs: `role="option" id="aco${i}" data-ac="${p.id}" aria-selected="${i === ac.i}"`, sub: esc(acDesc(p)) })).join('');
+  ac.box.innerHTML = ac.hits.map((p, i) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data) }, { variant: 'compact', tag: 'div', on: i === ac.i, attrs: `role="option" id="aco${i}" data-ac="${p.id}" aria-selected="${i === ac.i}"`, sub: esc(acDesc(p)) })).join('');
   inp.setAttribute('aria-controls', 'acbox'); inp.setAttribute('aria-expanded', 'true');
   ac.box.hidden = false;
 }

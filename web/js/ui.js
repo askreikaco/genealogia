@@ -226,10 +226,12 @@ export function discOpenErr(root) {
 //   trailing: 'chevron' (default), 'none', or HTML the caller built. badge: HTML (a count) placed after the title.
 //   dense: menu rows (10 px padding, no 56 px minimum). danger: red text. ghost: the add row (accent text, no divider).
 // action: optional HTML of ONE trailing button (calmAct) placed next to the row as a sibling, never inside it; then no chevron.
-export const calmRow = ({ href = '', attrs = '', icon = '', tile = '', title, subtitle = '', badge = '', trailing = 'chevron', dense = false, danger = false, ghost = false, action = '', sex = '' }) => {
+// A neutral avatar (a lock or an outline for a hidden or unnamed person): the crest shape, no letter, no sex colour.
+export const neutralTile = (svg) => `<span class="crest-sq crest-md ph-tile" aria-hidden="true"><svg class="ph-ic" viewBox="0 0 32 32" fill="currentColor" focusable="false">${svg}</svg></span>`;
+export const calmRow = ({ href = '', attrs = '', icon = '', tile = '', title, titleHtml = null, subtitle = '', badge = '', trailing = 'chevron', dense = false, danger = false, ghost = false, action = '', sex = '' }) => {
   if (action && trailing === 'chevron') trailing = 'none';
   const cls = `calm${dense ? ' dense' : ''}${danger ? ' danger' : ''}${ghost ? ' ghost' : ''}`;
-  const inner = `${icon || tile}<span class="calm-t"><b class="calm-n">${esc(title)}${sexMark(sex)}${badge}</b>${subtitle ? `<span class="calm-s">${subtitle}</span>` : ''}</span>${trailing === 'chevron' ? CHEV_SVG : trailing === 'none' ? '' : trailing}`;
+  const inner = `${icon || tile}<span class="calm-t"><b class="calm-n">${titleHtml ?? esc(title)}${sexMark(sex)}${badge}</b>${subtitle ? `<span class="calm-s">${subtitle}</span>` : ''}</span>${trailing === 'chevron' ? CHEV_SVG : trailing === 'none' ? '' : trailing}`;
   const row = href ? `<a class="${cls}" href="${esc(href)}" ${attrs}>${inner}</a>` : `<button class="${cls}" type="button" ${attrs}>${inner}</button>`;
   return action ? `<div class="calm-row">${row}${action}</div>` : row;
 };

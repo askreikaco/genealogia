@@ -5,6 +5,7 @@ import { esc } from './model.js';
 import { calmRow, surnameTile, surnameTileOf, tag, card } from './ui.js';
 import { clanHref, familySurname, inClan } from './clan-core.js';
 import { countryName } from './countries.js';
+import { displayName, redactHtml } from './hidden.js';
 
 export { clanHref, familySurname, inClan };
 // "Xem cả họ Dương ›" for a family name (empty when the name has no surname).
@@ -53,17 +54,21 @@ export const treeLinesHelpHtml = () => '<div class="tlg tlg-help">'
   + '<p><i class="tl-dash" aria-hidden="true"></i><span><b>chưa chứng minh</b>: có thể là cha/mẹ và con, nhưng chưa có bằng chứng để nối.</span></p>'
   + '<p><i class="tl-dot" aria-hidden="true"></i><span><b>nhóm theo họ</b>: chỉ cùng họ, chưa nối người nào.</span></p></div>';
 const famHref = (slug) => `#${slug === 'duong' ? '' : '/' + slug + '/'}tree`;
+// The founder's name is sent only when it is shown (dead, or the viewer is a member): a living founder without one is a hidden
+// person (redacted bar), a dead one with no name reads as an unnamed record. Returns html (the name is escaped here).
 const founderText = (t) => {
   if (!t.founder) return '';
-  const y = t.founder.born ? `sinh ${t.founder.born}` : t.founder.died ? `mất ${t.founder.died}` : '';
-  return `thủy tổ ${t.founder.name}${y ? ' · ' + y : ''}`;
+  const f = t.founder;
+  const y = f.born ? `sinh ${f.born}` : f.died ? `mất ${f.died}` : '';
+  const nm = f.name ? esc(f.name) : f.dead ? esc(displayName({})) : redactHtml('name');
+  return `thủy tổ ${nm}${y ? ' · ' + esc(y) : ''}`;
 };
 // Họ gốc (surname-rules.js): a tree that changed its surname shows the origin on its row, and a dashed connector
 // "đổi họ 1232" (the levels card). A carried tree (listed under the origin surname) says which surname it has now.
 const changeText = (c) => (c.carried ? `hiện là họ ${c.now}` : `gốc ${c.from}${c.han ? ' ' + c.han : ''}`) + (c.year ? ` · đổi họ ${c.year}` : '');
 const changeHtml = (t) => (t.change ? `<span class="clan-chg tl-dash"><span class="tlk-why">${esc(changeText(t.change))}</span></span>` : '');
 function treeRow(t, surname) {
-  const sub = [founderText(t), t.origin, t.country ? countryName(t.country) : '', `${num(t.people)} người`].filter(Boolean).map(esc).join(' · ')
+  const sub = [founderText(t), esc(t.origin), t.country ? esc(countryName(t.country)) : '', esc(`${num(t.people)} người`)].filter(Boolean).join(' · ')
     + (t.shared ? ` · <span class="clan-lk"><span aria-hidden="true">⇄</span> ${num(t.shared)} người chung</span>` : '')
     + (t.change ? ` · ${changeHtml(t)}` : '');
   return calmRow({ href: famHref(t.slug), tile: surnameTile(surname), title: t.label, subtitle: sub, attrs: `data-clan-tree="${esc(t.id)}"` });

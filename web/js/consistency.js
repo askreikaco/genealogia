@@ -6,6 +6,7 @@
 import { esc } from './model.js';
 import { toast, section, card, tag, emptyState, toolbar, fpanel } from './ui.js';
 import { personItem } from './person-item.js';
+import { pRef } from './hidden.js';
 import * as S from './store.js';
 import { VI } from './consistency-vi.js';
 import { NEEDS_VI } from './needs-vi.js';
@@ -27,7 +28,7 @@ async function api(method, url, body) {
 function issueCard(i, fam, hf, ignored, canEdit) {
   const people = i.personIds.map((id) => {
     const r = S.get(id, fam); const d = (r && r.data) || r || {};
-    return personItem({ name: d.name || '', sex: d.sex || '' }, { href: hf(`person/${id}`) });
+    return personItem({ ...pRef(d), sex: d.sex || '' }, { href: hf(`person/${id}`) });
   }).join('');
   const tone = i.severity === 'error' ? 'red' : 'yellow';
   const lead = i.rule === 'verify_note' ? '' : NEEDS_VI.basis + ': ';

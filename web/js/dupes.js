@@ -17,7 +17,7 @@ const FIELDS = [['name', 'Tên'], ['sex', 'Giới tính'], ['born', 'Năm sinh']
 const REL = ['parent', 'other_parent', 'spouse_of', 'spouse_n'];
 const SEX = { m: 'Nam', f: 'Nữ' };
 const show = (k, v) => (k === 'sex' ? (SEX[v] || '') : String(v ?? ''));
-const who = (name, yrs) => `<b>${esc(name || '(chưa có tên)')}</b>${yrs ? ` <span class="sub">(${esc(yrs)})</span>` : ''}`;
+const who = (name, yrs) => `<b>${esc(name || 'Chưa rõ tên')}</b>${yrs ? ` <span class="sub">(${esc(yrs)})</span>` : ''}`;
 
 // The candidate list (one section per tree in scope; nothing when the viewer may not edit there or nothing waits).
 export async function reviewSection(main, before, fams) {

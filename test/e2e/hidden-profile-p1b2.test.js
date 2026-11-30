@@ -10,8 +10,8 @@ const { skip, launch, startWeb } = require('./_e2e-harness');
 
 const HID = 'PH1';
 const PERSONS = [
-  { id: HID, deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, parent: 'PA' } },
-  { id: 'PH2', deleted: false, v: 1, data: { name: '', hidden_living: true } },
+  { id: HID, deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, private: true, parent: 'PA' } },
+  { id: 'PH2', deleted: false, v: 1, data: { name: '', hidden_living: true, private: true } },
   { id: 'PA', deleted: false, v: 1, data: { gen: 1, sex: 'm', name: 'Tổ Thử Một', born: '1900', died: '1970' } },
 ];
 const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
@@ -22,6 +22,9 @@ test.before(async () => {
   const w = await startWeb(); srv = w.srv; base = w.base;
   const { tx } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'web', 'js', 'booktext.js')).href);
   label = tx('privateLabel', 'vi');
+  // P1e: a hidden name is a redacted bar; its accessible name is the label and the sign-in notice
+  const { PRIVATE_HINT_VI } = await import(pathToFileURL(path.join(__dirname, '..', '..', 'web', 'js', 'private-hint-vi.js')).href);
+  label = label + ' — ' + PRIVATE_HINT_VI.guest;
 });
 test.after(() => { srv?.close(); });
 
@@ -49,15 +52,15 @@ test('a guest opening a hidden living profile sees the label and no data, still 
     await page.waitForTimeout(800);
     const read = async () => page.evaluate(() => {
       const main = document.querySelector('#main');
-      return { h1: main?.querySelector('h1')?.textContent.trim() || '', text: (main?.innerText || '').trim() };
+      return { h1: main?.querySelector('h1 .redact')?.getAttribute('aria-label') || main?.querySelector('h1')?.textContent.trim() || '', text: (main?.innerText || '').trim() };
     });
     let got = await read();
     assert.equal(got.h1, label, 'the label is the heading');
-    assert.equal(got.text, label, 'no other data on the page');
+    assert.equal(got.text, '', 'no other data on the page (the name is a bar, no text)');
     await page.waitForTimeout(1500);
     got = await read();
     assert.equal(got.h1, label, 'still there after the network is idle');
-    assert.equal(got.text, label, 'still no data after the network is idle');
+    assert.equal(got.text, '', 'still no data after the network is idle');
     assert.deepEqual(errors, [], 'no page errors');
     await ctx.close();
   } finally { await browser.close(); }
@@ -80,16 +83,16 @@ test('guest list: every hidden row shows the label as its name, and no row shows
       if (p.startsWith('/api/suggestions')) return json([]);
       return json({});
     });
-    const readRows = () => page.evaluate(() => [...document.querySelectorAll('#main a[href*="person/"]')].map((a) => (a.querySelector('b')?.innerText || '').trim()));
+    const readRows = () => page.evaluate(() => [...document.querySelectorAll('#main a[href*="person/"]')].map((a) => (a.querySelector('.redact') ? 'REDACT' : (a.querySelector('b')?.innerText || '').trim())));
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(base + '/#/duong/list', { waitUntil: 'networkidle' });
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(800);
       const rows = await readRows();
-      const hidden = rows.filter((t) => t === label);
+      const hidden = rows.filter((t) => t === 'REDACT');
       assert.equal(hidden.length, 2, width + 'px: the two hidden rows show the label as the whole name: ' + JSON.stringify(rows));
-      assert.ok(rows.every((t) => t === label || !t.includes(label)), width + 'px: no honorific on a hidden row: ' + JSON.stringify(rows));
+      assert.ok(rows.every((t) => t === 'REDACT' || !t.includes(label)), width + 'px: no honorific on a hidden row: ' + JSON.stringify(rows));
       for (const t of rows) assert.ok(t.length > 0, 'no row with an empty name');
       for (const t of rows) assert.ok(!/\?\s*$/.test(t), 'no question mark for a generation: ' + t);
     }

@@ -144,8 +144,9 @@ test('admin: the members tab counts active members by role; pending is shown apa
   const b = await launch();
   try {
     const s = await open(b, { role: 'admin', hash: '#/duong/cai-dat-dong-ho?tab=thanh-vien' });
-    await s.page.waitForFunction(() => /Đang hoạt động/.test(document.querySelector('#fset-mem')?.textContent || ''));
-    const t = await s.page.locator('#fset-mem').innerText();
+    // the panel shows "Đang đếm…" and is re-rendered after a refresh: take the text in the same step that sees the counts
+    const h = await s.page.waitForFunction(() => { const x = document.querySelector('#fset-mem')?.innerText || ''; return /Đang hoạt động\s*3/.test(x) ? x : null; }, null, { timeout: 20000 });
+    const t = await h.jsonValue();
     assert.match(t, /Đang hoạt động\s*3/);
     assert.match(t, /Chờ duyệt\s*1/);
     assert.match(t, /Chủ họ\s*1/);

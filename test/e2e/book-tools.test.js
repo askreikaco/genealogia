@@ -169,7 +169,7 @@ test('Settings: colour, font, size and layout persist after a reload; hide-livin
 });
 
 test('visitor: a hidden living person prints the same Riêng tư label as the rest of the site, never the old label', { skip }, async () => {
-  const HIDDEN = { id: 'PHID', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, parent: 'P001' } };
+  const HIDDEN = { id: 'PHID', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, private: true, parent: 'P001' } };
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   await page.route(FONTS, (r) => r.abort());

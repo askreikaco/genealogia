@@ -9,8 +9,8 @@ const { skip, launch, startWeb } = require('./_e2e-harness');
 
 // A member's (or a redeemed device's) response carries the full record: no hidden_living, the name is there.
 const FULL_LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: 'Dương Thị Ba', born: '1955', parent: 'PA' } };
-const LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, parent: 'PA' } };
-const HIDDEN_ROW = { id: 'PH2', deleted: false, v: 1, data: { name: '', hidden_living: true } };
+const LIVE = { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, private: true, parent: 'PA' } };
+const HIDDEN_ROW = { id: 'PH2', deleted: false, v: 1, data: { name: '', hidden_living: true, private: true } };
 const PA = { id: 'PA', deleted: false, v: 1, data: { gen: 1, sex: 'm', name: 'Tổ Thử Một', born: '1900', died: '1970' } };
 const WITH_HIDDEN = [PA, LIVE, HIDDEN_ROW];
 const NO_HIDDEN = [PA, { id: 'PB', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: 'Bà Thử Hai', born: '1930', parent: 'PA' } }];
