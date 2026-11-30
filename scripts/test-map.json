@@ -662,6 +662,8 @@
       "e2e": [
         "test/e2e/tree-chart-wrap.test.js",
         "test/e2e/descendants*.test.js",
+        "test/e2e/tothien-root.test.js",
+        "test/e2e/tothien-mother.test.js",
         "test/e2e/tree-roots-order.test.js",
         "test/e2e/desktop-shell.test.js",
         "test/e2e/tree-unified.test.js",
@@ -675,11 +677,18 @@
         "web/js/model.js",
         "web/js/hidden.js",
         "web/js/relui.js",
+        "web/js/relgraph.js",
+        "web/js/person-item.js",
         "test/e2e/_pledge.js",
-        "test/e2e/totien-section.test.js"
+        "test/e2e/_tothien-mock.js",
+        "test/e2e/totien-section.test.js",
+        "test/e2e/tothien-root.test.js",
+        "test/e2e/tothien-mother.test.js"
       ],
       "e2e": [
         "test/e2e/totien-section.test.js",
+        "test/e2e/tothien-root.test.js",
+        "test/e2e/tothien-mother.test.js",
         "test/e2e/descendants*.test.js",
         "test/e2e/tree-unified.test.js"
       ]

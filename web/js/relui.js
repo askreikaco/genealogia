@@ -2,9 +2,11 @@
 // Data: store.relOf(family) (server rows for this viewer) + relgraph.js (pure rules). Icons are plain line icons (no Hán).
 import * as S from './store.js';
 import { esc, rank, years, isDead } from './model.js';
-import { index, siblingsOf, descendantLevels, ancestorLevels, coupleNotes, PC_LABEL, CP_LABEL, PC_KINDS, CP_KINDS } from './relgraph.js';
+import { index, siblingsOf, descendantLevels, ancestorLevels, ancestorChain, coupleNotes, PC_LABEL, CP_LABEL, PC_KINDS, CP_KINDS } from './relgraph.js';
 import { kinPath, lineDesc, term as kinTerm, resolveRegion, KIN_REGION_KEY } from './kin/index.js';
-import { calmRow, calmAct, popMenu, cic, surnameTile, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
+import { calmRow, calmAct, popMenu, cic, surnameTile, surnameOf, ghostRow, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
+import { personItem } from './person-item.js';
+import { tx } from './booktext.js';
 import { relPrefill, nextOrder } from './prefill.js';
 import { gopYNote, joinHrefOf, isMemberRole } from './plus.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
@@ -36,6 +38,7 @@ export const kinRegion = () => {
 };
 const gTitle = (g, region) => kinTerm(lineDesc(0, g), { locale: 'vi', region });
 const pname = (M, id) => M.byId.get(id)?.data.name || '(chưa có tên)';
+const privacyLabel = tx('privateLabel', 'vi'); // the label a hidden living person shows (hidden.js nameOf)
 const roleTo = (sex) => (sex === 'f' ? 'Mẹ' : sex === 'm' ? 'Cha' : 'Cha/Mẹ');
 const spouseWord = (sex) => (sex === 'f' ? 'Vợ' : sex === 'm' ? 'Chồng' : 'Bạn đời');
 const rowKey = (r) => `${r.fam || 'duong'}|${r.id}|${r.parent_id ? 'pc' : 'cp'}`;
@@ -174,6 +177,41 @@ function relBody(M, p, ctx) {
   // a search that found no one: say so, and point at "+" (only when this viewer has the "+")
   const none = q && rel.editable ? `Không thấy “${esc(RF.q.trim())}”. Bấm + để thêm người này.` : filtering ? 'Không có ai khớp.' : 'Chưa ghi quan hệ nào.';
   return `${ltags(tags)}${body || `<p class="sub rel-empty">${none}</p>`}${upN ? treeLink(ctx.treeOf ? ctx.treeOf(id) : '#', `Xem tổ tiên trên cây · ${upN} đời`) : ''}`;
+}
+
+// Tổ tiên (profile Thông tin tab, a card after Quan hệ): the ancestors as one chain (relgraph.js ancestorChain), one tappable
+// row per ancestor (opens the Hồ sơ), indented one step per generation. Labels come from the path (Cha, Mẹ, Ông nội, Bà ngoại...);
+// a repeated ancestor is a row too (it opens the same person) with the place it was first drawn. The Thủy tổ (the root of the
+// father line) is labelled with its generation; the deeper generations fold into a ghost row (ui.js ghostRow) right after the
+// last visible father-line ancestor. A woman whose father is recorded has her own father line under her, behind a ghost row
+// "Họ X · N đời" that ends with her line's Thủy tổ ("Thủy tổ họ X"). A hidden living person shows the privacy label (personItem).
+// No card when no parent is on record.
+export function pedigreeHtml(M, id, shown = 4, ctx = {}) {
+  const { ix } = relsOf(M);
+  const region = kinRegion(); const kin = kinOpts(M);
+  const dataOf = (x) => M.byId.get(x)?.data || {};
+  const sexOfId = (x) => dataOf(x).sex || '';
+  // a hidden living person has no name on this device: the tile is blank and the family label reads Riêng tư
+  const nameOf = (x) => { const d = dataOf(x); return d.hidden_living && !d.name ? '' : pname(M, x); };
+  const surOf = (x) => (nameOf(x) ? surnameOf(nameOf(x)) : privacyLabel);
+  const items = ancestorChain(ix, id, sexOfId, shown);
+  if (!items.length) return '';
+  const kinLabel = (x) => kinTerm(kinPath(ix, id, x, kin), { locale: 'vi', region }) || 'Tổ tiên';
+  const person = (x, sub) => { const d = dataOf(x); return personItem({ name: d.name || (d.hidden_living ? '' : '(chưa có tên)'), sex: d.sex, hidden_living: d.hidden_living }, { href: ctx.personHref ? ctx.personHref(x) : '#', sub }); };
+  const row = (it) => {
+    const ref = it.repeat ? `<span class="sub ped-ref">↗ xem ở nhánh ${esc(it.ref)}</span>` : '';
+    const gen = dataOf(it.id).gen;
+    let label;
+    if (it.type === 'root') label = it.mother ? `Thủy tổ họ ${surOf(it.id)}` : `Thủy tổ${gen ? ' · Đời ' + gen : ''}`;
+    else { label = kinLabel(it.id); if (label === 'Thủy tổ') label = `Tổ đời ${it.gen}`; } // a line top that is not a father-line root is "Tổ đời N"
+    return `<li style="--d:${it.d}">${person(it.id, esc(label) + ref)}</li>`;
+  };
+  const list = (its) => its.map((it) => {
+    if (it.type === 'fold') return `<li class="ped-fold" style="--d:${it.d}">${ghostRow({ closed: `${it.gens} đời ẩn · ${it.people} người`, tiles: it.tiles.map((x) => surnameOf(nameOf(x))), body: `<ul class="ped ped-hid">${list(it.body)}</ul>` })}</li>`;
+    const own = it.ghost ? `<li class="ped-fold" style="--d:${it.ghost.d}">${ghostRow({ closed: `Họ ${surOf(it.ghost.root)} · ${it.ghost.n} đời`, tiles: it.ghost.tiles.map((x) => surnameOf(nameOf(x))), body: `<ul class="ped ped-hid">${list(it.ghost.items)}</ul>` })}</li>` : '';
+    return row(it) + own;
+  }).join('');
+  return section('Tổ tiên', `<ul class="ped">${list(items)}</ul>`, { variant: 'card', label: 'Tổ tiên', cls: 'relsec sec-card', level: 2 });
 }
 
 // ---------- sheets ----------

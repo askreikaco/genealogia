@@ -47,12 +47,12 @@ async function openProfile(viewport) {
 test('(a) the Quan hệ card has no "Quan hệ với…" button; the card keeps its content', { skip }, async () => {
   const { page } = await openProfile({ width: 390, height: 844 });
   try {
-    const n = await page.locator('section.relsec', { hasText: VI.button }).count();
+    const n = await page.locator('section[aria-label="Quan hệ"]', { hasText: VI.button }).count();
     assert.strictEqual(n, 0, 'no card text or button with the label');
-    assert.ok(await page.locator('section.relsec #reltb').count(), 'toolbar still there');
-    assert.ok(await page.locator('section.relsec input[placeholder="Tìm trong quan hệ"]').count(), 'search still there');
-    assert.ok((await page.locator('section.relsec').innerText()).includes('Dương'), 'rows still there');
-    const gaps = await page.locator('section.relsec').evaluate((card) => {
+    assert.ok(await page.locator('section[aria-label="Quan hệ"] #reltb').count(), 'toolbar still there');
+    assert.ok(await page.locator('section[aria-label="Quan hệ"] input[placeholder="Tìm trong quan hệ"]').count(), 'search still there');
+    assert.ok((await page.locator('section[aria-label="Quan hệ"]').innerText()).includes('Dương'), 'rows still there');
+    const gaps = await page.locator('section[aria-label="Quan hệ"]').evaluate((card) => {
       const kids = [...card.children].filter((k) => k.offsetHeight > 0);
       const out = []; for (let i = 1; i < kids.length; i++) out.push(Math.round(kids[i].getBoundingClientRect().top - kids[i - 1].getBoundingClientRect().bottom));
       return { gap: getComputedStyle(card).rowGap, kids: kids.map((k) => k.tagName + '.' + k.className.toString().slice(0, 30)), out };
