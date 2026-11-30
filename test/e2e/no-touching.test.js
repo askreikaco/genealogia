@@ -1,7 +1,8 @@
 // E2E: no two visible neighbours that stack or sit side by side touch. On the main pages (tree chart, tree list, person
 // Thông tin and Dòng đời, the góp ý form, settings, the search list) at 1600x900 and 390x844, every pair of adjacent
-// visible siblings among headings, buttons, inputs/selects, .tag, p and .sub has a gap of at least 8 px. Table cells,
-// the tree svg and inline text on one line are not checked. Mocked API, no database:
+// visible siblings among headings, buttons, inputs/selects, .tag, p and .sub has a gap of at least 8 px side by side
+// and at least 12 px stacked (vertical; the layout rule is 16 px, --sp-5). A heading followed by its own .sub (tight
+// title pair) is exempt. Table cells, the tree svg and inline text on one line are not checked. Mocked API, no database:
 //   NODE_PATH=<dir with playwright> [GP_E2E_CHROME=/usr/bin/google-chrome] node --test test/e2e/no-touching.test.js
 'use strict';
 const test = require('node:test');
@@ -15,7 +16,8 @@ try { ({ chromium } = require('playwright')); } catch {}
 const CHROME = process.env.GP_E2E_CHROME || '/usr/bin/google-chrome';
 const skip = !chromium ? 'playwright not installed (NODE_PATH)' : !fs.existsSync(CHROME) ? 'no Chrome at GP_E2E_CHROME' : false;
 const WEB = path.join(__dirname, '..', '..', 'web');
-const MIN_GAP = 8;
+const MIN_GAP = 8; // side by side
+const MIN_STACK_GAP = 12; // stacked (vertical)
 const TARGET = 'h1,h2,h3,h4,button,input,select,.tag,p,.sub';
 
 const P = (id, data) => ({ id, deleted: false, v: 1, data: { gen: 1, ...data } });
@@ -52,7 +54,7 @@ test.before(async () => {
 test.after(() => { srv?.close(); });
 
 // Runs in the page: returns every touching pair among the visible targets.
-function findTouching({ MIN, TARGET }) {
+function findTouching({ MIN, STACK, TARGET }) {
   const visible = (el) => { const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const isTarget = (el) => el.matches(TARGET) && !el.closest('table, svg');
   const sel = (el) => {
@@ -75,8 +77,11 @@ function findTouching({ MIN, TARGET }) {
       const ra = a.getBoundingClientRect(); const rb = b.getBoundingClientRect();
       const sameRow = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) > 1;
       const kind = sameRow ? 'side' : 'stack';
+      // tight title pair: a heading (or .big title) followed by its own subtitle .sub
+      if (!sameRow && /^H[1-6]$/.test(a.tagName) && b.classList.contains('sub')) continue;
       const gap = sameRow ? Math.max(rb.left - ra.right, ra.left - rb.right) : Math.max(rb.top - ra.bottom, ra.top - rb.bottom);
-      if (gap < MIN) out.push({ kind, gap: Math.round(gap * 10) / 10, parent: sel(par), a: sel(a), b: sel(b) });
+      const need = sameRow ? MIN : STACK;
+      if (gap < need) out.push({ kind, gap: Math.round(gap * 10) / 10, need, parent: sel(par), a: sel(a), b: sel(b) });
     }
   }
   return out;
@@ -112,11 +117,11 @@ test('visible neighbours never touch (gap >= 8 px) on the main pages', { skip },
         const { page, ctx, errors } = await openCase(browser, c, vp);
         try {
           assert.deepStrictEqual(errors, [], `${c.name} @${vp.width}: page error`);
-          const found = await page.evaluate(findTouching, { MIN: MIN_GAP, TARGET });
-          for (const o of found) offenders.push(`[${c.name} @${vp.width}] ${o.kind} gap ${o.gap}px in ${o.parent}: ${o.a} -> ${o.b}`);
+          const found = await page.evaluate(findTouching, { MIN: MIN_GAP, STACK: MIN_STACK_GAP, TARGET });
+          for (const o of found) offenders.push(`[${c.name} @${vp.width}] ${o.kind} gap ${o.gap}px (need ${o.need}) in ${o.parent}: ${o.a} -> ${o.b}`);
         } finally { await ctx.close(); }
       }
     }
   } finally { await browser.close(); }
-  assert.strictEqual(offenders.length, 0, `${offenders.length} touching pairs (need gap >= ${MIN_GAP}px):\n${offenders.slice(0, 80).join('\n')}`);
+  assert.strictEqual(offenders.length, 0, `${offenders.length} touching pairs (need gap >= ${MIN_GAP}px side, >= ${MIN_STACK_GAP}px stacked):\n${offenders.slice(0, 80).join('\n')}`);
 });

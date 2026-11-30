@@ -36,7 +36,7 @@ h1{font-size:var(--fs-5);font-weight:300;line-height:1.25}h1.big{font-size:var(-
 .tb th{height:40px;background:var(--c-layer-2);text-align:left;font-size:var(--fs-1);font-weight:600;padding:0 var(--sp-3);white-space:nowrap}
 .tb td{height:40px;border-bottom:1px solid var(--c-border);padding:0 var(--sp-3);white-space:nowrap}.tb tr.flag td{background:var(--yellow-b);color:var(--yellow-f)}
 .num{font-variant-numeric:tabular-nums}.acts{display:flex;gap:var(--sp-1);align-items:center}
-.cd{background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}.cd.hl{border-left:3px solid var(--c-accent)}
+.cd{background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-5)}.cd.hl{border-left:3px solid var(--c-accent)}
 .li{display:flex;gap:var(--sp-4);align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--c-border);color:var(--c-text)}.li:last-child{border-bottom:0}
 .li>.sub:first-child{width:96px;flex:none}
 .ntc{background:var(--c-layer);border-left:3px solid var(--c-warn);padding:var(--sp-4) var(--sp-5)}.ntc b{display:block}
@@ -96,7 +96,7 @@ main.wide{max-width:none}
 .canvas:active{cursor:grabbing}
 /* the zoom bar stays in the canvas's visible top-right corner: a zero-height sticky row, its bar absolute inside it */
 .zwrap{position:sticky;top:0;left:0;height:0;z-index:var(--z-page)}
-.zbar{position:absolute;top:0;right:0;display:flex;flex-direction:column;gap:var(--sp-3);background:var(--c-layer);border:1px solid var(--c-border)}
+.zbar{position:absolute;top:0;right:0;display:flex;flex-direction:column;gap:var(--sp-5);background:var(--c-layer);border:1px solid var(--c-border)}
 .zbar button{width:36px;height:36px;border:0;border-bottom:1px solid var(--c-border);background:none;cursor:pointer;font-size:var(--fs-3);color:var(--c-text)}
 /* the list card of the desktop tree: scrolls like the chart, without the chart's grab cursor */
 .canvas.tlist{cursor:auto;padding:var(--sp-4)}
@@ -113,7 +113,7 @@ main.wide{max-width:none}
 .nhan-h{font-size:var(--fs-3);font-weight:400;color:var(--c-text-2);margin-top:var(--sp-1)}.cbx .cm{font-size:calc(11px * var(--text-scale));fill:var(--c-text-2)}
 .ctg rect{fill:var(--c-accent)}.ctg text{font-size:calc(11px * var(--text-scale));font-weight:600;fill:var(--c-on-color);text-anchor:middle}
 .ctg.op rect{fill:var(--c-layer);stroke:var(--c-border-strong)}.ctg.op text{fill:var(--c-text)}
-.tside{background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-5);display:flex;flex-direction:column;gap:10px;overflow:auto}
+.tside{background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-5);overflow:auto}
 .tside .big{font-size:calc(26px * var(--text-scale));font-weight:300;line-height:1.2}.tside h3{font-size:var(--fs-2);font-weight:600;margin-top:var(--sp-2)}
 .tside .facts{padding:var(--sp-4);border:1px solid var(--c-border);background:var(--c-bg)}
 .tl{list-style:none;display:flex;flex-direction:column;gap:var(--sp-1);border-left:2px solid var(--c-border);margin-left:5px;padding-left:14px}
@@ -170,7 +170,7 @@ main.wide{max-width:none}
 .side a.sn-link.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c-accent)}
 .side a.sn-link:focus-visible,.sn-toggle:focus-visible{outline:2px solid var(--c-accent);outline-offset:-2px}
 .sn-div{height:1px;margin:var(--sp-3) var(--sp-5);border:0;background:var(--c-border)}
-.sn-foot{flex:none;border-top:1px solid var(--c-border);display:flex;flex-direction:column;gap:var(--sp-3)}
+.sn-foot{flex:none;border-top:1px solid var(--c-border);display:flex;flex-direction:column;gap:var(--sp-5)}
 .sn-toggle{display:flex;align-items:center;gap:var(--sp-5);width:100%;height:48px;margin:0;padding:0 var(--sp-5);border:0;background:transparent;color:var(--c-text-2);font:400 var(--fs-2)/18px var(--sans);letter-spacing:var(--ls-2);cursor:pointer;white-space:nowrap}
 .sn-toggle:hover{background:var(--c-layer-2);color:var(--c-text)}
 /* rail (body.rail, set by #sntoggle at every width >= 672px): 3rem icons; hover/focus expands it as an overlay, no reflow.
@@ -327,7 +327,7 @@ main>:first-child{margin-top:0!important}
 :where(html:not([data-layout=phone])) .toast{bottom:24px}
 /* one form rhythm (join, suggestion and other dialog forms): 16px between fields,24px before a section or button */
 .form-stack{display:flex;flex-direction:column;gap:var(--sp-5)}
-.form-stack > .fs-lead,.form-stack > .row.end,.form-stack > .btn.full{margin-top:var(--sp-3)}
+
 .jgroup{display:flex;flex-direction:column;gap:var(--sp-3)}
 [hidden]{display:none!important}
 /* review: per-field choice (clean = checkbox, conflict = radios) */
@@ -471,7 +471,7 @@ dialog.cfm{max-width:440px}
 .tag-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tag.family .dot{flex:none}
 /* relationships (relui.js): profile section, add and edit sheets, pedigree */
-.sec-card{margin-top:var(--sp-5);padding:var(--sp-4) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3)}
+.sec-card{margin-top:var(--sp-5);padding:var(--sp-4) var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-5)}
 .relhead{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap}
 .consec .facts{padding:var(--sp-3) 0 0}.consec>.sub{margin:var(--sp-2) 0 var(--sp-4)}
 .relgrp{font-size:calc(12.25px * var(--text-scale));font-weight:400;color:var(--c-text-2);margin:var(--sp-4) 0 0}
@@ -511,7 +511,7 @@ dialog.cfm{max-width:440px}
 .evx-dt-row{display:flex;gap:var(--sp-3);align-items:flex-end}
 .evx-dt-row>select{flex:0 1 auto;width:auto;max-width:40%}
 .evx-dt-row>input{flex:1 1 auto;min-width:0}
-:where(html[data-layout=phone]) .evx-dt-row{flex-direction:column;align-items:stretch;gap:var(--sp-3)}
+:where(html[data-layout=phone]) .evx-dt-row{flex-direction:column;align-items:stretch;gap:var(--sp-5)}
 :where(html[data-layout=phone]) .evx-dt-row>select{width:100%;max-width:none}
 .evx-help>summary{list-style:none;cursor:pointer;color:var(--c-accent);font-size:var(--fs-1);padding:0 var(--sp-1)}
 .evx-help>summary::-webkit-details-marker{display:none}
@@ -688,7 +688,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .srcl{margin:0;padding-left:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-2)}
 .evx{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4);border:1px solid var(--c-border);border-left:3px solid var(--c-accent);background:var(--c-layer);min-width:0}
 .evx-people,.evx-src{display:flex;flex-direction:column;gap:var(--sp-2)}
-.chips{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}
 .tag.person{height:auto;min-height:32px;gap:var(--sp-2);padding:0 var(--sp-2) 0 var(--sp-3);border-radius:var(--r-round);background:var(--c-layer-2);color:var(--c-text);font-size:var(--fs-2)}
 .tag-x{appearance:none;border:0;background:none;color:var(--c-text-2);font-size:var(--fs-3);cursor:pointer;min-width:24px;min-height:24px}
 .pk-res{display:flex;flex-direction:column}
@@ -797,7 +797,7 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .mg-who{margin-top:var(--sp-7)}
 .mg-who .acct-card{background:var(--c-layer);border:0;padding:var(--sp-4);min-height:72px;box-sizing:border-box;width:100%;text-align:left}
 /* Cài đặt dòng họ: Chi và thủy tổ (branch order list) */
-.clan-h{display:flex;gap:var(--sp-2,8px);align-items:baseline;margin:var(--sp-4,16px) 0 var(--sp-2,8px);font-size:var(--fs-sm,14px)}
+.clan-h{display:flex;gap:var(--sp-3);align-items:baseline;margin:var(--sp-4,16px) 0 var(--sp-2,8px);font-size:var(--fs-sm,14px)}
 .clan-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--c-border)}
 .clan-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2,8px);min-height:48px;border-bottom:1px solid var(--c-border)}
 .clan-n{min-width:0;overflow-wrap:anywhere}
@@ -898,7 +898,7 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .surn-form{margin-top:var(--sp-2)}
 .clan-priv{margin:var(--sp-2) 0 0;padding:var(--sp-3);border:1px dashed var(--c-border-strong);color:var(--c-text-2);font-size:var(--fs-2)}
 .clan-note{margin:var(--sp-3) 0 0}
-.clan-qg{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-4)} /* Quốc gia chips: the shared .tag.chip */
+.clan-qg{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-4)} /* Quốc gia chips: the shared .tag.chip */
 .clan-qg .tag.chip.on .sub{color:inherit;opacity:.8} /* count stays readable on the selected chip */
 .clan-pg{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-top:var(--sp-5)}
 .xlinks .clan-in{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-3);color:var(--c-accent);font-size:var(--fs-2)}
@@ -956,7 +956,7 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 /* Destructive actions (danger.js): a separated danger zone, red outline buttons, the shared confirm. Tokens only. */
 .dzone{margin-top:var(--sp-7);padding:var(--sp-5);border:1px solid var(--c-danger);display:flex;flex-direction:column;gap:var(--sp-3)}
 .dzone-h{margin:0;font-size:var(--fs-2);font-weight:600;color:var(--c-danger)}.dzone .sub{margin:0}
-.dzone-acts{display:flex;flex-wrap:wrap;gap:var(--sp-3)}
+.dzone-acts{display:flex;flex-wrap:wrap;gap:var(--sp-5) var(--sp-3)}
 .btn.dng-o{background:transparent;color:var(--c-danger);box-shadow:inset 0 0 0 1px var(--c-danger)}.btn.dng-o:disabled{opacity:.5}
 .btn.dng:disabled{opacity:.5}
 .rds-sheet-d__title:focus{outline:none}
