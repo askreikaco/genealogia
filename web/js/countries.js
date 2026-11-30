@@ -9,6 +9,10 @@ export const COUNTRIES = [
   ['NZ', 'New Zealand'], ['AE', 'UAE'], ['IL', 'Israel'], ['BR', 'Brazil'], ['MX', 'Mexico'], ['ZA', 'Nam Phi'],
 ];
 const NAME = new Map(COUNTRIES);
+// The extent of a country, [[west, south], [east, north]] (lon, lat), for the map of a country with few places: the map shows the
+// country, not a 1° square. The codes the gazetteer uses; VN's own map is fitted to its places.
+const BBOX = { VN: [[102.1, 8.2], [117.5, 23.4]], US: [[-125, 24], [-66, 50]], AU: [[112, -44], [154, -10]], FR: [[-5, 41], [10, 51.5]] };
+export const countryBox = (code) => BBOX[String(code || '').toUpperCase()] || null;
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
 export const countryName = (code) => NAME.get(String(code || '').toUpperCase()) || String(code || '');
 // "Việt Nam", "viet nam", "VN" -> "VN"; '' -> ''; unknown -> null

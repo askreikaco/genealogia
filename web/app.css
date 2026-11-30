@@ -1187,6 +1187,15 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .g3-compose textarea{width:100%;min-height:var(--sz-field)}
 .g3-pick{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0;max-height:var(--sz-dialog);overflow:auto}
 
+/* Theo năm (map year view) and Hành trình (Dòng đời mini-map): tokens only, wraps at 390 px */
+.mlayer{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-5);margin-block:var(--sp-2)}
+.mlayer label{display:inline-flex;align-items:center;gap:var(--sp-2)}
+.hanh{max-width:100%}
+.hanh-map{width:100%;aspect-ratio:4/3}
+.hanh-ov{margin:var(--sp-2) 0 0}
+.hanh-l{list-style:none;margin:var(--sp-2) 0 0;padding:0;font-size:var(--fs-1);color:var(--c-text-2)}
+.hanh-l li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* Redaction bar: a hidden person's name place (censored-document look). Fixed width; no text inside. Shared with the private-label PR. */
 .redact{display:inline-flex;align-items:center;justify-content:center;width:calc(var(--sz-field) * 3);max-width:100%;height:var(--sz-icon);margin:var(--sp-2) 0;border-radius:var(--r-icon);background:var(--c-layer-2);color:var(--c-text-2)}
 .redact svg{fill:currentColor}

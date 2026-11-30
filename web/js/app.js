@@ -17,7 +17,7 @@ import { branchesOf, branchInfo, founderOf } from './branches.js';
 import { bareName } from './famlabel.js';
 import { nextAnniversary } from './lunar.js';
 import DG from './digest-vi.js';
-import { locate } from './geo.js';
+import { locate, locatePlace, groupByPlace } from './geo.js';
 import { chartLayout, chartSvg } from './treechart.js';
 import { emblemField, bindEmblem } from './emblem.js';
 import { openConfirm, sheet as dsSheet, openSheet as dsOpenSheet, raw } from '../vendor/reika-ds/js/index.js';
@@ -71,6 +71,8 @@ import { estimateFamilyCached, ageAtDeathOf } from './estimate-graph.js';
 import { estItems, estHtml, estPlain, estLabel, basisText } from './est-years.js';
 import { NEEDS_VI } from './needs-vi.js';
 import { HISTORY_ALL } from './events-history.js';
+import { yearOf as yearOfDate, yearPoints, overseasText } from './migration.js';
+import { createYearMap } from './yearmap.js';
 import { index as relIndex } from './relgraph.js';
 import { evIcon, typeIcon, headline, tlLoad, tlSave, tlTags, tlApplyUntag, tlToolbar, tlSheetDialog, tlEntries, tlMatch, tlList, tlCount, storiesBodyHtml, stLoad, stSave, stBarHtml, stSheetDialog, stApplyUntag, approxHtml,
   evEditorHtml, readEvx, wireEvx, storyEditorHtml, readStx, photoRow, PHOTO_PREVIEW } from './events-ui.js';
@@ -911,6 +913,48 @@ let LIFE = null; // the person whose timeline is on screen: { p }
 function profTabsHtml() {
   return `<nav class="ptabs" role="tablist" aria-label="Hồ sơ">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab${profTab === k ? ' on' : ''}" data-ptab="${k}" aria-selected="${profTab === k}">${l}</button>`).join('')}</nav>`;
 }
+// Hành trình: the person's places as year dots (faded by age) on a small map of the same style (two fingers to move, so the
+// card does not take the page's scroll), with the
+// overseas places in a line of text and one line per stop ("1 Huế · 1960"). Shown from two places; not for a hidden person.
+const HT_TYPES = ['sinh', 'chuyen_nha', 'mat', 'an_tang'];
+const HANH = new Map(); let hanhSeq = 0; let HANH_M = null;
+function hanhTrinhHtml(p, ev) {
+  if (ev.hidden) return '';
+  const ent = [];
+  const add = (place, year) => { const l = place && locatePlace(place); if (l) ent.push({ at: atOf(l), name: place, year, person: 'p' }); };
+  if (p.data.birth_place) add(p.data.birth_place, yearOfDate(p.data.born));
+  if (p.data.burial) add(p.data.burial, yearOfDate(p.data.died));
+  for (const e of ev.items || []) if (HT_TYPES.includes(e.type)) add(e.place, yearOfDate(e.date_from) ?? yearOfDate(e.date_text));
+  if (ent.length < 2) return '';
+  const pts = yearPoints(ent);
+  const list = [...ent].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  const ov = overseasText(pts);
+  const id = `hanh-${++hanhSeq}`; HANH.set(id, pts);
+  requestAnimationFrame(mountHanh);
+  return card(`<h3 class="tl-lbl">Hành trình</h3><div class="hanh"><div class="hanh-map" id="${id}" role="img" aria-label="Bản đồ hành trình"></div></div>${ov ? `<p class="sub hanh-ov">${esc(ov)}</p>` : ''}`
+    + `<ul class="hanh-l">${list.map((e, i) => `<li>${i + 1} ${esc(e.name)} · ${e.year ?? '?'}</li>`).join('')}</ul>`);
+}
+// A tap on a dot: its place and year.
+function hanhPopup(m, pts, e) {
+  const f = e.features[0].properties; const pt = pts.find((x) => x.key === f.key); if (!pt) return;
+  m.hanhPop?.remove();
+  m.hanhPop = new maplibregl.Popup({ maxWidth: '220px', offset: 10 }).setLngLat(e.lngLat)
+    .setHTML(`<b>${esc(pt.name)}</b><br><span class="sub">${pt.years.length ? `Năm ${esc(pt.years.join(', '))}` : 'Chưa rõ năm'}</span>`).addTo(m);
+}
+// The Hành trình map is drawn once its element is in the page. One at a time: the last one replaces the one before.
+function mountHanh() {
+  for (const el of document.querySelectorAll('.hanh-map:not([data-m])')) {
+    const pts = HANH.get(el.id); if (!pts) continue;
+    el.dataset.m = '1';
+    if (HANH_M) { try { HANH_M.remove(); } catch {} HANH_M = null; }
+    createYearMap(el, { points: pts, dark: isDark(), radius: 4, cooperative: true, fitOverlay: false, compact: true, vietnamese: true, padding: 32 }).then((m) => {
+      if (!m) { el.innerHTML = '<p class="sub">Bản đồ cần mạng để tải. Danh sách bên dưới vẫn xem được.</p>'; return; }
+      HANH_M = m;
+      m.on('click', 'yr-dot', (e) => hanhPopup(m, pts, e));
+    });
+  }
+}
+const atOf = (l) => ({ lat: l.lat, lon: l.lon, key: `${l.lat},${l.lon}` });
 // Dòng đời: toolbar, the list, the summary and the stories. #tl-body is the part that repaints on filter changes.
 function lifePanelHtml(p) {
   const { ev } = lifeModel(p);
@@ -918,7 +962,7 @@ function lifePanelHtml(p) {
   if (ev.error && !(ev.items || []).length) return `<p class="sub">${esc(ev.error)}</p>`;
   if (ev.hidden) return `${card(`<p class="sub">Thông tin của người đang sống chỉ thành viên xem được.</p>${S.signedIn() ? '' : '<p><button type="button" class="btn sm" data-acct="in">Đăng nhập</button></p>'}`)}`;
   LIFE = { p };
-  return (ev.cached ? '<p class="sub" role="status">Không có mạng: đang xem dữ liệu đã lưu trên máy này.</p>' : '') + `<div class="tl-bar stk" id="tl-bar">${lifeBarHtml()}</div><div id="tl-body">${lifeBodyHtml(p)}</div>${tlSheetDialog(tlLoad())}`;
+  return hanhTrinhHtml(p, ev) + (ev.cached ? '<p class="sub" role="status">Không có mạng: đang xem dữ liệu đã lưu trên máy này.</p>' : '') + `<div class="tl-bar stk" id="tl-bar">${lifeBarHtml()}</div><div id="tl-body">${lifeBodyHtml(p)}</div>${tlSheetDialog(tlLoad())}`;
 }
 function lifeBarHtml() { return tlToolbar(tlLoad(), isWide()); } // the sheet is outside this part: it stays open while its checkboxes repaint the bar
 function lifeBodyHtml(p) {
@@ -1435,11 +1479,7 @@ const mapPeople = () => {
   return M.everyone.filter((p) => (!q || fold(p.data.name + ' ' + (p.data.alias || '') + ' ' + (p.data.place || '')).includes(q))
     && (!MF.gen || String(genOf(M, p)) === MF.gen) && (!MF.living || (MF.living === 'dead') === isDead(p.data)) && inChi(M, p, MF.chi) && (!MF.fam || p.fam === MF.fam));
 };
-const mapGroups = (people) => {
-  const groups = new Map();
-  for (const p of people) { const l = locate(p.data); if (!l) continue; const k = l.lat + ',' + l.lon; if (!groups.has(k)) groups.set(k, { ...l, people: [] }); groups.get(k).people.push(p); }
-  return [...groups.values()];
-};
+const mapGroups = (people) => groupByPlace(people.map((p) => ({ item: p, locus: locate(p.data) })));
 const fcOf = (groups) => ({ type: 'FeatureCollection', features: groups.map((g, i) => ({ type: 'Feature', id: i, properties: { n: g.people.length, prec: g.precision, i, fi: groupFi(g) }, geometry: { type: 'Point', coordinates: [g.lon, g.lat] } })) });
 const mapRow = (p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: `${p.data.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsPlainOf(p) ? ' · ' + esc(yearsPlainOf(p)) : ''}${p.data.place ? ' · ' + esc(p.data.place) : ''}` });
 // Filter bar (toolbar + fpanel + active tags). Rebuilt when a filter changes; the search box itself is kept.

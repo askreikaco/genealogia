@@ -1,6 +1,8 @@
 import { isDead } from './model.js';
 import { listOf } from './contacts-model.js';
 import { branchesOf, branchGen } from './branches.js';
+import { locate, locatePlace, groupByPlace } from './geo.js';
+import { countryName } from './countries.js';
 // Book plan: the page list of the printed family book, computed from the person list alone (no DOM, no network).
 // The server (GET /api/book/outline) and the browser (book.js) both import this module, so the page count and the
 // numbering are the same wherever the book is built. Heights come from a text model, not from the DOM. The model
@@ -320,6 +322,45 @@ function flowPages(b) {
 // opts: { root, dir: 'down'|'up'|'both', maxGen, spouses, daughters: 'full'|'name', status: 'all'|'living'|'dead' }.
 // A string is the root id (older callers). Charts and the branch flows follow the descendants of the root; 'up' and 'both'
 // print one flow of the people in scope (no charts), and the chart pages are left out whenever a filter narrows the set.
+// The map page (Bản đồ): one dot per place of the book's people, labelled with the earliest year there and faded by age
+// (geo.js groupByPlace): the people at each place, each once. The overseas places are listed in
+// text under the map. The quê quán (the root's place) is marked. null when no person has a place.
+// The Bản đồ maps: one per country, Vietnam first, then the others by their people. A place's country is the one stored in
+// the gazetteer (geo.js), or VN for a located place in Vietnam. Each map: its points (name, count), its people and places.
+export function mapPageOf(M, people, root) {
+  // the people at each place: the year rows (each person once per place) and the residence places, as the #map page counts them
+  const entries = [];
+  for (const r of M.migRows || []) entries.push({ item: r.person_id, locus: locatePlace(r.place) });
+  for (const p of people) entries.push({ item: p.id, locus: locate({ place: p.data.place || '' }) });
+  const q = root ? locate({ place: root.data.place || '' }) : null;
+  const groups = groupByPlace(entries);
+  if (!groups.length && !q) return null;
+  const byCode = new Map();
+  for (const g of groups) {
+    const code = g.country || 'VN';
+    if (!byCode.has(code)) byCode.set(code, []);
+    byCode.get(code).push(g);
+  }
+  const maps = [...byCode].map(([code, gs]) => ({ code, name: countryName(code), places: gs.length, people: new Set(gs.flatMap((g) => g.people)).size,
+    points: gs.map((g) => ({ lat: g.lat, lon: g.lon, name: g.key, count: g.people.length })) }))
+    .sort((a, b) => (b.code === 'VN') - (a.code === 'VN') || b.people - a.people || a.name.localeCompare(b.name, 'vi'));
+  return { maps, multi: maps.length > 1, que: q ? { lat: q.lat, lon: q.lon, name: q.key } : null };
+}
+// The pages of the map: the first country's map alone, or with the second when that one is small (1-2 places); each other
+// country on its own page. One country: one page.
+export function mapPagesOf(mapPg) {
+  if (!mapPg) return [];
+  const [first, ...rest] = mapPg.maps;
+  const groups = [[first]]; let small = [];
+  for (const m of rest) {
+    if (m.places <= 2) { small.push(m); if (small.length === 2) { groups.push(small); small = []; } continue; }
+    if (small.length) { groups.push(small); small = []; }
+    groups.push([m]);
+  }
+  if (small.length) groups.push(small);
+  return groups.map((ms) => ({ maps: ms, multi: mapPg.multi, que: ms.some((m) => m.code === 'VN') ? mapPg.que : null }));
+}
+
 export function planBook(M, opts = '') {
   const o = typeof opts === 'string' ? { root: opts } : (opts || {});
   GEO = geoOf(o.orient === 'port' ? 'port' : 'land');
@@ -360,6 +401,8 @@ export function planBook(M, opts = '') {
 
   fixed({ kind: 'cover', cls: 'cv', run: '', ids: [root, scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...people.map((p) => p.data.gen || 0)), people: narrowed ? scopeCount : M.all.length, scope: !!scope });
   fixed({ kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: root ? [root.id] : [] });
+  const mapPg = mapPageOf(M, people, root);
+  for (const pg of mapPagesOf(mapPg)) fixed({ kind: 'map', cls: 'mapg', run: 'Bản đồ', toc: 'Bản đồ', map: pg });
 
   for (const s of (chartsOn ? chartSheets(M, scope) : [])) {
     const lvl = !!s.overview || (/^Tông chi/.test(s.title) && !/các nhánh$/.test(s.title));

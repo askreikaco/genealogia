@@ -16,9 +16,11 @@ const seedPersons = (extra = []) => [...JSON.parse(fs.readFileSync(SEED, 'utf8')
 
 // The plan the server would send for this seed (same functions as server.js /api/book/outline).
 // texts: { [personId]: { ev: [...], st: [...], data: {patch} } } adds life text (as the outline carries it) to seed persons.
-async function seedPlan(chi = '', texts = {}, extra = []) {
+async function seedPlan(chi = '', texts = {}, extra = [], migRows = []) {
   const L = await bookLib();
-  return L.planBook(L.bookModel(seedPersons(extra).map((p) => ({ id: p.id, data: { ...p.data, ...(texts[p.id]?.data || {}) }, ev: texts[p.id]?.ev || [], st: texts[p.id]?.st || [] }))), chi);
+  const bm = L.bookModel(seedPersons(extra).map((p) => ({ id: p.id, data: { ...p.data, ...(texts[p.id]?.data || {}) }, ev: texts[p.id]?.ev || [], st: texts[p.id]?.st || [] })));
+  bm.migRows = migRows; // the dated places of the Bản đồ page (server: migrationRowsOf)
+  return L.planBook(bm, chi);
 }
 
 function staticServer() {
@@ -45,7 +47,7 @@ async function mockApi(page, log = [], extra = {}) {
       const q = u.searchParams;
       const opts = { root: q.get('root') || q.get('chi') || '', dir: q.get('dir') || 'down', maxGen: Number(q.get('gen')) || 0,
         spouses: q.get('spouses') !== '0', daughters: q.get('daughters') || 'full', status: q.get('status') || 'all', layout: q.get('layout') || 'branch', orient: q.get('orient') || 'land' };
-      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || []), emblem: !!extra.emblem });
+      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || [], extra.migRows || []), emblem: !!extra.emblem });
     }
     if (u.pathname === '/api/persons') {
       const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean);

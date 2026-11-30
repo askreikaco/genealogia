@@ -25,7 +25,7 @@ const mountLinks = require('./links-routes').mount;
 const { settleLinks } = require('./claim-engine');
 const mountMatch = require('./match-routes').mount;
 const mountClan = require('./clan-routes').mount;
-const mountPlaces = require('./places-routes').mount;
+const { mount: mountPlaces, yearRowsOf } = require('./places-routes');
 const mountPlacesCurate = require('./places-curate-routes').mount;
 const mountVariants = require('./variants-routes').mount;
 const mountGedcom = require('./gedcom-routes');
@@ -578,7 +578,10 @@ app.get('/api/book/outline', H(async (req, res) => {
   const { rows: stAll } = await pool.query('select person_id, kind, title, body from stories where family_id = $1 order by person_id, id', [view.famId]);
   const stRows = stAll.filter((r) => inView(r.person_id));
   const stDigest = crypto.createHash('sha1').update(JSON.stringify(stRows)).digest('hex');
-  const key = [f.id, ver, full ? 'full' : 'public', optKey, stDigest, sidDigest, f.founder_person_id || ''].join('|');
+  // the Bản đồ page and the map's Theo năm view: the year rows of the people the viewer may see (the same filter as the pins)
+  const migRows = await yearRowsOf(pool, view.famId, view.ids, full, async (data, member) => (await EV.rules()).canSeeEventsOf(data, { member, familyReadable: true }));
+  const migDigest = crypto.createHash('sha1').update(JSON.stringify(migRows)).digest('hex');
+  const key = [f.id, ver, full ? 'full' : 'public', optKey, stDigest, sidDigest, migDigest, f.founder_person_id || ''].join('|');
   let plan = bookCache.get(key);
   if (!plan) {
     const lib = await bookPlanLib();
@@ -591,6 +594,7 @@ app.get('/api/book/outline', H(async (req, res) => {
       return { id: r.id, data: withSid(full ? withContacts(r.data) : publicView(r.data, { living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id), st: seen ? (stOf.get(r.id) || []).map((s) => ({ kind: s.kind, title: s.title, body: s.body })) : [] };
     });
     const bm = lib.bookModel(all, { founder_person_id: f.founder_person_id || null });
+    bm.migRows = migRows; // planBook draws the Bản đồ page from these (bookplan.js mapPageOf)
     plan = lib.planBook(bm, opts);
     plan.preg = Object.fromEntries(bm.preg); // id -> the parent's entry number (#P), for "con của #P"
     if (bookCache.size >= 24) bookCache.delete(bookCache.keys().next().value);

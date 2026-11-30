@@ -1,0 +1,141 @@
+{
+ "main": "<div id=\"mtop\" class=\"stk\" data-stk=\"1\"><div class=\"lbar\" data-stk=\"1\"><div class=\"srch\"><input id=\"mq\" type=\"search\" placeholder=\"Tìm tên, tên khác, nơi sống\" value=\"\" aria-label=\"Tìm tên, tên khác, nơi sống\" autocomplete=\"off\"></div><button type=\"button\" class=\"fbtn\" data-fp=\"\" aria-label=\"Bộ lọc\" title=\"Bộ lọc\"><svg class=\"cic\" width=\"20\" height=\"20\" viewBox=\"0 0 32 32\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M18,28H14a2,2,0,0,1-2-2V18.41L4.59,11A2,2,0,0,1,4,9.59V6A2,2,0,0,1,6,4H26a2,2,0,0,1,2,2V9.59A2,2,0,0,1,27.41,11L20,18.41V26A2,2,0,0,1,18,28ZM6,6V9.59l8,8V26h4V17.59l8-8V6Z\"></path></svg></button><button type=\"button\" class=\"fbtn\" data-add=\"map\" aria-label=\"Thêm người\" title=\"Thêm người\"><svg class=\"cic\" width=\"20\" height=\"20\" viewBox=\"0 0 32 32\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M17 15V8h-2v7H8v2h7v7h2v-7h7v-2h-7z\"></path></svg></button></div> <dialog class=\"fpanel\" aria-labelledby=\"fp-h\"><div class=\"fp-hd\"><h2 id=\"fp-h\">Bộ lọc</h2><button type=\"button\" class=\"csw-x\" data-fpx=\"\" aria-label=\"Đóng\"><svg class=\"cic\" width=\"20\" height=\"20\" viewBox=\"0 0 32 32\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M17.4141 16 24 9.4141 22.5859 8 16 14.5859 9.4143 8 8 9.4141 14.5859 16 8 22.5859 9.4143 24 16 17.4141 22.5859 24 24 22.5859 17.4141 16z\"></path></svg></button></div><div class=\"fp-body\"><label>Chi<select id=\"mchi\" data-h=\"&lt;option value=&quot;&quot;&gt;Mọi chi&lt;/option&gt;&lt;option value=&quot;A1&quot;&gt;Chi A&lt;/option&gt;\"><option value=\"\">Mọi chi</option><option value=\"A1\">Chi A</option></select></label> <label>Đời<select id=\"mgen\" data-h=\"&lt;option value=&quot;&quot;&gt;Mọi đời&lt;/option&gt;&lt;option&gt;1&lt;/option&gt;&lt;option&gt;2&lt;/option&gt;\"><option value=\"\">Mọi đời</option><option>1</option><option>2</option></select></label> <label>Tình trạng<select id=\"mliv\"><option value=\"\">Tất cả</option><option value=\"living\">Đang sống</option><option value=\"dead\">Đã khuất</option></select></label></div><div class=\"fp-foot\"><button type=\"button\" class=\"btn ter fp-reset\" data-untag=\"*\">Xóa tất cả</button></div></dialog></div> <p class=\"sub lcount\" id=\"mcount\">3 người khớp · 3 có nơi sống trên bản đồ</p><div id=\"mqhits\"></div> <div class=\"mapw\"><div id=\"mapc\" class=\"mapc\" role=\"region\" aria-label=\"Bản đồ\"></div><div class=\"cd mlist\" id=\"maplist\"><span class=\"sub\">3 người. Bấm một cụm trên bản đồ để xem riêng nơi đó.</span><a class=\"calm\" href=\"#person/A1\"><span class=\"crest-sq crest-md\" aria-hidden=\"true\" style=\"background:var(--c-tile-1)\"><span class=\"crest-ch\" lang=\"zh-Hant\">楊</span></span><span class=\"calm-t\"><b class=\"calm-n\">Ông 1 Dương Văn A<span class=\"sx m\" role=\"img\" aria-label=\"Nam\" title=\"Nam\"></span></b><span class=\"calm-s\">Đời 1 · 1950–2000 · Củ Chi</span></span><svg class=\"calm-c\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6l6 6-6 6\"></path></svg></a><a class=\"calm\" href=\"#person/B1\"><span class=\"crest-sq crest-md\" aria-hidden=\"true\" style=\"background:var(--c-tile-1)\"><span class=\"crest-ch\" lang=\"zh-Hant\">楊</span></span><span class=\"calm-t\"><b class=\"calm-n\">Bà 1 Dương Thị B<span class=\"sx f\" role=\"img\" aria-label=\"Nữ\" title=\"Nữ\"></span></b><span class=\"calm-s\">Đời 2 · sinh 1960 · Mỹ</span></span><svg class=\"calm-c\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6l6 6-6 6\"></path></svg></a><a class=\"calm\" href=\"#person/C1\"><span class=\"crest-sq crest-md\" aria-hidden=\"true\" style=\"background:var(--c-tile-1)\"><span class=\"crest-ch\" lang=\"zh-Hant\">楊</span></span><span class=\"calm-t\"><b class=\"calm-n\">Ông 2 Dương Văn C<span class=\"sx m\" role=\"img\" aria-label=\"Nam\" title=\"Nam\"></span></b><span class=\"calm-s\">Đời 2 · sinh 1962 · Huế</span></span><svg class=\"calm-c\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M9 6l6 6-6 6\"></path></svg></a></div></div> <div class=\"legend\"><span class=\"dot\" style=\"background:var(--c-accent)\"></span>Đúng xã/ấp <span class=\"dot\" style=\"background:var(--c1)\"></span>Gần đúng <span class=\"dot\" style=\"background:var(--c-border-strong)\"></span>Chỉ tỉnh/nước</div>",
+ "options": {
+  "style": "https://tiles.openfreemap.org/styles/positron",
+  "center": [
+   106.25,
+   11.15
+  ],
+  "zoom": 8.3,
+  "attributionControl": {
+   "compact": true
+  }
+ },
+ "layers": [
+  [
+   "c",
+   {
+    "id": "c",
+    "type": "circle",
+    "source": "pp",
+    "paint": {
+     "circle-color": [
+      "match",
+      [
+       "get",
+       "prec"
+      ],
+      "exact",
+      "#0f62fe",
+      "approx",
+      "#8a3ffc",
+      "#8d8d8d"
+     ],
+     "circle-opacity": 0.85,
+     "circle-stroke-color": "#fff",
+     "circle-stroke-width": 2,
+     "circle-radius": [
+      "+",
+      9,
+      [
+       "*",
+       4,
+       [
+        "sqrt",
+        [
+         "get",
+         "n"
+        ]
+       ]
+      ]
+     ]
+    }
+   }
+  ],
+  [
+   "n",
+   {
+    "id": "n",
+    "type": "symbol",
+    "source": "pp",
+    "layout": {
+     "text-field": [
+      "to-string",
+      [
+       "get",
+       "n"
+      ]
+     ],
+     "text-size": 12,
+     "text-font": [
+      "Noto Sans Bold"
+     ]
+    },
+    "paint": {
+     "text-color": "#fff"
+    }
+   }
+  ]
+ ],
+ "visibility": {
+  "c": "visible",
+  "n": "visible"
+ },
+ "points": {
+  "type": "FeatureCollection",
+  "features": [
+   {
+    "type": "Feature",
+    "id": 0,
+    "properties": {
+     "n": 1,
+     "prec": "approx",
+     "i": 0,
+     "fi": 0
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      106.49,
+      10.97
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "id": 1,
+    "properties": {
+     "n": 1,
+     "prec": "province",
+     "i": 1,
+     "fi": 0
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -98.6,
+      39.8
+     ]
+    }
+   },
+   {
+    "type": "Feature",
+    "id": 2,
+    "properties": {
+     "n": 1,
+     "prec": "province",
+     "i": 2,
+     "fi": 0
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      107.59,
+      16.46
+     ]
+    }
+   }
+  ]
+ },
+ "overlay": "absent"
+}

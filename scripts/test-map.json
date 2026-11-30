@@ -668,6 +668,34 @@
         "test/e2e/tree-unified.test.js"
       ]
     },
+    "migration": {
+      "paths": [
+        "web/js/migration.js",
+        "web/js/geo.js",
+        "web/sw.js",
+        "web/js/yearmap.js",
+        "web/js/bookplan.js",
+        "web/js/book.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/book.css",
+        "server/places-routes.js",
+        "server/server.js",
+        "server/test/migration*.test.js",
+        "test/e2e/migration-*.test.js",
+        "test/e2e/_book-mock.js",
+        "test/e2e/_maplibre-stub.js",
+        "test/e2e/fixtures/map-page.master.json"
+      ],
+      "e2e": [
+        "test/e2e/migration-map.test.js",
+        "test/e2e/migration-book.test.js",
+        "test/e2e/migration-countries.test.js",
+        "test/e2e/map-page-unchanged.test.js",
+        "test/e2e/migration-book-live.test.js",
+        "test/e2e/_live-record.js"
+      ]
+    },
     "topbar-detail-title": {
       "paths": [
         "web/app.css",

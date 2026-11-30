@@ -18,13 +18,29 @@ export const GAZ = [
   ['Q.3', 10.78, 106.68, 'approx'], ['Chợ Lớn', 10.75, 106.65, 'approx'], ['Phú Lâm', 10.75, 106.63, 'approx'],
   ['TP.HCM', 10.78, 106.70, 'province'], ['Sài Gòn', 10.78, 106.70, 'province'], ['Tây Ninh', 11.31, 106.10, 'province'],
   ['Long An', 10.70, 106.30, 'province'], ['Thừa Thiên', 16.46, 107.59, 'province'], ['Huế', 16.46, 107.59, 'province'],
-  ['New York', 40.71, -74.0, 'province'], ['Texas', 31.0, -97.5, 'province'], ['California', 36.7, -119.4, 'province'],
-  ['Mỹ', 39.8, -98.6, 'province'], ['Úc', -25.3, 133.8, 'province'],
+  ['New York', 40.71, -74.0, 'province', 'US'], ['Texas', 31.0, -97.5, 'province', 'US'], ['California', 36.7, -119.4, 'province', 'US'],
+  ['Mỹ', 39.8, -98.6, 'province', 'US'], ['Pháp', 46.2, 2.2, 'province', 'FR'], ['Úc', -25.3, 133.8, 'province', 'AU'],
 ];
 export function locate(d) {
-  if (d.lat && d.lon) return { lat: +d.lat, lon: +d.lon, precision: d.geo_precision || 'exact', key: d.place || '' };
+  if (d.lat && d.lon) return { lat: +d.lat, lon: +d.lon, precision: d.geo_precision || 'exact', key: d.place || '', country: d.country || 'VN' };
   const p = d.place || ''; if (!p) return null;
   const last = p.split('→').pop();
-  for (const [k, lat, lon, precision] of GAZ) if (last.includes(k)) return { lat, lon, precision, key: k };
+  for (const [k, lat, lon, precision, country] of GAZ) if (last.includes(k)) return { lat, lon, precision, key: k, country: country || 'VN' };
   return null;
+}
+// The place text alone (a migration stop) -> { lat, lon } | null; migration.js takes this shape.
+export const locatePlace = (place) => locate({ place: place || '' });
+
+// People by place: the entries { item, locus } (locus: locate(...) or null) grouped by the place's coordinates, one group per
+// place, each person once. The #map page and the book's Bản đồ both count people this way.
+export function groupByPlace(entries) {
+  const groups = new Map();
+  for (const { item, locus } of entries) {
+    if (!locus) continue;
+    const k = locus.lat + ',' + locus.lon;
+    if (!groups.has(k)) groups.set(k, { ...locus, people: [] });
+    const g = groups.get(k);
+    if (!g.people.includes(item)) g.people.push(item);
+  }
+  return [...groups.values()];
 }

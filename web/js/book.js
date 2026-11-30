@@ -9,6 +9,8 @@ import { nameOf } from './hidden.js';
 import { listOf } from './contacts-model.js';
 import { tx, childOf, kinRegionPref, setKinRegion, LANGS, REGIONS } from './booktext.js';
 import { formatSid } from './shortid.js';
+import { createYearMap, placesBounds, boxHolds } from './yearmap.js';
+import { countryBox } from './countries.js';
 
 const qs = new URLSearchParams(location.search);
 const EMBED = qs.get('embed') === '1';
@@ -148,7 +150,73 @@ const HEADS = {
   index: `<h2 class="ch">${T('indexTitle')}</h2><p class="note">${T('indexNote')}</p>`,
   verify: (c) => `<h2 class="ch">${T('verifyTitle')}</h2><p class="note">${c} ${T('places').replace('{site}', esc(location.host))}</p>`,
 };
+// Bản đồ: the same map as the app's (yearmap.js), with the year dots labelled "Huế · 1925" (print cannot be tapped). The
+// map is drawn once in the page and then kept as an image, so print and the PDF show it. The overseas places are a line
+// of text under it; the undated places are counted in the legend only.
+const BK_PTS = new Map(); let bkSeq = 0;
+// The Bản đồ page: one map per country (Vietnam first). One country: one map and the legend line; more: each map has its
+// heading "Việt Nam · N nơi · M người". The page's maps are drawn once they are in the page (hydrateBookMaps).
+function mapPageHtml(pg) {
+  const blocks = pg.maps.map((c) => {
+    const id = `bkmap-${++bkSeq}`; BK_PTS.set(id, c.points);
+    const head = pg.multi ? `<h3 class="bkch">${esc(c.name)} <span>${c.places} nơi · ${c.people} người</span></h3>` : '';
+    return `<div class="bkblock" data-vn="${c.code === 'VN' ? '1' : ''}" data-cc="${esc(c.code)}">${head}<div class="mapbox"><div class="bkmap"><div class="bkmain" id="${id}-m" role="img" aria-label="Bản đồ nơi sống: ${esc(c.name)}"></div></div></div></div>`;
+  }).join('');
+  requestAnimationFrame(hydrateBookMaps);
+  const only = pg.maps.length === 1 && !pg.multi ? pg.maps[0] : null;
+  return `<h2 class="ch">Bản đồ</h2>
+    <div class="bkgrid">${blocks}</div>
+    <p class="mapkey">${pg.que ? `<span>Quê quán: ${esc(pg.que.name)}</span>` : ''}${only ? `<span>${only.places} nơi · ${only.people} người</span>` : ''}<span>© OpenStreetMap contributors</span></p>`;
+}
+// Draws each book map once it is in the page, then keeps the canvas's picture as an image (preserveDrawingBuffer; the
+// map is removed after the snapshot, so the image is what print and the PDF get).
+function hydrateBookMaps() {
+  for (const el of document.querySelectorAll('.bkmain:not([data-m])')) {
+    const pts = BK_PTS.get(el.id.slice(0, -2)); if (!pts) continue;
+    el.dataset.m = '1';
+    // the main map: the family's places with a margin (8 %), at least 1° across: the locations are big and readable
+    // a country with few places (1-2) is shown as the country: its places at a 1° square are only specks
+    const cc = el.closest('.bkblock')?.dataset.cc || '';
+    const box = pts.length <= 2 && cc !== 'VN' ? countryBox(cc) : null;
+    const main = box || placesBounds(pts, { pad: 0.08, minSpan: 1 });
+    // the compliance names and the note are for the Vietnam map only
+    const vn = !!el.closest('.bkblock[data-vn="1"]');
+    const mainMap = createYearMap(el, { points: pts, bounds: main, padding: 0, preserve: true, interactive: false, print: true, overlay: vn });
+    snapshot(el, mainMap, { bounds: main, padding: 0 });
+    // the island groups outside the frame: a tiny note at the right edge, for the compliance names (plain text, so it prints)
+    if (vn) mainMap.then((mm) => {
+      const seen = mm && mm.getBounds ? mm.getBounds().toArray() : main;
+      if (boxHolds(seen, 112.0, 16.5) && boxHolds(seen, 114.0, 9.6)) return;
+      el.parentElement.insertAdjacentHTML('beforeend', '<p class="bkarrow">→ Quần đảo Hoàng Sa, Quần đảo Trường Sa</p>');
+    });
+  }
+}
+// The map is drawn once and kept as its picture: the canvas is sized to its box first, and the image fills the box with
+// object-fit: contain, so its aspect holds. The map is removed after the snapshot.
+// Runs fn once the box has a size: a map sized while its box has no height takes MapLibre's 300 px default.
+function whenSized(el, fn) {
+  if (el.clientWidth > 0 && el.clientHeight > 0) return fn();
+  const ro = new ResizeObserver(() => { if (el.clientWidth > 0 && el.clientHeight > 0) { ro.disconnect(); fn(); } });
+  ro.observe(el);
+}
+function snapshot(el, promise, fit = null) {
+  promise.then((m) => {
+    if (!m) { el.innerHTML = '<p class="sub">Bản đồ cần mạng để tải.</p>'; return; }
+    // the box has its final size only after the page's layout: the map fills that box (its canvas is sized to it), is
+    // fitted again, and only then is the picture taken; the picture has the box's aspect, so it fills the box
+    const draw = () => { m.resize(); if (fit) m.fitBounds(fit.bounds, { padding: fit.padding, maxZoom: 9, duration: 0 }); };
+    whenSized(el, () => requestAnimationFrame(() => {
+      draw();
+      m.once('idle', () => {
+        const img = new Image(); img.alt = 'Bản đồ nơi sống'; img.className = 'bkimg'; img.src = m.getCanvas().toDataURL('image/png');
+        el.replaceChildren(img); m.remove();
+      });
+    }));
+  });
+}
+
 function bodyHtml(pg) {
+  if (pg.kind === 'map') return mapPageHtml(pg.map);
   if (pg.kind === 'cover') {
     const root = P(plan.root?.id); const scope = plan.scope ? P(plan.scope) : null;
     return `<div class="cover"><div class="seal">${familyCrest({ id: FAM, name: FAM_NAME, han: FAM_HAN, has_emblem: EMBLEM }, 'lg')}</div><div class="kick">${T('cover')}</div><h1>HỌ DƯƠNG</h1><div class="rule"></div>

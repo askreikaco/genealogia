@@ -8,6 +8,28 @@
 const R = require('./places-rules');
 const BRN = require('./branch-routes'); // a branch lists its scope (people of a place)
 
+// Year rows of the people a viewer may see (the map's "Theo năm", Hành trình and the book's Bản đồ): one row per place
+// with the year it was had there, { person_id, place, year (number or null) }. The places are a birth, a residence
+// (chuyen_nha), a death and a burial (the events of those types, and the person's birth and burial fields). A living
+// person's rows go to members only (seeLife: the same rule as their events); a branch reads its own scope.
+const YEAR_TYPES = ['sinh', 'chuyen_nha', 'mat', 'an_tang'];
+const yearOfText = (v) => { const m = String(v ?? '').match(/(?:^|\D)(\d{4})(?!\d)/); return m ? Number(m[1]) : null; };
+async function yearRowsOf(pool, famId, ids, member, seeLife) {
+  const { rows: ppl } = await pool.query('select id, data from persons where family_id=$1 and deleted=false', [famId]);
+  const allowed = new Set();
+  for (const r of ppl) if ((!ids || ids.includes(r.id)) && await seeLife(r.data, member)) allowed.add(r.id);
+  const out = [];
+  for (const r of ppl) {
+    if (!allowed.has(r.id)) continue;
+    if (r.data?.birth_place) out.push({ person_id: r.id, place: String(r.data.birth_place), year: yearOfText(r.data.born) });
+    if (r.data?.burial) out.push({ person_id: r.id, place: String(r.data.burial), year: yearOfText(r.data.died) });
+  }
+  const { rows } = await pool.query(`select person_id, type, place, date_from, date_text from events
+    where family_id=$1 and place <> '' and type = any($2) and alt_of is null and is_preferred is not false order by person_id, id`, [famId, YEAR_TYPES]);
+  for (const r of rows) if (allowed.has(r.person_id)) out.push({ person_id: r.person_id, place: r.place, year: yearOfText(r.date_from) ?? yearOfText(r.date_text) });
+  return out.slice(0, 20000);
+}
+
 function mount(app, d) {
   const { pool, readSession, who, famOf, canRead, H, HttpError, seeLife } = d;
   const statusOk = (req) => (readSession(req) ? ['verified', 'pending'] : ['verified']);
@@ -40,6 +62,16 @@ function mount(app, d) {
     for (const id of ids) out.set(id, { name: now(id), label: [now(id), ...chain.get(id).map(now)].filter(Boolean).join(', ') });
     return out;
   }
+
+  // Theo năm: the year rows of the viewer's people (see yearRowsOf). The same filter as the pins.
+  app.get('/api/places/years', H(async (req, res) => {
+    const f = await famOf(req); const w = await who(req, f.id);
+    if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
+    const member = MEMBER_ROLES.includes(w.role);
+    const view = await BRN.viewOf(pool, f, member);
+    res.set('Cache-Control', 'no-store');
+    res.json({ items: await yearRowsOf(pool, view.famId, view.ids, member, seeLife) });
+  }));
 
   app.get('/api/places', H(async (req, res) => {
     const q = R.fold(req.query.q);
@@ -179,4 +211,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount };
+module.exports = { mount, yearRowsOf };
