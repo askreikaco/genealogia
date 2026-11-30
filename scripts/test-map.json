@@ -610,6 +610,7 @@
         "server/test/roots-order.test.js"
       ],
       "e2e": [
+        "test/e2e/tree-chart-wrap.test.js",
         "test/e2e/descendants*.test.js",
         "test/e2e/tree-roots-order.test.js",
         "test/e2e/desktop-shell.test.js",

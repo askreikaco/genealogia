@@ -27,7 +27,7 @@ test.before(async () => { if (skip) return; const w = await startWeb(); srv = w.
 test.after(() => { srv?.close(); });
 
 // sel: the stored selection (gp_sel) before the page loads; undefined leaves the default (the root).
-async function openTree(browser, { sel, hash = '#tree', viewport = { width: 1600, height: 900 } } = {}) {
+async function openTree(browser, { sel, hash = '#tree', viewport = { width: 1600, height: 900 }, persons = PERSONS } = {}) {
   const ctx = await newCtx(browser, { serviceWorkers: 'block', viewport });
   await ctx.addInitScript((s) => { try { localStorage.setItem('gp_rail', '0'); if (s) localStorage.setItem('gp_sel', s); } catch (e) {} }, sel || '');
   await ctx.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (r) => r.abort());
@@ -36,7 +36,7 @@ async function openTree(browser, { sel, hash = '#tree', viewport = { width: 1600
     const json = (b) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     if (p === '/api/me') return json(GUEST);
     if (p.startsWith('/api/families/')) return json(FAM);
-    if (p === '/api/persons') return json({ items: PERSONS, next_since: 3 });
+    if (p === '/api/persons') return json({ items: persons, next_since: 3 });
     if (p.startsWith('/api/suggestions')) return json([]);
     return json({});
   });
@@ -156,23 +156,71 @@ test('(f) the auto zoom on load is at least 0.85 and the tree scrolls', { skip }
   } finally { await browser.close(); }
 });
 
-// Layout: the chart starts at the canvas's left and top edges (one spacing token), the zoom bar stays in the visible corner
-// after a scroll, and the list card starts with its first row inside the card.
-test('(g) default load: the tree starts at the canvas edges; the root is one token from the top', { skip }, async () => {
+// Layout: the drawn tree (context cards included) starts one token from the canvas top. A tree wider than the canvas scrolls so that the selected card (the
+// root on load) is centered horizontally, clamped to the content edges; a narrower tree is centered (see (l) and (m)).
+// The zoom bar stays in the visible corner after a scroll, and the list card starts with its first row inside the card.
+// The tolerance of every centering check is one spacing token (--sp-2).
+test('(g) default load: a wide tree centers the root horizontally and the root is one token from the top', { skip }, async () => {
   const browser = await launch();
   try {
     const s = await openTree(browser);
     try {
       const m = await s.page.evaluate(() => {
-        const cv = document.querySelector('#cv').getBoundingClientRect();
+        const cv = document.querySelector('#cv'); const c = cv.getBoundingClientRect();
         const sp4 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-4')) || 16;
-        const cards = [...document.querySelectorAll('#cv .cbx[data-sel]')].map((e) => e.getBoundingClientRect());
-        const root = [...document.querySelectorAll('#cv .cbx[data-sel="PA"]')][0].getBoundingClientRect();
-        return { leftGap: Math.min(...cards.map((c) => c.left)) - cv.left, rootTopGap: root.top - cv.top, sp4, scroll: document.querySelector('#cv').scrollLeft };
+        const root = document.querySelector('#cv .cbx[data-sel="PA"]').getBoundingClientRect();
+        const top = Math.min(...[...document.querySelectorAll('#cv .cbx rect.b, #cv a.ctx rect')].map((e) => e.getBoundingClientRect().top)); // the top of the drawn tree (context cards included)
+        const left = c.left + cv.clientLeft, right = left + cv.clientWidth;
+        return { rootTopGap: top - c.top, sp4, scroll: cv.scrollLeft, max: cv.scrollWidth - cv.clientWidth,
+          rootMid: (root.left + root.right) / 2 - (left + right) / 2, tok: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-2')) || 8 };
       });
-      assert.ok(m.leftGap >= 0, `leftmost card inside the canvas: gap ${m.leftGap}`);
-      assert.ok(m.rootTopGap <= 2 * m.sp4, `root one token from the top: gap ${m.rootTopGap} <= ${2 * m.sp4}`);
-      assert.equal(m.scroll, 0, 'the canvas is not scrolled on load');
+      assert.ok(m.max > 0, 'the default tree is wider than the canvas');
+      assert.ok(m.scroll > 0, `the canvas scrolled to the root: ${m.scroll}`);
+      assert.ok(Math.abs(m.rootMid) <= m.tok, `root centered within a token: ${m.rootMid} <= ${m.tok}`);
+      assert.ok(m.rootTopGap <= 2 * m.sp4, `the drawn tree starts one token from the top: gap ${m.rootTopGap} <= ${2 * m.sp4}`);
+      assert.deepStrictEqual(s.errors, []);
+    } finally { await s.ctx.close(); }
+  } finally { await browser.close(); }
+});
+
+// (l) a narrow tree (the root and one child, the chart and its context cards) is centered: equal space left and right.
+test('(l) a narrow tree is centered in the canvas within a token', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const s = await openTree(browser, { persons: PERSONS.filter((x) => x.id === 'PA' || x.id === 'C0') });
+    try {
+      const g = await s.page.evaluate(() => {
+        const cv = document.querySelector('#cv'); const c = cv.getBoundingClientRect();
+        const boxes = [...document.querySelectorAll('#cv .cbx rect.b, #cv a.ctx rect')].map((e) => e.getBoundingClientRect());
+        const left = c.left + cv.clientLeft, right = left + cv.clientWidth;
+        const minL = Math.min(...boxes.map((b) => b.left)), maxR = Math.max(...boxes.map((b) => b.right));
+        return { leftGap: minL - left, rightGap: right - maxR, scroll: cv.scrollWidth - cv.clientWidth, tok: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-2')) || 8 };
+      });
+      assert.ok(g.scroll <= 0, 'the narrow tree needs no horizontal scroll');
+      assert.ok(Math.abs(g.leftGap - g.rightGap) <= g.tok, `equal space left ${g.leftGap} and right ${g.rightGap} (token ${g.tok})`);
+      assert.deepStrictEqual(s.errors, []);
+    } finally { await s.ctx.close(); }
+  } finally { await browser.close(); }
+});
+
+// (m) a wide tree with a mid-branch selection: the selected card is centered in the canvas within a token.
+test('(m) a wide tree with a mid-branch selection centers the selected card within a token', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const s = await openTree(browser);
+    try {
+      await s.page.click('#cv .cbx[data-sel="G2_1"]');
+      await s.page.waitForSelector('#cv .cbx.sel[data-sel="G2_1"]', { timeout: 5000 });
+      await s.page.waitForTimeout(250);
+      const g = await s.page.evaluate(() => {
+        const cv = document.querySelector('#cv'); const c = cv.getBoundingClientRect();
+        const left = c.left + cv.clientLeft, right = left + cv.clientWidth;
+        const sel = document.querySelector('#cv .cbx.sel').getBoundingClientRect();
+        return { mid: (sel.left + sel.right) / 2 - (left + right) / 2, scroll: cv.scrollLeft, max: cv.scrollWidth - cv.clientWidth,
+          tok: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-2')) || 8 };
+      });
+      assert.ok(g.max > 0 && g.scroll > 0 && g.scroll < g.max, `the tree is wide and the scroll is inside the content: ${g.scroll} of ${g.max}`);
+      assert.ok(Math.abs(g.mid) <= g.tok, `the selected card is centered within a token: ${g.mid} <= ${g.tok}`);
       assert.deepStrictEqual(s.errors, []);
     } finally { await s.ctx.close(); }
   } finally { await browser.close(); }

@@ -434,9 +434,15 @@ const nmOf = (p) => `${rank(p.data)} ${p.data.name}`.trim();
 // Rows above the root, breadcrumb-overflow style: always TOÀN CẦU (clan), QUỐC GIA (when known) and the nearest upper
 // tree right above our root; levels between them fold into one "Hiện thêm N tầng" row (remembered in gp_tier).
 // Deeper upper trees are reached by navigating, not stacked.
-function upperCards() {
+// A KPI tile holds a short value only: the giỗ's lunar day/month ("15/3") or a short text (12 characters at most); a long
+// text (a place, a note) is not a tile value and goes to the facts list, clamped to two lines with the full text as tooltip.
+const gioTile = (t) => { const s = String(t || '').trim(); const m = s.match(/(\d{1,2})\s*(?:\/|tháng)\s*(\d{1,2})/); return m ? `${+m[1]}/${+m[2]}` : s.length <= 12 ? s : ''; };
+const clamp2 = (t) => `<span class="clamp2" title="${esc(t)}">${esc(t)}</span>`;
+// The trees above the root, read once for the list rows and the chart's context cards: head = TOÀN CẦU and QUỐC GIA cards,
+// near = the nearest linked upper tree, toRoot = the line to the root ({ style, why }). any = the tree has a surname.
+function treeContext() {
   const f = S.curFamily(); LK.ensure(f); const name = S.familyName(f); const surname = CL.familySurname(name);
-  if (!surname) return { html: '', any: false };
+  if (!surname) return { any: false, head: [], near: [], toRoot: null };
   const country = S.familyMeta(f)?.country || ''; const clanOk = CL.inClan(name, country); // a non-VN tree has no clan: no TOÀN CẦU / QUỐC GIA rows
   const meta = (clanOk && CL.clanMeta(name, renderSoon, country)) || { trees: 0, han: '' };
   const up = LK.upLinkOf(f, treeRootIds()); const upP = up && M.byId.get(up.person);
@@ -445,9 +451,20 @@ function upperCards() {
   const qgs = (meta.countries || []).filter((c) => c.code !== 'NONE');
   const mine = country; const qg = clanOk && ((mine && qgs.find((c) => c.code === mine)) || (mine ? { code: mine, trees: 1 } : qgs[0]));
   if (qg) head.push({ kind: 'Quốc gia', title: `Họ ${surname} · ${countryName(qg.code)}`, han: meta.han, sub: `${qg.trees} cây`, href: `${CL.clanHref(name, country)}?qg=${qg.code}`, style: 'dot', why: 'nhóm theo họ' });
-  const middle = []; // levels between the nation and the nearest upper tree (none known yet: one link is followed)
   const near = up && upP ? [{ kind: 'Cây trên', title: up.other_label, sub: [up.other_name, up.other_years].filter(Boolean).join(' · '), href: LK.treeHref(up.other_family, up.other_person), style: 'dot', why: 'nhóm theo họ', tile: surnameTileOf(surname) }] : [];
   const toRoot = near.length ? { style: 'solid', why: `${up.other_parents.map((x) => x.name).join(' và ')} là ${up.other_parents.length > 1 ? 'cha mẹ' : 'cha/mẹ'} của ${nmOf(upP)}` } : { style: 'dot', why: 'cùng họ, chưa nối người' };
+  return { any: true, head, near, toRoot };
+}
+// The chart's context cards above the root: the list's TOÀN CẦU, QUỐC GIA and nearest upper tree, with the line to the root.
+function chartContext() {
+  const { any, head, near, toRoot } = treeContext();
+  const cards = [...head.map((c) => ({ label: c.kind, title: c.title, href: c.href })), ...near.map((c) => ({ label: 'Cây liên kết gần nhất', title: c.title, href: c.href }))];
+  return any && cards.length ? { cards, why: toRoot.why } : null;
+}
+function upperCards() {
+  const { any, head, near, toRoot } = treeContext();
+  if (!any) return { html: '', any: false };
+  const middle = []; // levels between the nation and the nearest upper tree (none known yet: one link is followed)
   const open = tierOpen();
   const toggle = middle.length ? `<button type="button" class="tmore" data-tier-more aria-expanded="${open}">${open ? 'Ẩn bớt' : `Hiện thêm ${middle.length} tầng`}</button>` : '';
   const cards = [...head, ...(open ? middle : []), ...near];
@@ -707,7 +724,7 @@ function person(id) {
       row('Nơi sinh', d.birth_place ? PL.fieldHtml(id, 'birth_place', d.birth_place, plo) + vt('birth_place') : '')] },
     { title: 'Mất', basic: true, rows: [
       row('Mất', d.died || d.death_lunar || d.death_cal ? esc(d.death_cal ? personDateText(d, 'death') : [d.died, d.death_lunar && d.death_lunar + ' ÂL'].filter(Boolean).join(' · ')) + vt('died') : ''),
-      row('Giỗ', d.gio_lunar ? esc(d.gio_lunar) + ' ÂL' : ''),
+      row('Giỗ', d.gio_lunar ? clamp2(d.gio_lunar) + ' ÂL' : ''),
       row('An táng', d.burial ? PL.fieldHtml(id, 'burial', d.burial, plo) + vt('burial') : '')] },
     { title: 'Nơi sống & nghề', rows: [
       // the current value from the life events (latest one, with its year), else the old field as it is
@@ -720,7 +737,7 @@ function person(id) {
    <h1 class="big keep">${esc(rank(d))} ${esc(d.name)}</h1>${d.name_han ? `<div class="nhan nhan-h" lang="zh-Hant">${esc(d.name_han)}</div>` : ''}${vt('name') ? `<div class="var-name">${vt('name')}</div>` : ''}<div class="sub">${esc(sp ? (d.sex === 'm' ? 'chồng ' : 'vợ ') + rank(sp.data).toLowerCase() + ' ' + sp.data.name : relation(M, p))}${d.alias ? ' · ' + esc(d.alias) : ''}</div></div></div>
    ${estHeadHtml(p)}
    <div data-g3-status></div>
-   <div class="kpis">${[['Mất', d.died || (d.death_lunar ? d.death_lunar + ' ÂL' : '—'), 'c2'], ['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', ks.length, 'c5'], ['Cháu chắt', M.desc(sp ? sp.id : id) - ks.length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
+   <div class="kpis">${[['Mất', d.died || (d.death_lunar ? d.death_lunar + ' ÂL' : '—'), 'c2'], ['Giỗ (ÂL)', gioTile(d.gio_lunar || d.death_lunar), 'c3'], ['Con', ks.length, 'c5'], ['Cháu chắt', M.desc(sp ? sp.id : id) - ks.length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
    <div class="row acts2"><div class="acts2-go">${gioOf(d) ? followBar(p) : ''}<button class="btn sm" data-act="${S.isEditor() ? 'edit' : 'suggest'}" data-id="${id}">${icon('pencil')}Sửa</button></div><button class="ib" data-menu="${id}" data-menu-ctx="prof" aria-label="Thêm thao tác">⋯</button></div>
    <div data-prof-claim></div>
    ${profTabsHtml()}
@@ -3265,11 +3282,18 @@ let zoom = null;
 // Focus rule: the path to the selection, the selection and its children are open; a search draws only its set.
 // Scrolls the canvas only as far as needed to show el (one spacing token from the edge). A visible element moves nothing,
 // so the tree starts at its left and top edges when the root is selected.
-function revealInCanvas(cv, el) {
+// The selection in view: a tree narrower than the canvas is centered by its svg's auto margins; a wider one scrolls the
+// selected card to the middle of the canvas, clamped to the content edges. Vertically the canvas only moves when the card
+// is off the top or bottom edge (the tree starts at the top).
+function centerInCanvas(cv, el) {
   if (!el) return;
   const m = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sp-4')) || 16;
+  if (cv.scrollWidth > cv.clientWidth + 1) {
+    const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect();
+    const dx = (r.left - c.left + r.width / 2) - (cv.clientLeft + cv.clientWidth / 2); // the card's distance from the middle
+    cv.scrollLeft = Math.max(0, Math.min(cv.scrollWidth - cv.clientWidth, cv.scrollLeft + dx));
+  }
   const r = el.getBoundingClientRect(), c = cv.getBoundingClientRect();
-  if (r.left < c.left + m) cv.scrollLeft -= c.left + m - r.left; else if (r.right > c.right - m) cv.scrollLeft += r.right - c.right + m;
   if (r.top < c.top + m) cv.scrollTop -= c.top + m - r.top; else if (r.bottom > c.bottom - m) cv.scrollTop += r.bottom - c.bottom + m;
 }
 // Dòng dõi: the direct line from the root down to p, one row each (root first, p last). The tree side panel and the
@@ -3301,21 +3325,22 @@ function treeDesk({ arg, q, jump, inlawJump }) {
   const focus = new Set(keep); for (const c of M.kids(sel)) focus.add(c.id);
   const isOpen = hits ? () => true : (p) => open.has(p.id) || (focus.has(p.id) && !open.has('!' + p.id));
   const linked = (LK.ensure(S.curFamily()), LK.linkedIds(S.curFamily()));
-  let L = null; let body;
+  let L = null; let ctx = null; let body;
   if (hits && !hits.size) body = '<p class="sub">Không tìm thấy.</p>';
   else if (mode === 'list') body = `<div class="canvas tlist" id="cv"><div class="tree" id="tr">${treeRowsHtml({ show, hits, jump, inlawJump, chi, plain: !chi && !hits, isOpen, desk: true, sel })}</div></div>`;
   else {
     L = chartLayout(M, root, isOpen, hits ? show : null);
+    ctx = !chi && !hits ? chartContext() : null; // as the list: no context rows on a branch tree or a search
     if (zoom == null) zoom = Math.max(0.85, Math.min(1, ((main.clientWidth || innerWidth) - 340 - 16 - 48) / (L.w + 8)));
-    body = `<div class="canvas" id="cv"><div class="zwrap"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div></div>${chartSvg(M, L, sel, zoom, linked)}</div>`;
+    body = `<div class="canvas" id="cv"><div class="zwrap"><div class="zbar"><button id="zin" aria-label="Phóng to">+</button><button id="zout" aria-label="Thu nhỏ">−</button><button id="zfit" aria-label="Vừa khung">⤢</button></div></div>${chartSvg(M, L, sel, zoom, linked, ctx)}</div>`;
   }
   const p = selP; const d = p.data;
   main.innerHTML = `<h1 class="vh">Cây gia phả</h1>${treeHead({ arg, jump, chi, desk: true, mode })}
    <div class="tdesk">${body}
    <aside class="tside"><div class="row"><span class="tag blue">Đời ${d.gen || '?'}</span>${S.isEditor() ? `<button class="btn gh sm" data-act="edit" data-id="${p.id}" style="margin-left:auto">Sửa</button>` : ''}</div>
      <h2 class="big">${esc(d.name)}</h2><span class="sub">${esc([rank(d), relation(M, p)].filter(Boolean).join(' · '))}</span>
-     <div class="kpis s">${[['Giỗ (ÂL)', d.gio_lunar || d.death_lunar || '—', 'c3'], ['Con', M.kids(p.id).length, 'c5'], ['Cháu chắt', M.desc(p.id) - M.kids(p.id).length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
-     <dl class="facts cd">${[['Sinh', d.born], ['Mất', d.died], [d.sex === 'f' ? 'Chồng' : 'Vợ', d.spouse], ['Nơi sống', d.place], ['Tên khác', d.alias]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+     <div class="kpis s">${[['Giỗ (ÂL)', gioTile(d.gio_lunar || d.death_lunar), 'c3'], ['Con', M.kids(p.id).length, 'c5'], ['Cháu chắt', M.desc(p.id) - M.kids(p.id).length, 'c1']].filter(([, v]) => v && v !== '—').map(([l, v]) => `<div class="kpi"><span class="sub">${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
+     <dl class="facts cd">${[['Sinh', d.born], ['Mất', d.died], [d.sex === 'f' ? 'Chồng' : 'Vợ', d.spouse], ['Giỗ (ÂL)', (d.gio_lunar || d.death_lunar || '').length > 12 ? d.gio_lunar || d.death_lunar : ''], ['Nơi sống', d.place], ['Tên khác', d.alias]].filter((x) => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${clamp2(v)}</dd>`).join('')}</dl>
      <h3>Dòng dõi</h3>${lineageList(M, p, (q) => hf(`tree/@${q.id}`))}
      <a class="btn sm" href="${hf(`person/${p.id}`)}">Mở hồ sơ đầy đủ</a></aside></div>`;
   treeWire({ desk: true, arg, keep });
@@ -3329,7 +3354,7 @@ function treeDesk({ arg, q, jump, inlawJump }) {
   // keep the selected card or row in view (block and inline start, one spacing token from the edge); the chart pans by drag.
   // No selection on screen: the canvas starts at the top-left (the root).
   if (treeKeep) { cv.scrollLeft = treeKeep.l; cv.scrollTop = treeKeep.t; } // same selection: keep where the reader was
-  else revealInCanvas(cv, cv.querySelector('.cbx.sel, .tn.sel'));
+  else centerInCanvas(cv, cv.querySelector('.cbx.sel, .tn.sel'));
   if (svg) {
     let drag = null;
     cv.onpointerdown = (e) => { if (e.target.closest('.cbx,button')) return; drag = { x: e.clientX, y: e.clientY, l: cv.scrollLeft, t: cv.scrollTop }; cv.setPointerCapture(e.pointerId); };

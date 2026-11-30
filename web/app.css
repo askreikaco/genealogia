@@ -88,6 +88,7 @@ main.wide{max-width:none}
 .kpi{background:var(--c-layer);padding:10px 14px;display:flex;flex-direction:column}
 .kpi b{font-size:calc(26px * var(--text-scale));font-weight:300;line-height:1.2;font-variant-numeric:tabular-nums}
 .kpis.s .kpi b{font-size:var(--fs-4)}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tgen{margin-left:calc(var(--d) * clamp(10px,1.6vw,20px));font-size:calc(11px * var(--text-scale));letter-spacing:.06em;text-transform:uppercase;color:var(--c-text-3);padding:6px 0 0}
 
 .seg{display:inline-flex;gap:var(--sp-3);background:var(--c-layer-sel)}.seg button{min-height:32px;padding:0 var(--sp-4);border:0;background:none;cursor:pointer;color:var(--c-text-2)}.seg button.on{background:var(--c-text);color:var(--c-bg);font-weight:600}
@@ -101,7 +102,10 @@ main.wide{max-width:none}
 /* the list card of the desktop tree: scrolls like the chart, without the chart's grab cursor */
 .canvas.tlist{cursor:auto;padding:var(--sp-4)}
 .tn.sel{background:var(--c-accent-soft)}
-.tchart{display:block;font-family:var(--sans)}
+.tchart{display:block;margin-inline:auto;font-family:var(--sans)}
+.ctx-b{fill:var(--c-layer);stroke:var(--c-border)}.ctx:hover .ctx-b{fill:var(--c-layer-2)}
+.ctx-k{font-size:var(--fs-1);fill:var(--c-text-2)}.ctx-t{font-size:var(--fs-1);font-weight:600;fill:var(--c-text)}
+.ctx-ln{fill:none;stroke:var(--c-border-strong);stroke-width:1;stroke-dasharray:5 3}.ctx-wbg{fill:var(--c-bg)}.ctx-why{font-size:var(--fs-1);fill:var(--c-text-2);text-anchor:middle}
 .tchart .cl{fill:none;stroke:var(--c-border-strong);stroke-width:1}
 .cbx{cursor:pointer}.cbx .b{fill:var(--c-bg);stroke:var(--c-border)}.cbx .s{fill:var(--c-border-strong)}.cbx.m .s{fill:var(--c-sex-m)}.cbx.f .s{fill:var(--c-sex-f)}
 .cbx .csx{fill:none;stroke-width:1.5}.cbx.m .csx{stroke:var(--c-sex-m)}.cbx.f .csx{stroke:var(--c-sex-f)}
