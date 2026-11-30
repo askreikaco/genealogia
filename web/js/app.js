@@ -226,6 +226,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 const railPref = () => { const v = localStorageGet('gp_rail'); return v === '1' || (v !== '0' && !layoutAtLeast('wide')); };
 function applyRail() { document.body.classList.toggle('rail', railPref()); }
 const icon = (n) => { if (!IC[n]) console.warn('giapha: no icon for key', n); return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`; };
+const BASE_TITLE = document.title; // the document title on every page but a single-object page (render sets it)
 // [route, long label, short label, icon, group]
 const NAV = [
   ['list', 'Tìm / Danh sách', 'Tìm', 'search', 'Xem'], ['tree', 'Cây gia phả', 'Cây', 'tree', 'Xem'], ['lich', 'Lịch', 'Lịch', 'gio', 'Xem'],
@@ -410,7 +411,16 @@ function render() {
   if (S.isMember() && !S.isAll()) CN.decorate(view, main, { fam: S.curFamily(), hf, personId: route().arg });
   if (view === 'cai-dat-dong-ho') NW.decorateSettings(main, S.curFamily());
   if (view === 'tree' && !S.isAll()) CLM.decorate(main, { fam: S.curFamily(), copy: isCopy(S.curFamily()), orphaned: !!S.familyMeta(S.curFamily())?.orphaned_at }); // Nhận quản lý banner (claim.js)
-  { const h = main.querySelector(':scope > h1, :scope > .row > h1'); const n = NAV.find((x) => x[0] === (view === 'person' ? 'list' : view)); const pp = view === 'person' && M.byId.get(arg); $('#cbtitle').textContent = pp ? 'Hồ sơ' : h ? h.textContent : n ? n[1] : view === 'more' ? 'Thêm' : ''; }
+  // Top bar and tab title. A single-object page shows that object's name: a person (the shared nameOf helper: a hidden
+  // person reads "Riêng tư", an unnamed one "Chưa rõ tên"), a place, a clan (Họ) or a story. List pages keep their titles.
+  {
+    const pp = view === 'person' ? M.byId.get(arg) : null;
+    const objH1 = arg && ['place', 'ho', 'tin'].includes(view) ? main.querySelector('h1.keep, h1.big') : null;
+    const h = main.querySelector(':scope > h1, :scope > .row > h1'); const n = NAV.find((x) => x[0] === (view === 'person' ? 'list' : view));
+    const title = pp ? (nameOf(pp.data) || 'Chưa rõ tên') : objH1 ? objH1.textContent.trim() : h ? h.textContent : n ? n[1] : view === 'more' ? 'Thêm' : '';
+    $('#cbtitle').textContent = title;
+    document.title = (pp || objH1) && title ? `${title} · Gia phả` : BASE_TITLE; // restored on every other page
+  }
   famBar();
   SUC.succBar();
   const back = refocus && document.getElementById(refocus.id);

@@ -776,7 +776,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .cbar-name{display:none}
 #cbl{display:flex;align-items:stretch;justify-self:start;min-width:0;gap:var(--sp-3)}
 .cbar-r{justify-self:end;margin-left:0;position:relative}
-.cbar-title{display:flex;align-items:center;justify-content:center;position:static;transform:none;left:auto;right:auto;top:auto;min-width:0;max-width:calc(100vw - 200px);padding:0 var(--sp-3);font-size:var(--fs-2);font-weight:600;line-height:18px;letter-spacing:var(--ls-2);color:#f4f4f4;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbar-title{display:block;align-self:center;position:static;transform:none;left:auto;right:auto;top:auto;min-width:0;max-width:calc(100vw - 200px);padding:0 var(--sp-3);font-size:var(--fs-2);font-weight:600;line-height:18px;letter-spacing:var(--ls-2);color:#f4f4f4;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cbar-title:empty{display:none}
 
 /* Phone/desktop update notice: one row over the bottom nav (the toast slot). Not a full overlay; the row is small. */

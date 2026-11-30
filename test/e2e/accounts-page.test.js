@@ -108,6 +108,9 @@ for (const scheme of ['light', 'dark']) {
       await page.waitForSelector('.acct-manage');
       await page.click('.acct-manage a');
       await page.waitForSelector('.acc-root');
+      // the account page renders again when the first sync lands; a node read before that is detached (computed style '')
+      await page.waitForLoadState('networkidle');
+      await page.waitForSelector('#logout');
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Tài khoản');
       assert.equal((await page.textContent('.acc-head .acct-tx b')).trim(), 'Chủ họ Thử');
       assert.match(await page.textContent('.acc-head'), new RegExp(OWNER.replace(/\./g, '\\.')));

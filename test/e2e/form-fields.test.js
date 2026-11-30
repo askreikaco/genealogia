@@ -83,6 +83,9 @@ test('Đã khuất shows the death fields; death before birth is an inline error
   const browser = await launch();
   try {
     const s = await open(browser, { role: 'editor', path: '#sua/K2' });
+    // the form renders again when the first data lands: let that settle before clicking into it
+    await s.page.waitForLoadState('networkidle');
+    await s.page.waitForSelector('input[name=dead]', { state: 'attached' });
     // Đã khuất and Ngày mất are on the page (no section to open); the error shows under Ngày mất
     assert.equal(await s.page.locator('.fp-death').isVisible(), false, 'hidden when alive');
     await s.page.locator('input[name=dead]').check({ force: true });

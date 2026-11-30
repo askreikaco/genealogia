@@ -634,6 +634,19 @@
         "test/e2e/tree-unified.test.js"
       ]
     },
+    "topbar-detail-title": {
+      "paths": [
+        "web/app.css",
+        "web/js/app.js",
+        "web/js/hidden.js",
+        "test/e2e/_e2e-harness.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/topbar-detail-title.test.js"
+      ],
+      "e2e": [
+        "test/e2e/topbar-detail-title.test.js"
+      ]
+    },
     "no-touching": {
       "paths": [
         "web/app.css",
