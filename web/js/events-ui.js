@@ -261,27 +261,33 @@ export function stSheetDialog(f, { me = '' } = {}) {
   return fsheet(STORIES_VI.filter_title, `<fieldset class="fp-field"><legend>${esc(STORIES_VI.who_legend)}</legend><div class="chkg">${opts}</div></fieldset>`,
     '<button type="button" class="btn ter fp-reset" data-untag="*">Xóa tất cả</button>');
 }
+// The story text. On the Câu chuyện tab (full) every story shows whole, line breaks kept, no "Đọc tiếp". A preview
+// clamps to 3 lines with "Đọc tiếp" only when the text is long: over STORY_LONG characters, which leaves more than two
+// lines hidden at phone and tablet widths. A short text, or one whose hidden part is two lines or fewer, shows in full.
+const STORY_LONG = 600;
+export function storyTextHtml(text, { full = false } = {}) {
+  const clamp = !full && text.length > STORY_LONG;
+  return `<p${clamp ? ' class="rv-clamp"' : ''}>${esc(text)}</p>${clamp ? '<button type="button" class="btn gh sm" data-st-more>Đọc tiếp</button>' : ''}`;
+}
 // The list part: the summary (saved, or auto from the events), the active filter chips, then the stories that match
-// (newest first, 2 show and "Xem tất cả N"). Each body clamps to 3 lines with "Đọc tiếp". Empty: '' when there is
+// (newest first, 2 show and "Xem tất cả N"). full: the Câu chuyện tab, every text whole. Empty: '' when there is
 // neither summary nor story; "no match" when the filter hides every story.
-const STORY_SHOW = 2; const STORY_LONG = 150;
-export function storiesBodyHtml({ name, events, summary, stories, canEdit, selfId = '', personName = () => '', personHref = () => '#', f, me = '', nameOf = () => '' }) {
+const STORY_SHOW = 2;
+export function storiesBodyHtml({ name, events, summary, stories, canEdit, selfId = '', personName = () => '', personHref = () => '#', f, me = '', nameOf = () => '', full = false }) {
   const all = stories.filter((s) => s.kind !== 'tom_tat');
   const list = all.filter((s) => stMatch(s, f, { selfId, personName, me }))
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   const body = summary ? summary.body : autoSummary(name, events);
-  const more = (text) => (text.length > STORY_LONG ? '<button type="button" class="btn gh sm" data-st-more>Đọc tiếp</button>' : '');
-  const clamp = (text) => `<p${text.length > STORY_LONG ? ' class="rv-clamp"' : ''}>${esc(text)}</p>`;
   const sumCard = body ? `${card(`<div class="lshead"><h3 class="lsh">Câu chuyện đời${summary ? '' : ' <span class="tag gray">tự tạo</span>'}</h3>`
     + (canEdit ? `<button type="button" class="ib" data-sum-edit aria-label="Sửa" title="Sửa">${cic('pencil', 16)}</button>` : '') + `</div>`
-    + `${clamp(body)}${more(body)}`, { tag: 'section', cls: 'lifestory', attrs: `aria-label="Câu chuyện đời"` })}` : '';
+    + `${storyTextHtml(body, { full })}`, { tag: 'section', cls: 'lifestory', attrs: `aria-label="Câu chuyện đời"` })}` : '';
   const storyCard = (s) => {
     const photos = (s.photos || []).length ? `<div class="stry-ph">${s.photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : '';
     const teller = s.created_by_hidden ? nameOf({ hidden_living: true }) : (s.created_by || '');
     const others = [s.person_id, ...(s.people || [])].filter((x, i, a) => x && x !== selfId && a.indexOf(x) === i);
     const withLine = others.length ? others.map((x) => `<a href="${esc(personHref(x))}">${esc(personName(x) || '')}</a>`).join(', ') : '';
     const by = teller || withLine ? `<p class="sub stry-by">${teller ? `${esc(STORIES_VI.told_by)} ${esc(teller)}` : ''}${teller && withLine ? ' · ' : ''}${withLine ? `${esc(STORIES_VI.with)} ${withLine}` : ''}</p>` : '';
-    return `${card(`<h3>${esc(s.title || 'Câu chuyện')}</h3>${by}${photos}${clamp(s.body || '')}${more(s.body || '')}`, { tag: 'article', cls: 'stry' })}`;
+    return `${card(`<h3>${esc(s.title || 'Câu chuyện')}</h3>${by}${photos}${storyTextHtml(s.body || '', { full })}`, { tag: 'article', cls: 'stry' })}`;
   };
   const folded = list.length > STORY_SHOW;
   const cards = list.slice(0, STORY_SHOW).map(storyCard).join('');

@@ -1082,7 +1082,7 @@ function storyBodyHtml(p) {
   const member = evMemberOf(fam); const names = evNameOf(fam);
   const stories = ev.stories || [];
   const html = storiesBodyHtml({ name: p.data.name, events: ev.items || [], summary: stories.find((x) => x.kind === 'tom_tat') || null, stories,
-    canEdit: member, selfId: p.id, personName: names, personHref: (x) => hf('person/' + x), f: storyFilter(), me: storyMe(), nameOf: names });
+    canEdit: member, selfId: p.id, personName: names, personHref: (x) => hf('person/' + x), f: storyFilter(), me: storyMe(), nameOf: names, full: true });
   const pend = member && !evDirect(fam) ? `<p class="sub">${esc(STORIES_VI.pending)}</p>` : '';
   return `${html || emptyState(STORIES_VI.empty)}${pend}`;
 }

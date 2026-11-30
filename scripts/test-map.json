@@ -676,8 +676,12 @@
     "stories": {
       "paths": [
         "web/js/stories-vi.js",
+        "web/js/events-ui.js",
+        "web/js/app.js",
+        "web/app.css",
         "server/test/stories-*.test.js",
-        "server/migrations/043_stories_people.sql"
+        "server/migrations/043_stories_people.sql",
+        "test/e2e/stories-full.test.js"
       ],
       "e2e": [
         "test/e2e/stories-*.test.js"
