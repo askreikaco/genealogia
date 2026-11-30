@@ -497,3 +497,49 @@ test('events and stories: created once; re-run skips; a changed spec updates; a 
   const seeded = (await pool.query("select description from events where person_id = $1 and legacy_key = 'seed:pos-2'", [pid])).rows[0];
   assert.strictEqual(seeded.description, 'Đại biểu Quốc hội khóa II');
 });
+
+// ---- generation (person.gen, data.gen: the app's "Đời n") ------------------------------------------------------------
+test('gen: an integer from 1 to 60 is accepted; anything else is refused (pure, no database)', () => {
+  for (const gen of [1, 2, 60]) {
+    const trees = seedLib.loadSpec(tmpSpec(oneTree([{ ref: SRC_A, name: 'X', gen }])));
+    assert.strictEqual(seedLib.personData(trees[0].persons[0], trees[0]).gen, gen);
+  }
+  for (const gen of [0, 61, 2.5, '3', null]) {
+    assert.throws(() => seedLib.loadSpec(tmpSpec(oneTree([{ ref: SRC_A, name: 'X', gen }]))), /gen must be an integer from 1 to 60/, String(gen));
+  }
+});
+
+test('gen: left out of the spec, it is not written (personData has no gen key)', () => {
+  const trees = seedLib.loadSpec(tmpSpec(oneTree([{ ref: A, name: 'Tổ A' }])));
+  assert.ok(!('gen' in seedLib.personData(trees[0].persons[0], trees[0])));
+});
+
+test('gen: a spec value overwrites the stored one; left out, the stored gen stays (mergeExisting)', () => {
+  const trees = seedLib.loadSpec(tmpSpec(oneTree([{ ref: A, name: 'Tổ A', gen: 4 }, { ref: B, name: 'Con B' }])));
+  const cur = { name: 'Tổ A', gen: 2, ext: { wikidata: A, tags: [] } };
+  assert.strictEqual(seedLib.mergeExisting(cur, seedLib.personData(trees[0].persons[0], trees[0]), trees[0].persons[0]).gen, 4);
+  const kept = { name: 'Con B', gen: 3, ext: { wikidata: B, tags: [] } };
+  assert.strictEqual(seedLib.mergeExisting(kept, seedLib.personData(trees[0].persons[1], trees[0]), trees[0].persons[1]).gen, 3);
+});
+
+const SLUG6 = `ref-test6-${TAG}`;
+const genSpec = (gens) => ({ trees: [{ slug: SLUG6, name: `Họ Thử 6 ${TAG}`, visibility: 'public', tags: [], source: 'test',
+  persons: [{ ref: `src:hdvn-${TAG}-g`, name: 'Đời thử', ext: { branch: 'Chi G', as_written: '3.1 Đời thử', book_gen: 3 }, ...gens }], links: [] }] });
+
+test('gen: applied to a person, a changed gen updates (history row), a spec without gen keeps it', { skip }, async () => {
+  const f3 = tmpSpec(genSpec({ gen: 3 })); const f4 = tmpSpec(genSpec({ gen: 4 })); const f5 = tmpSpec(genSpec({}));
+  const dry = await run(['scripts/seed-reference.js', f3]);
+  assert.match(dry.out, new RegExp(`\\[${SLUG6}\\][\\s\\S]*persons {7}create 1 \\| update 0`));
+  assert.strictEqual(await count('select count(*)::int n from persons where family_id = $1', [SLUG6]), 0);
+  const first = await run(['scripts/seed-reference.js', f3, '--apply']);
+  assert.strictEqual(first.code, 0, first.out);
+  const gen = async () => (await pool.query("select data->'gen' as g from persons where family_id = $1 and data->'ext'->>'src_ref' = $2", [SLUG6, `src:hdvn-${TAG}-g`])).rows[0].g;
+  assert.strictEqual(Number(await gen()), 3);
+  const up = await run(['scripts/seed-reference.js', f4, '--apply']);
+  assert.match(up.out, /persons {7}create 0 \| update 1 \| skip 0/);
+  assert.strictEqual(Number(await gen()), 4);
+  assert.strictEqual(await count("select count(*)::int n from history where field = 'gen' and source = 'seed' and new_value = '4'::jsonb and person_id = (select id from persons where family_id = $1)", [SLUG6]), 1);
+  const keep = await run(['scripts/seed-reference.js', f5, '--apply']);
+  assert.strictEqual(keep.code, 0, keep.out);
+  assert.strictEqual(Number(await gen()), 4, 'a spec without gen never clears it');
+});

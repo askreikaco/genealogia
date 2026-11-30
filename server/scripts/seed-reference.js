@@ -6,7 +6,7 @@
 // skipped as a whole. Never modifies a person that lacks the matching QID, never touches a non-reference family.
 // A field written in the spec overwrites the person's value; a field left out of the spec is never cleared.
 // Spec: { "trees": [ { slug, name, surname, han, country, visibility, tags, source, persons: [...], links: [...] } ] }
-//   person: { ref (QID or src:<key>), name, alt_names: [], sex ('m'|'f'|''), born, died, note, source_url,
+//   person: { ref (QID or src:<key>), name, alt_names: [], sex ('m'|'f'|''), gen (integer 1-60, the generation), born, died, note, source_url,
 //             living ('dead' only, optional), tags: [string] (merged with the tree tags),
 //             ext: { branch, as_written, book_gen } (optional; no other keys) }
 //             QID -> ext.wikidata; src key -> ext.src_ref. Book people carry no dates.
@@ -68,6 +68,7 @@ function loadSpec(file) {
       if (p.order !== undefined && !Number.isInteger(p.order)) throw new Error(`${t.slug}: ${ref} order must be an integer`);
       if (p.living !== undefined && p.living !== 'dead') throw new Error(`${t.slug}: ${ref} living must be 'dead'`);
       if (p.note !== undefined && typeof p.note !== 'string') throw new Error(`${t.slug}: ${ref} note must be a string`);
+      if (p.gen !== undefined && (!Number.isInteger(p.gen) || p.gen < 1 || p.gen > 60)) throw new Error(`${t.slug}: ${ref} gen must be an integer from 1 to 60`);
       if (p.tags !== undefined && (!Array.isArray(p.tags) || p.tags.some((x) => typeof x !== 'string' || !x))) throw new Error(`${t.slug}: ${ref} tags must be a string array`);
       if (p.ext !== undefined) {
         if (!p.ext || typeof p.ext !== 'object' || Array.isArray(p.ext)) throw new Error(`${t.slug}: ${ref} ext must be an object`);
@@ -174,14 +175,15 @@ function personData(p, t) {
       ...(p.ext || {}) } };
   if (p.alt_names && p.alt_names.length) d.alias = p.alt_names.join(' · ');
   if (p.sex) d.sex = p.sex;
+  if (Number.isInteger(p.gen)) d.gen = p.gen;
   if (p.born) d.born = p.born;
   if (p.died) d.died = p.died;
   if (p.note) d.note = p.note;
   return d;
 }
 
-// An existing person keeps everything the spec does not set: ext keys (group, order, ...) and source stay, tags are a
-// set union (existing first). A spec that gives only {ref, name} changes nothing.
+// An existing person keeps everything the spec does not set: ext keys (group, order, ...), gen and source stay, tags are a
+// set union (existing first). A spec that gives only {ref, name} changes nothing. A gen in the spec overwrites data.gen.
 function mergeExisting(cur, data, p) {
   const d = { ...cur };
   for (const k of Object.keys(data)) if (k !== 'ext' && k !== 'source') d[k] = data[k];
