@@ -104,7 +104,7 @@ test('suggest mode sends only the changed fields', { skip }, async () => {
     const s = await open(browser, { role: 'guest', path: '#sua/K2' });
     await s.page.fill('input[name=name]', 'Dương Văn Hai (đã sửa)');
     await s.page.click('.fp-bar button[type=submit]');
-    await s.page.waitForFunction(() => location.hash.includes('mine'));
+    await s.page.waitForFunction(() => location.hash.includes('person/K2'));
     assert.equal(s.log.suggest.length, 1);
     assert.deepEqual(Object.keys(s.log.suggest[0].changes).sort(), ['name']);
     await s.ctx.close();

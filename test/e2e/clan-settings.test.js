@@ -105,8 +105,8 @@ test('admin: everything is automatic first (founder, split, order, short name) w
     if (SHOTS) await s.page.locator('#clan').screenshot({ path: path.join(SHOTS, 'clan-settings-390.png') });
     await s.page.fill('#fclan [name=origin_place]', 'Tân Lập');
     assert.match(await s.page.textContent('#clan-view'), /Dương · Tân Lập/, 'short name follows quê gốc while typing');
-    await s.page.click('#fclan button:not([type=button])');
-    await s.page.waitForFunction(() => /Đã lưu chi và thủy tổ/.test(document.body.innerText));
+    await s.page.click('#fset-save');
+    await s.page.waitForFunction(() => /Đã lưu/.test(document.body.innerText));
     assert.deepEqual({ ...s.patches.at(-1) }, { short_name: null, founder_person_id: null, branch_gen: null, branch_order: null, origin_place: 'Tân Lập', country: '' }); // country: the Quốc gia field saves with the form (unchanged)
     assert.deepStrictEqual(s.errors, []);
     await s.ctx.close();
@@ -124,8 +124,8 @@ test('admin: Sửa tay reveals the overrides (↓ order, founder, branch generat
     await s.page.click('#clan-order [data-bid="Y3"] [data-dn]');
     assert.deepEqual(await orderTexts(s.page, 2), ['1. Chi Ông 2 Dương Văn Hai', '2. Chi Ông 1 Dương Văn Một']);
     assert.match(await s.page.textContent('.clan-h'), /Sửa tay/);
-    await s.page.click('#fclan button:not([type=button])');
-    await s.page.waitForFunction(() => /Đã lưu chi và thủy tổ/.test(document.body.innerText));
+    await s.page.click('#fset-save');
+    await s.page.waitForFunction(() => /Đã lưu/.test(document.body.innerText));
     assert.deepEqual(s.patches.at(-1).branch_order, ['X3', 'Y3']);
     await s.page.waitForSelector('#fclan [name=manual]:checked', { state: 'attached' });
     await s.page.selectOption('#fclan [name=founder_person_id]', 'C');
@@ -135,8 +135,8 @@ test('admin: Sửa tay reveals the overrides (↓ order, founder, branch generat
     await s.page.click('#clan-auto');
     assert.equal(await s.page.isHidden('#clan-man'), true);
     assert.deepEqual(await orderTexts(s.page, 2), ['1. Chi Ông 1 Dương Văn Một', '2. Chi Ông 2 Dương Văn Hai']);
-    await s.page.click('#fclan button:not([type=button])');
-    await s.page.waitForFunction(() => /Đã lưu chi và thủy tổ/.test(document.body.innerText));
+    await s.page.click('#fset-save');
+    await s.page.waitForFunction(() => /Đã lưu/.test(document.body.innerText));
     const last = s.patches.at(-1);
     assert.deepEqual([last.short_name, last.founder_person_id, last.branch_gen, last.branch_order], [null, null, null, null], 'back to automatic');
     assert.deepStrictEqual(s.errors, []);

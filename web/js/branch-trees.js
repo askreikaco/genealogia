@@ -50,8 +50,17 @@ export function rootLinkHtml(fam, personId) {
 export function bannerHtml(fam) {
   const i = infos.get(fam); if (!i) return '';
   const home = i.home ? `<a href="${hashOf(i.home.id)}">Xem cây gốc${i.home.short_name || i.home.name ? ' · ' + esc(i.home.short_name || i.home.name) : ''} ›</a>` : '';
-  return `<section class="btree-bar" aria-label="Cây nhánh"><p><b>Cây nhánh</b> của ${esc(i.root.name || 'người này')}. Người và sự kiện ở cây gốc; sửa ở đây là góp ý tới cây gốc, trừ khi bạn biên tập được ở cây gốc.</p><div class="btree-acts">${home}${i.can_manage ? dangerButton('Xóa cây nhánh…', 'data-bt-del', { size: 'sm' }) : ''}</div></section>`;
+  return `<section class="btree-bar" aria-label="Cây nhánh"><p><b>Cây nhánh</b> của ${esc(i.root.name || 'người này')}. Sửa ở đây là góp ý tới cây gốc.</p><div class="btree-acts">${home}<button type="button" class="btn ter sm" data-btree-help>Tìm hiểu</button>${i.can_manage ? dangerButton('Xóa cây nhánh…', 'data-bt-del', { size: 'sm' }) : ''}</div></section>`;
 }
+// Tìm hiểu (the banner's ghost button): the rule behind the one-line banner, in a sheet.
+function openBtreeHelp() {
+  const d = document.createElement('dialog'); d.className = 'dlg';
+  d.innerHTML = `<form method="dialog" class="form-stack"><h2>Cây nhánh</h2>
+    <p class="sub">Người và sự kiện ở cây gốc. Sửa ở đây là góp ý tới cây gốc, trừ khi bạn biên tập được ở cây gốc.</p>
+    <div class="row end"><button class="btn" value="ok">Đóng</button></div></form>`;
+  document.body.append(d); d.addEventListener('close', () => d.remove()); d.showModal();
+}
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => { if (e.target.closest?.('[data-btree-help]')) openBtreeHelp(); });
 // Delete button of the banner (delegated from the page): removes the branch, never people.
 export function deleteBranch(fam, done) {
   const i = infos.get(fam); if (!i) return;

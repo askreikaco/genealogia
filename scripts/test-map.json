@@ -1,5 +1,39 @@
 {
   "modules": {
+    "smart-flow-wave1": {
+      "paths": [
+        "web/js/app.js",
+        "web/js/ui.js",
+        "web/js/addflow.js",
+        "web/js/follow.js",
+        "web/js/follow-vi.js",
+        "web/js/branch-trees.js",
+        "web/js/succession.js",
+        "web/js/surnames.js",
+        "web/app.css",
+        "test/e2e/smart-flow-wave1.test.js",
+        "test/e2e/gopy.test.js",
+        "test/e2e/tree-export.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/minimal-ui.test.js",
+        "test/e2e/clan-settings.test.js",
+        "test/e2e/form-fields.test.js",
+        "test/e2e/follow-tree.test.js",
+        "test/e2e/no-touching.test.js",
+        "test/e2e/_pledge.js"
+      ],
+      "e2e": [
+        "test/e2e/smart-flow-wave1.test.js",
+        "test/e2e/gopy.test.js",
+        "test/e2e/tree-export.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/minimal-ui.test.js",
+        "test/e2e/clan-settings.test.js",
+        "test/e2e/form-fields.test.js",
+        "test/e2e/follow-tree.test.js",
+        "test/e2e/no-touching.test.js"
+      ]
+    },
     "family-settings-tabs": {
       "paths": [
         "web/js/app.js",

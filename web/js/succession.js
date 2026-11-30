@@ -98,10 +98,10 @@ export async function paintSettings(fam) {
       ${owner && full ? `<p class="sub">Đã có ${st.max_contacts} người. Bỏ bớt một người để mời người khác.</p>` : ''}` : ''}
     <h3>Thời hạn không đăng nhập</h3>
     ${owner ? `<form id="succ-months" class="succ-form"><label class="fld">Chủ họ không đăng nhập quá
-        <select name="m">${st.months_choices.map((m) => `<option value="${m}"${m === st.inactive_months ? ' selected' : ''}>${m} tháng</option>`).join('')}</select></label>
+        <select name="m">${st.inactive_months ? '' : '<option value="" selected disabled>Chưa đặt</option>'}${st.months_choices.map((m) => `<option value="${m}"${m === st.inactive_months ? ' selected' : ''}>${m} tháng</option>`).join('')}</select></label>
         <p class="sub">Trước đó, dòng họ nhắc Chủ họ 1 tháng, 1 tuần và 1 ngày. Khi hết thời hạn, có 14 ngày để hủy trước khi chuyển quyền.</p>
         <div class="row end"><button class="btn">Lưu</button></div></form>`
-      : `<p class="sub">Sau ${st.inactive_months} tháng Chủ họ không đăng nhập, dòng họ bắt đầu quy trình chuyển quyền. Chỉ Chủ họ đổi được thời hạn này.</p>`}
+      : `<p class="sub">${st.inactive_months ? `Sau ${st.inactive_months} tháng Chủ họ không đăng nhập, dòng họ bắt đầu quy trình chuyển quyền.` : 'Chưa đặt thời hạn Chủ họ không đăng nhập.'} Chỉ Chủ họ đổi được thời hạn này.</p>`}
     ${actionRows(st)}`;
 }
 

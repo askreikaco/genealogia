@@ -49,8 +49,7 @@ export function followPage(main) {
   main.innerHTML = `<h1>${esc(V.page_title)}</h1>
     <p class="sub">${esc(V.page_sub)}</p>
     <form id="follow-form" class="form-stack" novalidate>
-      <label class="fld">${esc(V.addr_label)}<input name="address" type="text" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="follow-addr-help"></label>
-      <p class="sub" id="follow-addr-help">${esc(V.addr_help)}</p>
+      <label class="fld">${esc(V.addr_label)}<input name="address" type="text" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${esc(V.addr_ph)}"></label>
       <fieldset class="fld-group"><legend>${esc(V.mode_legend)}</legend>
         <label class="fld-check"><input type="radio" name="mode" value="follow" checked> <span><b>${esc(V.mode_follow)}</b><br><span class="sub">${esc(V.mode_follow_help)}</span></span></label>
         <label class="fld-check"><input type="radio" name="mode" value="mirror"> <span><b>${esc(V.mode_mirror)}</b><br><span class="sub">${esc(V.mode_mirror_help)}</span></span></label>

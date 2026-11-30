@@ -59,7 +59,7 @@ export function originCardHtml(f, admin) {
     return section('Họ gốc', `<p><b>${esc(f.origin_surname)}</b>${f.origin_surname_han ? ` <span lang="zh-Hant">${esc(f.origin_surname_han)}</span>` : ''}${f.origin_year ? ` · đổi họ ${esc(f.origin_year)}` : ''}</p>${f.origin_reason ? `<p class="sub">${esc(f.origin_reason)}</p>` : ''}`, { variant: 'card', attrs: 'id="origin"' });
   }
   return section('Họ gốc', `
-    <form id="origin-form" class="form-stack">
+    <div id="origin-form" class="form-stack">
       <label class="fld">Họ gốc<input name="origin_surname" value="${esc(f.origin_surname || '')}" maxlength="40" placeholder="ví dụ: Lý"></label>
       <label class="fld">Chữ Hán của họ gốc<input name="origin_surname_han" value="${esc(f.origin_surname_han || '')}" maxlength="40" lang="zh-Hant"></label>
       <label class="fld">Năm đổi họ<input name="origin_year" value="${esc(f.origin_year || '')}" maxlength="20" placeholder="1232"></label>
@@ -67,6 +67,5 @@ export function originCardHtml(f, admin) {
       <fieldset class="fvis-set"><legend>Ai thấy họ gốc và lý do</legend>
         ${Object.entries(ROLE_NAMES).map(([v, l]) => `<label class="radio"><input type="radio" name="origin_visibility" value="${v}" ${vis === v ? 'checked' : ''}> <span>${esc(l)}</span></label>`).join('')}
       </fieldset>
-      <div class="row end"><button class="btn">Lưu họ gốc</button></div><p class="err" hidden></p>
-    </form>`, { variant: 'card', attrs: 'id="origin"' });
+    </div>`, { variant: 'card', attrs: 'id="origin"' });
 }

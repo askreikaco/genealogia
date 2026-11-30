@@ -53,7 +53,7 @@ export function addSearch({ fam, people, q = '', prefill = {}, title = 'Thêm ng
     if (e.target.closest('[data-x]')) return closeDlg();
     const pk = e.target.closest('[data-pick]');
     if (pk) { closeDlg(); return onPicked?.(pk.dataset.pick, 'existing'); }
-    if (e.target.closest('[data-new]')) return addBasic({ fam, prefill, title, name: st.q.trim(), onPicked, model });
+    if (e.target.closest('[data-new]')) return addBasic({ fam, prefill, title, name: st.q.trim(), onPicked, model, steps: 2 });
   });
   qi.focus();
 }
@@ -67,7 +67,8 @@ async function candidates(fam, data) {
 
 // Step 2: the basic data form. prefill: what the entry point knows (name, sex, born/died, and extras such as parent).
 // model: { people, byId } of the family (M.ps, M.byId) for the derived fields the full form used to store (Đời and Thứ of a child).
-export function addBasic({ fam, prefill = {}, title = 'Thêm người', name = '', onPicked, model = null }) {
+// steps: 2 when the sheet comes after the search step ("Bước 2 / 2"); opened on its own it has no step label.
+export function addBasic({ fam, prefill = {}, title = 'Thêm người', name = '', onPicked, model = null, steps = 1 }) {
   const extra = {}; for (const [k, x] of Object.entries(prefill)) if (!BASE.includes(k) && x !== '' && x != null) extra[k] = x;
   // Đời (from the parent, when the entry gave none) and Thứ (the order among the siblings by birth year), as the full form stores them
   const derive = (data) => {
@@ -80,7 +81,7 @@ export function addBasic({ fam, prefill = {}, title = 'Thêm người', name = '
   };
   const val = { name: String(prefill.name || name || '').trim(), sex: prefill.sex || '', birth: prefill.birth_date || prefill.born || '', death: prefill.death_date || prefill.died || '' };
   const sexOpt = (v, label) => `<option value="${v}"${val.sex === v ? ' selected' : ''}>${label}</option>`;
-  const d = openDlg(`<div class="rel-head"><div><h2>${esc(title)}</h2><p class="sub">Bước 2 / 2 · Thông tin cơ bản</p></div></div>
+  const d = openDlg(`<div class="rel-head"><div><h2>${esc(title)}</h2><p class="sub">${steps > 1 ? 'Bước 2 / 2 · ' : ''}Thông tin cơ bản</p></div></div>
     <form id="add-f" class="form-stack" novalidate>
       <label class="fld">Tên<input name="name" autocomplete="off" value="${esc(val.name)}" required></label>
       <label class="fld">Giới tính<select name="sex"><option value="">Chưa rõ</option>${sexOpt('m', 'Nam')}${sexOpt('f', 'Nữ')}</select></label>

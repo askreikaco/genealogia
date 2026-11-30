@@ -1,12 +1,13 @@
+// Hand edit (smart flow wave 1): page_sub shortened, addr_ph added, addr_help removed. The source vi.json is not in this repo.
 // Copy for following a tree on another server (federation F1b). Generated from vi.json by node; NFC text. Do not edit by hand.
 // Regenerate: node <scratch>/f1b/gen-vi.js (edit vi.json, not this file).
 export const FOLLOW_VI = {
   nav_title: "Theo dõi cây ở máy chủ khác",
   nav_sub: "Xem hoặc giữ bản sao phần công khai của một dòng họ ở máy chủ khác",
   page_title: "Theo dõi dòng họ ở máy chủ khác",
-  page_sub: "Nhập địa chỉ của cây, ví dụ @duong@gia-pha.example.vn hoặc đường dẫn https của cây. Chỉ phần công khai được sao về: người đã mất, sự kiện, câu chuyện và nguồn. Người còn sống không bao giờ được sao về.",
+  page_sub: "Chỉ sao phần công khai. Người còn sống không bao giờ được sao về.",
+  addr_ph: "Ví dụ @duong@gia-pha.example.vn",
   addr_label: "Địa chỉ cây",
-  addr_help: "Dạng @tên@máy-chủ, hoặc đường dẫn https của cây.",
   mode_legend: "Cách theo dõi",
   mode_follow: "Theo dõi",
   mode_follow_help: "Chỉ xem cây ở máy chủ kia. Không giữ ảnh trên máy này.",

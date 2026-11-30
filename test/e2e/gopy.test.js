@@ -56,7 +56,7 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
   try {
     for (const scheme of ['light', 'dark']) {
       const { ctx, page, errors } = await open(b, { role: 'admin', hash: 'gop-y', scheme });
-      await page.waitForURL(/#(\/duong\/)?review$/);
+      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=review$/);
       // a sync may redraw the page once after the first paint: wait until the list is drawn and stays drawn
       await page.waitForFunction(() => document.querySelectorAll('#rlist .rv').length === 3 && document.querySelector('#rlist .rv-ph'));
       await page.waitForTimeout(400);
@@ -92,7 +92,7 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
       await page.click('#rlist .rv[data-ids="102"] [data-rvx]');
       await shot(page, `gopy-review-390-${scheme}.png`);
       await tabs.nth(1).click();
-      await page.waitForURL(/#(\/duong\/)?mine$/);
+      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
       const longCard = page.locator('.mcard[data-mid="7"]');
       assert.equal(await longCard.locator('.rv-note.rv-clamp').count(), 1, 'Của tôi: long note clamped');
@@ -150,7 +150,7 @@ test('reviewer with nothing waiting: #gop-y opens Của tôi', { skip }, async (
   const b = await launch();
   try {
     const { ctx, page, errors } = await open(b, { role: 'owner', hash: 'gop-y', items: [] });
-    await page.waitForURL(/#(\/duong\/)?mine$/);
+    await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
     assert.equal((await page.locator('.gopy-tabs [role=tab]').nth(0).textContent()).trim(), 'Cần duyệt');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
@@ -162,7 +162,7 @@ test('member: only Của tôi, no tabs; old #review link goes to #mine; Thêm D�
   try {
     for (const hash of ['review', 'gop-y', 'mine']) {
       const { ctx, page, errors } = await open(b, { role: 'member', hash });
-      await page.waitForURL(/#(\/duong\/)?mine$/);
+      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
       assert.equal(await page.locator('.gopy-tabs').count(), 0, 'no tabs for a member');
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Góp ý');
