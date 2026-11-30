@@ -63,7 +63,7 @@ test('a guest sees the name of a name-only person and a placeholder for a privat
 });
 
 test('the owner: choosing names opens the consent confirm; cancel keeps private; confirm saves the family choice', { skip }, async () => {
-  const s = await open({ me: OWNER, persons: [PA, NAMED, LIVE], hash: '#/duong/cai-dat-dong-ho', family: FAM('private') });
+  const s = await open({ me: OWNER, persons: [PA, NAMED, LIVE], hash: '#/duong/cai-dat-dong-ho?tab=rieng-tu', family: FAM('private') });
   try {
     const radio = s.page.locator('input[name=lvfam][value=names]');
     await radio.waitFor({ state: 'attached' });

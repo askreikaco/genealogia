@@ -67,7 +67,7 @@ async function signedInContext(browser, email, name) {
   return ctx;
 }
 async function openSettings(page) {
-  await page.goto(`${base}/#/${FAM}/cai-dat-dong-ho`);
+  await page.goto(`${base}/#/${FAM}/cai-dat-dong-ho?tab=nang-cao`);
   await page.waitForSelector('#gx', { timeout: 10000 });
 }
 

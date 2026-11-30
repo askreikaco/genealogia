@@ -1,5 +1,33 @@
 {
   "modules": {
+    "family-settings-tabs": {
+      "paths": [
+        "web/js/app.js",
+        "web/app.css",
+        "test/e2e/_pledge.js",
+        "test/e2e/family-settings-tabs.test.js",
+        "test/e2e/clan-settings.test.js",
+        "test/e2e/family-domain.test.js",
+        "test/e2e/gedcom.test.js",
+        "test/e2e/living-vis-p1d.test.js",
+        "test/e2e/minimal-ui.test.js",
+        "test/e2e/moved-notice.test.js",
+        "test/e2e/council-app.test.js",
+        "test/e2e/surnames-pages.test.js"
+      ],
+      "e2e": [
+        "test/e2e/family-settings-tabs.test.js",
+        "test/e2e/clan-settings.test.js",
+        "test/e2e/family-domain.test.js",
+        "test/e2e/gedcom.test.js",
+        "test/e2e/living-vis-p1d.test.js",
+        "test/e2e/minimal-ui.test.js",
+        "test/e2e/moved-notice.test.js",
+        "test/e2e/council-app.test.js",
+        "test/e2e/surnames-pages.test.js",
+        "test/e2e/no-touching.test.js"
+      ]
+    },
     "governance-g2": {
       "paths": [
         "server/gov-g2.js",

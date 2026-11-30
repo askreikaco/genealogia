@@ -57,7 +57,7 @@ async function open(browser, { role, domain = null, verifiedAt = null, FAMS = nu
     if (p === '/api/me/prefs') return json({ prefs: { follows_families: Object.keys(state.FAMS) } });
     return json({});
   });
-  await page.goto(base + '/#/duong/cai-dat-dong-ho');
+  await page.goto(base + '/#/duong/cai-dat-dong-ho?tab=nang-cao');
   await page.waitForSelector('#fdom', { timeout: 20000 });
   return { ctx, page, errors, state };
 }

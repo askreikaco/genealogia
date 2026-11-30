@@ -3593,6 +3593,10 @@ function bindClan(f, slug) {
     } catch (x) { err.hidden = false; err.textContent = x.message; }
   };
 }
+// Cài đặt dòng họ: one page, four tabs. The open tab is in the address (#/<fam>/cai-dat-dong-ho?tab=…); Thông tin is the default.
+const FSET_TABS = [['thong-tin', 'Thông tin'], ['rieng-tu', 'Quyền riêng tư'], ['thanh-vien', 'Thành viên'], ['nang-cao', 'Nâng cao']];
+// The address of one tab of a family's settings, for links from elsewhere (the family list's ⋯ menu uses it).
+export const famSettingsHref = (slug, tab = 'thong-tin') => `#/${slug}/cai-dat-dong-ho?tab=${FSET_TABS.some(([k]) => k === tab) ? tab : 'thong-tin'}`;
 function famSettings() {
   const slug = S.curFamily(); const f = S.familyMeta(slug);
   if (!f) { main.innerHTML = '<h1>Cài đặt dòng họ</h1><p class="sub">Đang mở dòng họ…</p>'; return; }
@@ -3600,13 +3604,14 @@ function famSettings() {
   const disabled = admin ? '' : ' disabled';
   const defRec = followedRecs().find((x) => x.id === S.defaultFamily());
   const defLabel = defRec ? defRec.name : S.defaultFamily() === S.ALL_FAMS ? 'Tất cả dòng họ' : 'Họ Dương';
+  const urlTab = route().qs.get('tab'); const tab = FSET_TABS.some(([k]) => k === urlTab) ? urlTab : 'thong-tin';
   // Dữ liệu: GEDCOM export for members, import for owners and admins (same rows, same sheet).
   const gxCard = (mem || admin) ? section('Dữ liệu', `
       ${mem ? calmRow({ attrs: 'id="gx-export"', title: GEDCOM_VI.export_title, subtitle: GEDCOM_VI.export_sub, dense: true, trailing: 'none' }) : ''}
       ${mem ? calmRow({ attrs: 'id="gx-export-551"', title: GEDCOM_VI.export_551_title, subtitle: GEDCOM_VI.export_551_sub, dense: true, trailing: 'none' }) : ''}
       ${admin ? calmRow({ attrs: 'id="gx-import"', title: 'Nhập GEDCOM', subtitle: 'Xem trước rồi mới nhập', dense: true, trailing: 'none' }) : ''}`, { variant: 'card', attrs: 'id="gx"' }) : '';
-  main.innerHTML = `<h1>Cài đặt dòng họ</h1>
-    ${section('Thông tin', `
+  const panels = {
+    'thong-tin': `${section('Thông tin', `
       ${admin ? `<form id="finfo" class="form-stack"><label class="fld">Tên dòng họ<input name="name" value="${esc(f.name)}" required maxlength="80"></label>
         <label class="fld">Chữ Hán<input name="han" value="${esc(f.han || '')}" maxlength="20"></label>
         <label class="fld">Quê quán<input name="place" value="${esc(f.place || '')}" maxlength="120"></label>
@@ -3615,37 +3620,46 @@ function famSettings() {
     `, { variant: 'card' })}
     ${admin ? emblemField(f) : ''}
     ${clanCard(f, admin)}
-    ${SN.originCardHtml(f, admin)}
-    ${section('Ai thấy', `
+    ${SN.originCardHtml(f, admin)}`,
+    'rieng-tu': `${section('Ai thấy', `
       ${VIS_OPTS.map(([v, l, d]) => `<label class="radio fvis"><input type="radio" name="vis" value="${v}" ${f.visibility === v ? 'checked' : ''}${disabled}> <span><b>${l}</b><span class="sub">${d}</span></span></label>`).join('')}
       ${admin ? '' : '<p class="sub">Chỉ Chủ họ và Người quản lý đổi được.</p>'}
     `, { variant: 'card' })}
     ${LV.livingFamilyCard(f, admin)}
-    ${domainCard(f, admin)}
-    ${CN.voteRuleCard(own)}
+    ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}`,
+    'thanh-vien': `${admin
+      ? section('Thành viên', `<div id="fset-mem"><p class="sub">Đang đếm…</p></div>${calmRow({ href: `#/${f.slug}/members`, title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
+      : section('Thành viên', '<p class="sub">Chỉ Chủ họ và Người quản lý xem được danh sách thành viên.</p>', { variant: 'card' })}
     ${NW.postersCard(S.isOwner())}
-    ${gxCard}
-    ${card(`${calmRow({ attrs: 'id="setdef"', title: 'Mở khi vào ứng dụng', subtitle: defLabel, dense: true })}`)}
-    ${admin ? `${card(`${calmRow({ href: hf('nguoi-ke-nhiem'), title: 'Người kế nhiệm', subtitle: 'Ủy thác · thời hạn · chuyển quyền', dense: true })}`)}` : ''}
-    ${admin ? section('Thành viên', calmRow({ href: `#/${f.slug}/members`, title: 'Thành viên & quyền', dense: true }), { variant: 'card' }) : ''}
     ${section('Theo dõi', `
       ${own ? '<p class="sub">Chủ họ cần giao quyền Chủ họ cho người khác trước khi rời dòng họ.</p>'
         : mem ? calmRow({ attrs: 'id="leave" data-danger', title: 'Rời dòng họ', dense: true, danger: true })
           : following ? calmRow({ attrs: 'id="unfollow"', title: 'Bỏ theo dõi', dense: true })
             : calmRow({ attrs: 'id="follow"', title: 'Theo dõi dòng họ này', dense: true })}
-    `, { variant: 'card' })}
-    ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}
+    `, { variant: 'card' })}`,
+    'nang-cao': `${domainCard(f, admin)}
+    ${CN.voteRuleCard(own)}
+    ${admin ? `${card(`${calmRow({ href: hf('nguoi-ke-nhiem'), title: 'Người kế nhiệm', subtitle: 'Ủy thác · thời hạn · chuyển quyền', dense: true })}`)}` : ''}
+    ${gxCard}
+    ${card(`${calmRow({ attrs: 'id="setdef"', title: 'Mở khi vào ứng dụng', subtitle: defLabel, dense: true })}`)}
     ${admin ? dangerZone([movedCardHtml(f, admin)], { title: 'Chuyển sang máy chủ khác' }) : ''}
-    ${dangerZone(['<button type="button" class="btn ter sm" disabled>Chuyển quyền Chủ họ (Sắp có)</button>', dangerButton('Xóa dòng họ (Sắp có)', 'disabled', { size: 'sm' })])}`;
+    ${admin ? dangerZone(['<button type="button" class="btn ter sm" disabled>Chuyển quyền Chủ họ (Sắp có)</button>', dangerButton('Xóa dòng họ (Sắp có)', 'disabled', { size: 'sm' })]) : ''}`,
+  };
+  main.innerHTML = `<h1>Cài đặt dòng họ</h1>
+    <nav class="ptabs" role="tablist" aria-label="Cài đặt dòng họ">${FSET_TABS.map(([k, l]) => `<a class="ptab${k === tab ? ' on' : ''}" role="tab" aria-selected="${k === tab}" href="${famSettingsHref(slug, k)}">${l}</a>`).join('')}</nav>
+    <div id="fset-panel">${panels[tab]}</div>`;
+  if (tab === 'thanh-vien' && admin) fsetMembers(slug);
   if (admin) {
-    $('#finfo').onsubmit = async (e) => {
+    const fi = $('#finfo');
+    if (fi) fi.onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target); const err = e.target.querySelector('.err');
       try { await S.patchFamily(slug, { name: fd.get('name'), han: fd.get('han'), place: fd.get('place') }); toast('Đã lưu thông tin'); render(); }
       catch (x) { err.hidden = false; err.textContent = x.message; }
     };
     bindEmblem(f, async (m) => { toast(m); await S.fetchFamily(slug, { fresh: true }); render(); });
     bindClan(f, slug);
-    $('#origin-form').onsubmit = async (e) => {
+    const of = $('#origin-form');
+    if (of) of.onsubmit = async (e) => {
       e.preventDefault(); const fd = new FormData(e.target); const err = e.target.querySelector('.err');
       try { await S.patchFamily(slug, { origin_surname: fd.get('origin_surname'), origin_surname_han: fd.get('origin_surname_han'), origin_year: fd.get('origin_year'), origin_reason: fd.get('origin_reason'), origin_visibility: fd.get('origin_visibility') }); toast('Đã lưu họ gốc'); render(); }
       catch (x) { err.hidden = false; err.textContent = x.message; }
@@ -3668,6 +3682,16 @@ function famSettings() {
   $('#gx-import')?.addEventListener('click', () => gedChoose(slug));
   if (admin) wireMoved(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
   if (admin) wireMirror(main, { slug, onChanged: async () => { await S.fetchFamily(slug, { fresh: true }); render(); } });
+}
+// Thành viên tab: how many people hold each role (managers only: the server lists members for them). A failed count leaves the link alone.
+async function fsetMembers(slug) {
+  const box = $('#fset-mem'); if (!box) return;
+  try {
+    const j = await S.listMembers(slug);
+    const act = j.items.filter((m) => m.status === 'active');
+    const byRole = Object.keys(ROLE_LBL).filter((r) => act.some((m) => m.role === r)).map((r) => [ROLE_LBL[r], String(act.filter((m) => m.role === r).length)]);
+    box.innerHTML = famRowsHtml([['Đang hoạt động', String(act.length)], ['Chờ duyệt', String(j.counts?.pending || 0)], ...byRole]);
+  } catch { box.innerHTML = '<p class="sub">Không tải được số thành viên.</p>'; }
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
 // asks the server for the plan (dry run) and shows it in the shared dialog. Apply sends the same text again.

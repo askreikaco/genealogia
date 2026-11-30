@@ -153,7 +153,7 @@ test('Thêm › Dòng họ shows Biểu quyết to a member', { skip }, async ()
 test('Cài đặt dòng họ › Biểu quyết: the owner changes who may vote (a notice and history); an admin sees it read-only', { skip }, async () => {
   const o = await pageAs(OWNER, 'light');
   try {
-    await o.page.goto(`${base}/#/${SLUG}/cai-dat-dong-ho`);
+    await o.page.goto(`${base}/#/${SLUG}/cai-dat-dong-ho?tab=nang-cao`);
     await o.page.waitForSelector('input[name="vrule"][value="council"]', { timeout: 20000 });
     await o.page.waitForFunction(() => document.querySelector('input[name="vrule"][value="council"]').checked, null, { timeout: 15000 });
     await o.page.evaluate(() => document.getElementById('vrule')?.scrollIntoView({ block: 'center' }));
@@ -169,7 +169,7 @@ test('Cài đặt dòng họ › Biểu quyết: the owner changes who may vote 
   } finally { await o.ctx.close(); }
   const a = await pageAs(ADMIN, 'light');
   try {
-    await a.page.goto(`${base}/#/${SLUG}/cai-dat-dong-ho`);
+    await a.page.goto(`${base}/#/${SLUG}/cai-dat-dong-ho?tab=nang-cao`);
     await a.page.waitForSelector('input[name="vrule"]', { timeout: 20000 });
     assert.equal(await a.page.locator('input[name="vrule"]:disabled').count(), 3, 'an admin cannot change it');
   } finally { await a.ctx.close(); }

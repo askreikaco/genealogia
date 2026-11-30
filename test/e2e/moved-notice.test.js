@@ -70,7 +70,7 @@ test('no banner on a tree that has not moved', { skip }, async () => {
 test('settings: a manager gets the move form (and no hidden controls); a member gets no card', { skip }, async () => {
   const browser = await launch();
   try {
-    const owner = await openAs(browser, 'owner', 'cai-dat-dong-ho', FAM_UNMOVED);
+    const owner = await openAs(browser, 'owner', 'cai-dat-dong-ho?tab=nang-cao', FAM_UNMOVED);
     await owner.page.locator('#moved-form').waitFor({ timeout: 8000 });
     assert.equal(await owner.page.locator('#moved-form input[name=url]').count(), 1);
     // the card's own controls are all visible (the page's other owner-only controls are not this card's business)
@@ -90,7 +90,7 @@ test('settings: a manager gets the move form (and no hidden controls); a member 
     assert.equal(owner.writes.filter((w) => w.includes('/moved')).length, 0, 'nothing sent to /moved before the confirm');
     await owner.ctx.close();
 
-    const member = await openAs(browser, 'member', 'cai-dat-dong-ho', FAM_UNMOVED);
+    const member = await openAs(browser, 'member', 'cai-dat-dong-ho?tab=nang-cao', FAM_UNMOVED);
     await member.page.waitForFunction(() => /Cài đặt dòng họ/.test(document.body.innerText), null, { timeout: 8000 });
     await member.page.waitForTimeout(300);
     assert.equal(await member.page.locator('#moved-form').count(), 0, 'a member has no move form');
@@ -102,7 +102,7 @@ test('settings: a manager gets the move form (and no hidden controls); a member 
 test('settings for a moved tree: the manager sees the notice and the undo', { skip }, async () => {
   const browser = await launch();
   try {
-    const owner = await openAs(browser, 'owner', 'cai-dat-dong-ho', FAM);
+    const owner = await openAs(browser, 'owner', 'cai-dat-dong-ho?tab=nang-cao', FAM);
     await owner.page.locator('#moved-undo').waitFor({ timeout: 8000 });
     assert.equal(await owner.page.locator('#moved-form').count(), 0);
     assert.match(await owner.page.locator('.dzone').first().innerText(), new RegExp(MSG.card));
