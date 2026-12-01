@@ -83,7 +83,7 @@ test('passkey: add from Cách đăng nhập, sign out, sign in with it (no email
     assert.ok(rows[0].label, 'a device label was stored');
     await openSub(page, 'tai-khoan/dang-nhap');
     assert.match(await page.textContent('.acc-root'), /không cần mật khẩu/, 'the one plain line about passkeys');
-    await page.waitForSelector('.toast', { state: 'hidden', timeout: 10000 }); // the toast has gone
+    await page.waitForSelector('.toast, .rds-toast', { state: 'hidden', timeout: 10000 }); // the toast has gone
     await page.mouse.move(0, 0);
     await shot(page, 'passkey-cach-dang-nhap-390-dark.png');
 
@@ -93,7 +93,7 @@ test('passkey: add from Cách đăng nhập, sign out, sign in with it (no email
     await page.waitForSelector('[data-acct="in"]');
     await page.click('[data-acct="in"]');
     await page.waitForSelector('.pk-login:not([hidden])');
-    await page.waitForSelector('.toast', { state: 'hidden', timeout: 10000 });
+    await page.waitForSelector('.toast, .rds-toast', { state: 'hidden', timeout: 10000 });
     await shot(page, 'passkey-login-dialog-390-dark.png');
     // the dialog reloads the page once the passkey is accepted
     await Promise.all([page.waitForEvent('load', { timeout: 15000 }), page.click('[data-pk-login]')]);

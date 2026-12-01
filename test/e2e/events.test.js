@@ -86,7 +86,7 @@ const lifeTab = async (page) => {
   await page.waitForFunction(() => document.querySelector('#tl-body') || /chỉ thành viên xem được/.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 20000 });
 };
 // A toast sits above the bottom nav and hides text while it shows: the screenshot waits until it is gone.
-const shot = async (page, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {}); await page.screenshot({ path: path.join(SHOT, name), fullPage: false }); } };
+const shot = async (page, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {}); await page.screenshot({ path: path.join(SHOT, name), fullPage: false }); } };
 
 test('a guest sees no events of a living person, and a suggestion for one is refused', { skip }, async () => {
   const { ctx, page, errs } = await newPage(390, 'light', false);

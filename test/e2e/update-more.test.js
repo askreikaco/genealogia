@@ -182,8 +182,8 @@ test('Thêm: every row sits in a group card; the account block is last; the vers
       assert.ok(acct.y > appGroup.y + appGroup.height, `${role}: the account block comes after the Ứng dụng group`);
       assert.match(await page.textContent('#chkupd'), /Phiên bản dev.*Kiểm tra cập nhật/);
       await page.click('#chkupd');
-      await page.waitForSelector('.toast:not([hidden])', { timeout: 5000 });
-      assert.match(await page.textContent('.toast'), /Đã là bản mới nhất/);
+      await page.waitForSelector('.toast:not([hidden]), .rds-toast', { timeout: 5000 });
+      assert.match(await page.textContent('.toast, .rds-toast'), /Đã là bản mới nhất/);
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `more-${role}-390.png`), fullPage: true });
       assert.deepStrictEqual(errors, []);
       await ctx.close();

@@ -46,7 +46,7 @@ function placeMenu(menu, trigger) {
 export function menuController(doc = document, { onSelect } = {}) {
   let open = null; // { menu, trigger }
 
-  const items = (menu) => [...menu.querySelectorAll('[role="menuitem"]:not([disabled])')];
+  const items = (menu) => [...menu.querySelectorAll('[role^="menuitem"]:not([disabled])')];
 
   function close({ focus = false } = {}) {
     if (!open) return;
@@ -86,9 +86,19 @@ export function menuController(doc = document, { onSelect } = {}) {
       close({ focus: true });
       return;
     }
+    if (open.menu.getAttribute('role') !== 'menu') return; // toggletip: no items to move between
+    if (e.key === 'Tab') {
+      close();
+      return;
+    }
+    const list = items(open.menu);
+    if (!list.length) return;
+    if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      (e.key === 'Home' ? list[0] : list[list.length - 1]).focus({ preventScroll: true });
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const list = items(open.menu);
-      if (!list.length) return;
       e.preventDefault();
       const i = list.indexOf(doc.activeElement);
       const next = e.key === 'ArrowDown' ? (i + 1) % list.length : (i - 1 + list.length) % list.length;
@@ -111,7 +121,7 @@ export function menuController(doc = document, { onSelect } = {}) {
       if (!same) show(trigger);
       return;
     }
-    const item = open && e.target.closest('[role="menuitem"]');
+    const item = open && e.target.closest('[role^="menuitem"]');
     if (item && open.menu.contains(item)) {
       const detail = { menu: open.menu, trigger: open.trigger, item, value: item.getAttribute('data-value') };
       close({ focus: true });
@@ -194,8 +204,15 @@ export function openMenu(anchor, { title, items = [] } = {}) {
       close();
       return;
     }
+    if (e.key === 'Home' || e.key === 'End') {
+      const all = [...el.querySelectorAll('[role^="menuitem"]:not([disabled])')];
+      if (!all.length) return;
+      e.preventDefault();
+      (e.key === 'Home' ? all[0] : all[all.length - 1]).focus({ preventScroll: true });
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const list = [...el.querySelectorAll('[role="menuitem"]:not([disabled])')];
+      const list = [...el.querySelectorAll('[role^="menuitem"]:not([disabled])')];
       if (!list.length) return;
       e.preventDefault();
       const i = list.indexOf(doc.activeElement);
@@ -205,7 +222,7 @@ export function openMenu(anchor, { title, items = [] } = {}) {
   }
 
   function onClick(e) {
-    const btn = e.target.closest('[role="menuitem"]');
+    const btn = e.target.closest('[role^="menuitem"]');
     if (!btn || !el.contains(btn) || btn.disabled) return;
     const item = indexed[Number(btn.getAttribute('data-rds-i'))];
     close({ focus: true });
@@ -217,7 +234,7 @@ export function openMenu(anchor, { title, items = [] } = {}) {
   doc.addEventListener('pointerdown', onOutside, true);
   doc.addEventListener('keydown', onKey, true);
   el.addEventListener('click', onClick);
-  const first = el.querySelector('[role="menuitem"]:not([disabled])');
+  const first = el.querySelector('[role^="menuitem"]:not([disabled])');
   if (first) first.focus({ preventScroll: true });
   return { close: (o) => close(o), el };
 }
@@ -247,6 +264,43 @@ export function openSheet(id, o = {}) {
   return showSheet(document, id, o);
 }
 
+// data-rds-submit: runs the handler (onSubmit: a function, or an object keyed by sheet id). The sheet closes when the
+// handler returns anything but false, and stays open when it returns false or throws (or rejects). A thrown message
+// goes to the sheet's error slot (.rds-sheet-d__error). While the handler runs, the button is busy and disabled.
+function setSheetError(dlg, message) {
+  const slot = dlg.querySelector('.rds-sheet-d__error');
+  if (!slot) return;
+  slot.textContent = message || '';
+  slot.hidden = !message;
+}
+
+function runSubmit(dlg, button, onSubmit) {
+  if (button.getAttribute('aria-busy') === 'true') return;
+  const handler = typeof onSubmit === 'function' ? onSubmit : onSubmit && onSubmit[dlg.id];
+  const name = button.getAttribute('data-rds-submit') || '';
+  setSheetError(dlg, '');
+  button.setAttribute('aria-busy', 'true');
+  button.disabled = true;
+  const done = () => {
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+  };
+  Promise.resolve()
+    .then(() => (handler ? handler({ dialog: dlg, name, button }) : undefined))
+    .then(
+      (result) => {
+        done();
+        if (result === false || !dlg.open) return;
+        dlg.close('confirm');
+      },
+      (err) => {
+        done();
+        if (!dlg.open) return;
+        setSheetError(dlg, (err && err.message) || String(err) || 'Error');
+      },
+    );
+}
+
 /**
  * Sheet behaviour: [data-rds-open="<id>"] opens that sheet; [data-rds-close] (and closeSelector, if given) closes
  * the sheet that holds it; [data-rds-confirm] confirms; a tap on the backdrop closes; Escape closes (browser).
@@ -255,8 +309,10 @@ export function openSheet(id, o = {}) {
  *   onClose?: Record<string, (d: object) => void> }} [o]
  *   closeSelector: extra close markers, e.g. '[data-fpx]', in addition to [data-rds-close].
  *   onClose: per-sheet callbacks by id, used when the sheet is opened by a data-rds-open click or open(id).
+ *   onSubmit: a function, or an object by sheet id, for [data-rds-submit] buttons (see runSubmit). A handler that
+ *   returns false or throws keeps the sheet open; a thrown message shows in the sheet's error slot.
  */
-export function sheetController(doc = document, { onConfirm, closeSelector, onClose = {} } = {}) {
+export function sheetController(doc = document, { onConfirm, closeSelector, onClose = {}, onSubmit } = {}) {
   function onClick(e) {
     const opener = e.target.closest('[data-rds-open]');
     if (opener) {
@@ -267,6 +323,12 @@ export function sheetController(doc = document, { onConfirm, closeSelector, onCl
     }
     const dlg = e.target.closest('dialog.rds-sheet-d');
     if (!dlg) return;
+    const submit = e.target.closest('[data-rds-submit]');
+    if (submit) {
+      e.preventDefault();
+      runSubmit(dlg, submit, onSubmit);
+      return;
+    }
     if (e.target.closest('[data-rds-close]') || (closeSelector && e.target.closest(closeSelector))) dlg.close('cancel');
     else if (e.target.closest('[data-rds-confirm]')) {
       dlg.close('confirm');
@@ -280,5 +342,57 @@ export function sheetController(doc = document, { onConfirm, closeSelector, onCl
       return showSheet(doc, id, { onClose: o.onClose || onClose[id], opener: o.opener });
     },
     destroy: () => doc.removeEventListener('click', onClick),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// tooltipController: tooltip() bubbles show on pointer hover and keyboard focus (CSS does the showing). Escape
+// dismisses the bubble of the focused or hovered trigger (data-rds-dismissed); it returns when the pointer leaves
+// or focus moves to another trigger. One controller per document; destroy() removes the listeners.
+// ---------------------------------------------------------------------------------------------------------------
+export function tooltipController(doc = document) {
+  let hovered = null;
+  const wrapOf = (target) => (target && target.closest ? target.closest('[data-rds-tooltip]') : null);
+
+  function onOver(e) {
+    const wrap = wrapOf(e.target);
+    if (wrap === hovered) return;
+    hovered = wrap;
+    if (wrap) wrap.removeAttribute('data-rds-dismissed');
+  }
+  function onOut(e) {
+    const wrap = wrapOf(e.target);
+    if (!wrap || wrap !== hovered || wrap.contains(e.relatedTarget)) return;
+    hovered = null;
+    wrap.removeAttribute('data-rds-dismissed');
+  }
+  function onFocusIn(e) {
+    const wrap = wrapOf(e.target);
+    if (wrap) wrap.removeAttribute('data-rds-dismissed');
+  }
+  function onFocusOut(e) {
+    const wrap = wrapOf(e.target);
+    if (wrap && !wrap.contains(e.relatedTarget)) wrap.removeAttribute('data-rds-dismissed');
+  }
+  function onKey(e) {
+    if (e.key !== 'Escape') return;
+    const focused = wrapOf(doc.activeElement);
+    const wrap = focused || hovered;
+    if (wrap) wrap.setAttribute('data-rds-dismissed', '');
+  }
+
+  doc.addEventListener('pointerover', onOver);
+  doc.addEventListener('pointerout', onOut);
+  doc.addEventListener('focusin', onFocusIn);
+  doc.addEventListener('focusout', onFocusOut);
+  doc.addEventListener('keydown', onKey);
+  return {
+    destroy() {
+      doc.removeEventListener('pointerover', onOver);
+      doc.removeEventListener('pointerout', onOut);
+      doc.removeEventListener('focusin', onFocusIn);
+      doc.removeEventListener('focusout', onFocusOut);
+      doc.removeEventListener('keydown', onKey);
+    },
   };
 }

@@ -86,7 +86,7 @@ const lifeTab = async (page, id) => {
 const shot = async (page, name, locator = null) => {
   if (!SHOT) return;
   fs.mkdirSync(SHOT, { recursive: true });
-  await page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
   if (locator) await locator.screenshot({ path: path.join(SHOT, name) }); else await page.screenshot({ path: path.join(SHOT, name) });
 };
 

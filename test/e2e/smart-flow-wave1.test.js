@@ -82,7 +82,7 @@ test('Thông tin: one Lưu for the tab, off until something changes, and a save 
     await s.page.fill('#fclan [name=origin_place]', 'Tân Lập');
     assert.equal(await s.page.locator('#fset-bar').isVisible(), true, 'shown once the Chi card changed');
     await save.click();
-    await s.page.waitForFunction(() => /Đã lưu/.test(document.querySelector('.toast')?.textContent || ''));
+    await s.page.waitForFunction(() => /Đã lưu/.test(document.querySelector('.toast, .rds-toast')?.textContent || ''));
     const patches = s.calls.filter((c) => c.method === 'PATCH');
     assert.equal(patches.length, 1, 'only the changed card is saved');
     assert.ok('origin_place' in patches[0].body && !('name' in patches[0].body) && !('origin_surname' in patches[0].body), 'the Chi card alone');
@@ -115,7 +115,7 @@ test('Thông tin: two changed cards make two requests, each card its own, and on
     await s.page.fill('#finfo [name=name]', 'Họ Dương (mới)');
     await s.page.fill('#origin-form [name=origin_surname]', 'Lý Gia');
     await s.page.click('#fset-save');
-    await s.page.waitForFunction(() => /Đã lưu/.test(document.querySelector('.toast')?.textContent || ''));
+    await s.page.waitForFunction(() => /Đã lưu/.test(document.querySelector('.toast, .rds-toast')?.textContent || ''));
     const patches = s.calls.filter((c) => c.method === 'PATCH');
     assert.equal(patches.length, 2);
     assert.ok('name' in patches[0].body && !('origin_surname' in patches[0].body), 'the Thông tin card first');
@@ -165,11 +165,11 @@ test('toast with an action: the action button runs its handler and the toast clo
       window.__xem = 0;
       ui.toast('Đã gửi góp ý', { label: 'Xem', onClick: () => { window.__xem += 1; } });
     });
-    const act = s.page.locator('.toast button', { hasText: 'Xem' });
+    const act = s.page.locator('.rds-toast__action', { hasText: 'Xem' });
     assert.equal(await act.count(), 1, 'one action button in the toast');
     await act.click();
     assert.equal(await s.page.evaluate(() => window.__xem), 1);
-    assert.equal(await s.page.locator('.toast').isHidden(), true);
+    assert.equal(await s.page.locator('.toast, .rds-toast').isHidden(), true);
     await s.ctx.close();
   } finally { await b.close(); }
 });

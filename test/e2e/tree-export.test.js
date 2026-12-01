@@ -107,7 +107,7 @@ test('Tải về: a tall tree is scaled down to 16000 px or less and the viewer 
     assert.ok(w <= 16000 && h <= 16000, `within the 16000 px cap, got ${w}x${h}`);
     assert.ok(w * h <= 16e6, 'within the 16 million pixel canvas limit');
     assert.ok(h < 2 * (600 * 18 + 30), 'scaled below 2x');
-    assert.equal((await page.locator('.toast').textContent()).trim(), VI.too_big, 'the scaled-down notice');
+    assert.equal((await page.locator('.toast, .rds-toast').textContent()).trim(), VI.too_big, 'the scaled-down notice');
     await ctx.close();
   } finally { await b.close(); }
 });

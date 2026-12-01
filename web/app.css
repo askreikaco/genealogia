@@ -240,7 +240,6 @@ main.bookm{padding:0;gap:0;max-width:none}
 
 /* W19 in-law rows are links */
 a.tsp{color:var(--c-text);text-decoration:none}a.tsp:hover{background:var(--c-layer-2)}
-.tag.purple{background:var(--purple-b);color:var(--purple-f)}
 
 /* W18b: page title in the bar at all widths; duplicate heading hidden at all widths */
 .cbar-name{display:none}
@@ -254,12 +253,6 @@ label.radio{display:flex;align-items:center;gap:var(--sp-4);min-height:var(--sz-
 /* W28 follow giỗ */
 .gior{display:flex;align-items:center;border-bottom:1px solid var(--c-border)}.gior .li{flex:1;min-width:0;border-bottom:0}
 .gior .ib{width:var(--sz-field);height:var(--sz-field);min-width:0;padding:0;display:grid;place-items:center;flex:none;color:var(--c-text-2)}.gior .ib[aria-pressed=true]{color:var(--c3)}
-/* Tag kinds (ui.js tag()): .chip is a filter toggle, a Carbon tag used as a button (md, 24 px); its tone (.gray off, .blue on,
-   .on = selected) comes from the tone classes above, so the chip sets no colour. .remove a removable filter (listui.css),
-   .person an editor's person chip, .family a crest and the short family name. */
-.tag.chip{border:0;gap:var(--sp-2);font:inherit;font-size:var(--fs-1);text-decoration:none;cursor:pointer}
-.tag.chip:focus-visible{outline:2px solid var(--c-accent);outline-offset:2px}
-.tag.chip:disabled{opacity:.5;cursor:default}
 a.ntc.soon{display:flex;flex-direction:column;text-decoration:none;color:var(--c-text);flex-basis:100%}
 a.plink{color:inherit;text-decoration:none}a.plink:hover{text-decoration:underline}
 .gior[hidden]{display:none}
@@ -328,7 +321,6 @@ main>:first-child{margin-top:0!important}
 .mcard{margin-bottom:var(--sp-3)}
 .rec{margin-top:var(--sp-5)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 32px);background:var(--c-text);color:var(--c-bg);padding:var(--sp-4) var(--sp-5);font-size:var(--fs-2);z-index:var(--z-toast);box-shadow:0 2px 8px rgba(0,0,0,.25)}
-.toast[hidden]{display:none}
 :where(html:not([data-layout=phone])) .toast{bottom:24px}
 /* one form rhythm (join, suggestion and other dialog forms): 16px between fields,24px before a section or button */
 .form-stack{display:flex;flex-direction:column;gap:var(--sp-5)}
@@ -714,8 +706,6 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .evx{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4);border:1px solid var(--c-border);border-left:3px solid var(--c-accent);background:var(--c-layer);min-width:0}
 .evx-people,.evx-src{display:flex;flex-direction:column;gap:var(--sp-2)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}
-.tag.person{height:auto;min-height:32px;gap:var(--sp-2);padding:0 var(--sp-2) 0 var(--sp-3);border-radius:var(--r-round);background:var(--c-layer-2);color:var(--c-text);font-size:var(--fs-2)}
-.tag-x{appearance:none;border:0;background:none;color:var(--c-text-2);font-size:var(--fs-3);cursor:pointer;min-width:24px;min-height:24px}
 .pk-res{display:flex;flex-direction:column}
 .pk-opt{appearance:none;text-align:left;border:0;background:none;padding:var(--sp-2) var(--sp-3);min-height:40px;font:inherit;font-size:var(--fs-2);cursor:pointer;border-bottom:1px solid var(--c-border)}
 .srow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--sz-field-min)),1fr));gap:var(--sp-3);align-items:end;margin-bottom:var(--sp-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);border:1px solid var(--c-border);border-radius:var(--r-0);background:var(--c-layer)}.srow-h{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}.srow-h .srow-t{flex:1;min-width:0}.src-add{align-self:flex-start}
@@ -890,7 +880,6 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .dp-cmp .dp-err{color:var(--c-danger);margin-top:var(--sp-3)}
 #dpfoot{display:flex;justify-content:flex-end;padding:var(--sp-5) 0 0}
 
-.mt-why .tag{margin-right:var(--sp-2)}
 
 /* #13 sex cue (variant A): a shape in the sex colour next to the name; colour is never the only signal */
 .sx{display:inline-block;width:9px;height:9px;flex:none;margin-left:var(--sp-3);border:1.5px solid currentColor;vertical-align:1px}
@@ -929,7 +918,6 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .clan-priv{margin:var(--sp-2) 0 0;padding:var(--sp-3);border:1px dashed var(--c-border-strong);color:var(--c-text-2);font-size:var(--fs-2)}
 .clan-note{margin:var(--sp-3) 0 0}
 .clan-qg{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-4)} /* Quốc gia chips: the shared .tag.chip */
-.clan-qg .tag.chip.on .sub{color:inherit;opacity:.8} /* count stays readable on the selected chip */
 .clan-pg{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-top:var(--sp-5)}
 .xlinks .clan-in{justify-self:start;display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-3);color:var(--c-accent);font-size:var(--fs-2)}
 
