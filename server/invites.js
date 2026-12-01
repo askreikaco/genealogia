@@ -73,7 +73,6 @@ async function redeemInvite(db, token, { email, name, now = Date.now() }) {
         values ($1, $2, $3, 'active', 'Liên kết mời', now(), $4)`, [e, String(name || e).slice(0, 200), inv.role, inv.family_id]);
     }
     await c.query('update family_invites set uses = uses + 1 where id = $1', [inv.id]);
-    // TODO(#210): record the consent as via 'invite' in pledge_audit once #210 lands (no pledge_audit table on master yet).
     return { ok: true, already: false, ...base };
   });
 }

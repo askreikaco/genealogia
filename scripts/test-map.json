@@ -195,6 +195,34 @@
         "test/e2e/gov-g1.test.js"
       ]
     },
+    "pledge-consent": {
+      "paths": [
+        "web/js/pledge.js",
+        "web/js/ui.js",
+        "web/js/gov-vi.js",
+        "web/js/app.js",
+        "web/js/account.js",
+        "web/js/relui.js",
+        "web/js/store.js",
+        "web/js/gov-g2.js",
+        "web/js/gov-g3.js",
+        "server/server.js",
+        "server/gov-routes.js",
+        "server/migrations/060_pledge_audit.sql",
+        "server/migrations/061_pledge_at_creation.sql",
+        "server/test/gov-g1-api.test.js",
+        "test/e2e/_pledge.js",
+        "test/e2e/pledge-global.test.js",
+        "test/e2e/pledge-surfaces.test.js"
+      ],
+      "e2e": [
+        "test/e2e/pledge-global.test.js",
+        "test/e2e/pledge-surfaces.test.js",
+        "test/e2e/gov-g1.test.js",
+        "test/e2e/gov-polish.test.js",
+        "test/e2e/no-touching.test.js"
+      ]
+    },
     "governance-g1": {
       "paths": [
         "server/gov-routes.js",

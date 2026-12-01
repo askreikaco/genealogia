@@ -14,7 +14,6 @@ import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoT
 import { moreFold } from './ui.js';
 import { FORMS_VI } from './forms-vi.js';
 import { GOV_VI as GOVV } from './gov-vi.js'; // G1: Lý do / nguồn
-import { ensurePledge, pledgedFlag, retryOn428 } from './pledge.js';
 
 const cache = new WeakMap();
 // The partners of a person (ids, in order) as the viewer sees them.
@@ -235,7 +234,7 @@ async function postRel(family, body) {
   return j;
 }
 async function postSuggest(family, personId, rel, name, reason) {
-  const r = await retryOn428(() => fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family, person_id: personId, changes: { _rel: rel }, by_name: name || '', reason, pledged: pledgedFlag() }) }));
+  const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family, person_id: personId, changes: { _rel: rel }, by_name: name || '', reason }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   if (j.id && j.receipt) S.addReceipt(j.id, j.receipt);
@@ -334,7 +333,7 @@ function openAdd(M, anchorId, preset = null, start = null) {
     }
     if (t.matches('[data-next]')) { st.step = 3; st.kind = null; return draw(d); }
     if (t.matches('[data-save]')) {
-      try { if (!(await ensurePledge())) return; await saveAdd(M, anchorId, st, d); } catch (x) { err(d, x.message); }
+      try { await saveAdd(M, anchorId, st, d); } catch (x) { err(d, x.message); }
     }
   });
   return d;

@@ -458,6 +458,7 @@ const storySummary = (r) => ({ kind: r.kind, title: r.title || '' });
 async function ensureAccount(c, plan) {
   if (plan.action === 'exists') return plan.id;
   const { rows } = await c.query('insert into accounts (name) values ($1) returning id', [REF_NAME]);
+  await c.query("insert into pledge_audit (account_id, note) values ($1, 'đồng ý cam kết qua system')", [rows[0].id]); // G1: consent with the account
   await c.query("insert into identities (account_id, type, value_norm, verified_at, is_primary) values ($1, 'email', $2, now(), true)", [rows[0].id, REF_EMAIL]);
   return rows[0].id;
 }

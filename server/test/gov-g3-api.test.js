@@ -195,9 +195,6 @@ test('claim threads: the claimant and the objectors take part without membership
   assert.equal(mine.claim_threads[0].id, tid, 'the claimant sees the thread in the list');
   assert.equal((await call('POST', `/api/threads/${tid}/mediators?family=${FAM}`, { emails: [M.med3] }, ck.cl)).status, 403, 'a claimant who is not a manager cannot invite');
   assert.equal((await call('POST', `/api/threads/${tid}/mediators?family=${FAM}`, { emails: [M.med3] }, ck.mgr)).status, 409, 'a manager gets past the rule: volunteers only');
-  // G1 on the community writes: a signed-in member who has not agreed is held (428) until the pledge is given
-  const held = await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Chưa cam kết.' }, ck.nop);
-  assert.equal(held.status, 428); assert.equal(held.json.error, 'Cần đồng ý cam kết đóng góp trước.');
-  assert.equal((await call('POST', '/api/me/pledge', {}, ck.nop)).status, 200);
-  assert.equal((await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Đã cam kết.' }, ck.nop)).status, 200, 'after the pledge');
+  // G1: no write is gated; the Honor Code is given with the account (never held)
+  assert.equal((await call('POST', `/api/threads/${tid}/comments?family=${FAM}`, { body: 'Đã cam kết.' }, ck.nop)).status, 200, 'a member writes without a gate');
 });
