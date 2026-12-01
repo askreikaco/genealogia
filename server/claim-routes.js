@@ -7,6 +7,7 @@
 // 'person' (GET/POST /api/persons/:id/claim...). A granted profile claim makes the claimant a person manager.
 // Also: the app-admin review screen reads pending join links (person_links) for app admins.
 'use strict';
+const { famPath } = require('./fam-url');
 const CR = require('./claim-rules');
 const ENG = require('./claim-engine');
 const PM = require('./person-managers');
@@ -35,7 +36,7 @@ function mount(app, d) {
     return { name: String(f.name || 'tep').slice(0, 120), type: String(f.type || ''), bytes: buf.length, buf };
   };
   const loadClaim = async (q, id) => ENG.normRow((await q.query(`select ${ENG.SELECT_CLAIM} from tree_claims where id = $1`, [id])).rows[0]) || null;
-  const familyRow = async (id) => (await pool.query('select id, slug, name, visibility, read_only, orphaned_at from families where id = $1', [id])).rows[0];
+  const familyRow = async (id) => (await pool.query('select id, uid, slug, name, visibility, read_only, orphaned_at from families where id = $1', [id])).rows[0];
   const sendFile = (res, f) => res.set('cache-control', 'no-store').set('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`).type(f.mime).send(f.data);
 
   // Active owners of a tree with their death / activity facts, then the tree state (claim-rules.treeState).
@@ -122,7 +123,7 @@ function mount(app, d) {
       await client.query('commit');
       if (st.state === 'abandoned') {
         const owners = await eng.ownerMails(pool, f.id, '');
-        const m = T.treeClaimOpened({ family: f.name, claimant: who_, abandoned: true, until, url: `${publicUrl()}/#/${f.slug}/tree` });
+        const m = T.treeClaimOpened({ family: f.name, claimant: who_, abandoned: true, until, url: famPath(publicUrl(), f, 'tree') });
         for (const o of owners) {
           await pool.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [o, f.id, 'claim', m.subject]);
           await mail.send(pool, { familyId: f.id, kind: 'tree_claim', to: o, subject: m.subject, html: m.html, text: m.text }).catch(() => {});

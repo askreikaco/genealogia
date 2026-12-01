@@ -27,6 +27,8 @@ const SHELL = [
   '/manifest.webmanifest',
   '/icon.svg',
   '/js/app.js',
+  '/js/slug-core.js',
+  '/js/slug-vi.js',
   '/js/export-vi.js',
   '/js/package.js',
   '/js/package-vi.js',

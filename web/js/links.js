@@ -4,6 +4,7 @@
 // profile simply shows no link line. Owner/admin of both trees -> accepted at once; otherwise pending for the other tree.
 // A tree with no owner or admin: the link has a 30-day public notice on both profiles; members of either tree may object
 // (the objection sheet below); with no objection it is accepted by the server when the notice ends. Copy: links-vi.js.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toast, sheet, section } from './ui.js';
 import { personItem } from './person-item.js';
@@ -14,7 +15,7 @@ const cache = new Map(); // family -> { at, items, byPerson: Map(personId -> lin
 const loading = new Map();
 let onChange = () => {};
 export const setOnChange = (fn) => { onChange = fn; };
-const href = (fam, id) => `#${fam === 'duong' ? '' : '/' + fam + '/'}person/${encodeURIComponent(id)}`;
+const href = (fam, id) => famHash(fam, `person/${encodeURIComponent(id)}`);
 
 async function getJson(url, opts) {
   const r = await fetch(url, { cache: 'no-store', ...opts });
@@ -48,7 +49,7 @@ export function upLinkOf(fam, rootIds) {
 }
 // Accepted links of a person to a tree where that person has no parent (a root there): "↓ Cây X".
 export const downLinksOf = (fam, personId) => linksOf(fam, personId).filter((l) => l.status === 'accepted' && l.other_has_parents === false);
-export const treeHref = (fam, id) => `#${fam === 'duong' ? '' : '/' + fam + '/'}tree/@${encodeURIComponent(id)}`;
+export const treeHref = (fam, id) => famHash(fam, `tree/@${encodeURIComponent(id)}`);
 export const pendingIncoming = (fam) => (cache.get(fam)?.items || []).filter((l) => l.status === 'pending' && l.can_decide);
 
 const dateVn = (iso) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });

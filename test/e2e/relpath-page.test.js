@@ -90,7 +90,7 @@ async function openAndPick(page, b) {
   // "Quan hệ với…" is in the profile's ⋯ menu (not the Quan hệ card any more)
   await page.locator('button[data-menu="F"][data-menu-ctx="prof"]').click({ timeout: 20000 });
   await page.getByText(VI.button, { exact: true }).click({ timeout: 20000 });
-  await page.waitForFunction(() => location.hash.startsWith('#relpath/F'), null, { timeout: 20000 });
+  await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/relpath\/F/.test(location.hash), null, { timeout: 20000 });
   await page.locator('#rpq').fill(PERSONS[b][0]);
   await page.locator(`[data-pick="${b}"]`).click();
   await page.waitForFunction((x) => location.hash.includes('?b=' + x), b, { timeout: 20000 });
@@ -150,7 +150,7 @@ test('no path and same person show their messages; swap reverses the pair', { sk
     await page.goto(`${base}/#relpath/F?b=C`);
     await page.locator('#rpswap').waitFor({ timeout: 20000 });
     await page.locator('#rpswap').click();
-    await page.waitForFunction(() => location.hash.includes('relpath/C?b=F'), null, { timeout: 20000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/relpath\/C\?b=F/.test(location.hash), null, { timeout: 20000 });
   } finally { await ctx.close(); }
 });
 

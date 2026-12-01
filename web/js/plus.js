@@ -1,5 +1,6 @@
 // "+" for everyone: the shared pieces of the góp ý flows that guests and signed-in non-members use (stories, relations,
 // Tư liệu). The member flows are unchanged; a non-member's "+" sends a suggestion that family members review.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toolbar, addBtn, fsheet } from './ui.js';
 import { PLUS_VI } from './plus-vi.js';
@@ -14,7 +15,7 @@ export const gopYNote = (joinHref) => `<p class="sub">${esc(PLUS_VI.note_member)
 // The join page's hash for a family (the same link the app's own "Tham gia" uses).
 // Members (who review and may edit) versus everyone else (who suggest).
 export const isMemberRole = (r) => ['owner', 'admin', 'curator', 'editor', 'member'].includes(r);
-export const joinHrefOf = (fam) => `#${fam && fam !== 'duong' ? '/' + fam + '/' : ''}join`;
+export const joinHrefOf = (fam) => (fam ? famHash(fam, 'join') : '#join');
 
 // Tư liệu toolbar: search · Bộ lọc · "+" (the add sheet with two actions).
 export const srcBarHtml = (f) => toolbar({ id: 'srq', ph: PLUS_VI.src_ph, val: f.q, active: (f.src ? 0 : 1) + (f.photo ? 0 : 1), add: addBtn('data-src-add', PLUS_VI.add_title) });

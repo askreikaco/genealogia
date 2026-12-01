@@ -71,7 +71,7 @@ let srcA; let srcB; let otherFamSource;
 test('the migration applies twice without error (idempotent)', { skip }, async () => {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'migrations', '041_sources.sql'), 'utf8');
   await pool.query(sql); await pool.query(sql);
-  const { rows } = await pool.query("select count(*)::int as n from information_schema.columns where table_name = 'sources' and column_name = 'deleted_at'");
+  const { rows } = await pool.query("select count(*)::int as n from information_schema.columns where table_name = 'sources' and column_name = 'deleted_at' and table_schema = current_schema()");
   assert.equal(rows[0].n, 1);
 });
 

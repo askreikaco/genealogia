@@ -183,7 +183,7 @@ test('expired: the message and Xin tham gia, linked through the family link help
     await s.page.reload();
     await s.page.waitForSelector('text=Liên kết mời không dùng được', { timeout: 15000 });
     assert.match(await s.page.textContent('main'), /Liên kết mời đã hết hạn hoặc bị thu hồi — xin ban quản trị gửi liên kết mới\./);
-    assert.equal(await s.page.getAttribute('a:has-text("Xin tham gia")', 'href'), '#join', 'the family on screen: no prefix');
+    assert.match(await s.page.getAttribute('a:has-text("Xin tham gia")', 'href'), /^#\/t\/[0-9a-f]{12}\/join$/, 'the family on screen: permanent address');
     assert.equal(await noOverflow(s.page), true);
     await shot(s.page, 'invite-expired-390.png');
     await s.page.setViewportSize({ width: 1600, height: 900 });

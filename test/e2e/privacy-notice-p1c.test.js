@@ -14,7 +14,7 @@ const HIDDEN_ROW = { id: 'PH2', deleted: false, v: 1, data: { name: '', hidden_l
 const PA = { id: 'PA', deleted: false, v: 1, data: { gen: 1, sex: 'm', name: 'Tổ Thử Một', born: '1900', died: '1970' } };
 const WITH_HIDDEN = [PA, LIVE, HIDDEN_ROW];
 const NO_HIDDEN = [PA, { id: 'PB', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: 'Bà Thử Hai', born: '1930', parent: 'PA' } }];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', visibility: 'public' };
 const GUEST = { editor: null, role: 'guest', status: null, person_id: null, email: null, name: null, google: true, roles: {} };
 const SIGNED_OUT_NON_MEMBER = { ...GUEST, email: 'x@test.local', name: 'Khách' };
 const MEMBER = { ...GUEST, role: 'member', status: 'active', email: 'm@test.local', name: 'Thành viên', roles: { duong: 'member' } };
@@ -92,7 +92,7 @@ test('a signed-in non-member sees the notice, and its CTA opens the join request
     const n = await s.page.evaluate(() => document.querySelector('#pnote a.pnote-cta')?.textContent.trim());
     assert.equal(n, NOTE.cta);
     const href = await s.page.evaluate(() => document.querySelector('#pnote a.pnote-cta').getAttribute('href'));
-    assert.equal(href, '#join', 'signed in: the join request for this family');
+    assert.equal(href, '#/t/0123abcd1234/join', 'signed in: the join request for this family');
     await s.page.click('#pnote a.pnote-cta');
     await s.page.waitForTimeout(400);
     assert.match(await s.page.evaluate(() => location.hash), /join$/);

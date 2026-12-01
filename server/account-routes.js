@@ -62,7 +62,7 @@ function mount(app, d) {
     const totp = await TF.statusOf(pool, c.aid);
     const { rows: sess } = await pool.query('select id, label, ip_prefix, created_at, last_seen_at from sessions where account_id = $1 and revoked_at is null order by last_seen_at desc limit 50', [c.aid]);
     const { rows: ev } = await pool.query('select kind, detail, ip_prefix, ua, at from account_events where account_id = $1 order by at desc limit 20', [c.aid]);
-    const { rows: fam } = await pool.query(`select distinct on (f.id) f.id, f.slug, f.name, m.role from members m join families f on f.id = m.family_id
+    const { rows: fam } = await pool.query(`select distinct on (f.id) f.id, f.uid, f.slug, f.name, m.role from members m join families f on f.id = m.family_id
       where m.status = 'active' and (m.account_id = $1 or m.email = any($2)) order by f.id, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], m.role)`, [c.aid, emails]);
     res.json({
       id: acct.id, name: acct.name || c.acc.name || '', created_at: acct.created_at,
@@ -74,7 +74,7 @@ function mount(app, d) {
       passkeys: pks.map((p) => ({ id: String(p.id), label: p.label || 'Passkey', created_at: p.created_at, last_used_at: p.last_used_at })),
       sessions: sess.map((r) => ({ id: handle(r.id), label: r.label, ip: r.ip_prefix, created_at: r.created_at, last_seen_at: r.last_seen_at, current: r.id === c.sid })),
       events: ev.map((r) => ({ kind: r.kind, detail: r.detail, at: r.at, device: r.ua, ip: r.ip_prefix })),
-      families: fam.map((r) => ({ slug: r.slug, name: r.name, role: r.role })),
+      families: fam.map((r) => ({ id: r.id, short_uid: require('./fam-url').shortUid(r.uid), slug: r.slug, name: r.name, role: r.role })),
       // later phases, shown as "Sắp có" on the page; P2b: owners/admins will need a passkey or an authenticator app
       soon: { phone: true, apple: true, zalo: true, facebook: true },
     });

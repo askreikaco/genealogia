@@ -1,6 +1,7 @@
 // Family package (.giapha.zip) in the app: the download card on Tải về, and the import page (pick a file, dry-run
 // summary, then confirm). The server does the work (server/package-routes.js); this file only shows what it says.
 // Copy: package-vi.js. The confirm button is drawn only after a clean dry run, so nothing can be imported before it.
+import { famHash } from './store.js';
 import { PKG_VI } from './package-vi.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -62,7 +63,7 @@ export function importPage({ main, toast }) {
       const id = out.family?.id || '';
       res.innerHTML = `<section class="card" role="status"><h2>${esc(PKG_VI.import_done)}</h2>
         <p><strong>${esc(out.family?.name || '')}</strong></p>
-        <p><a class="btn" href="#/${encodeURIComponent(id)}/tree">${esc(PKG_VI.import_open)}</a></p></section>`;
+        <p><a class="btn" href="${famHash(id, 'tree')}">${esc(PKG_VI.import_open)}</a></p></section>`;
     } catch (e) {
       go.disabled = false;
       toast(e.message || PKG_VI.import_failed);

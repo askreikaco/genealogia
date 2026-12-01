@@ -13,7 +13,7 @@ const { skip, launch, startWeb, SHOTS } = require('./_e2e-harness');
 const P = (id, data) => ({ id, deleted: false, v: 1, data: { gen: 1, ...data } });
 const PERSONS = [P('PR', { name: 'Ông Tổ', sex: 'm', gen: 5, thu: '1', order: 0 }), P('PA', { name: 'Dương Văn Cha', sex: 'm', gen: 6, thu: '1', parent: 'PR', order: 1, born: '1925' }),
   P('PB', { name: 'Dương Thị Hai', sex: 'f', gen: 6, thu: '2', parent: 'PR', order: 2, born: '1928' })];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', visibility: 'public' };
 const mineSug = (id, status, extra = {}) => ({ id, status, person_id: 'PA', is_new: false, person_name: 'Dương Văn Cha', changes: { job: 'Thợ may' },
   note: 'Góp ý thử', by_name: 'Khách', by_contact: '', created_at: '2026-11-20T08:00:00.000Z', reviewed_by: null, reviewed_at: null, reason: null, ...extra });
 const rv = (id, person, name, changes, by = 'Khách') => ({ id, status: 'pending', person_id: person, is_new: false, person_name: name,
@@ -56,7 +56,7 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
   try {
     for (const scheme of ['light', 'dark']) {
       const { ctx, page, errors } = await open(b, { role: 'admin', hash: 'gop-y', scheme });
-      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=review$/);
+      await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=review$/);
       // a sync may redraw the page once after the first paint: wait until the list is drawn and stays drawn
       await page.waitForFunction(() => document.querySelectorAll('#rlist .rv').length === 3 && document.querySelector('#rlist .rv-ph'));
       await page.waitForTimeout(400);
@@ -92,7 +92,7 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
       await page.click('#rlist .rv[data-ids="102"] [data-rvx]');
       await shot(page, `gopy-review-390-${scheme}.png`);
       await tabs.nth(1).click();
-      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
+      await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
       const longCard = page.locator('.mcard[data-mid="7"]');
       assert.equal(await longCard.locator('.rv-note.rv-clamp').count(), 1, 'Của tôi: long note clamped');
@@ -150,7 +150,7 @@ test('reviewer with nothing waiting: #gop-y opens Của tôi', { skip }, async (
   const b = await launch();
   try {
     const { ctx, page, errors } = await open(b, { role: 'owner', hash: 'gop-y', items: [] });
-    await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
+    await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=mine$/);
     assert.equal((await page.locator('.gopy-tabs [role=tab]').nth(0).textContent()).trim(), 'Cần duyệt');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
@@ -162,7 +162,7 @@ test('member: only Của tôi, no tabs; old #review link goes to #mine; Thêm D�
   try {
     for (const hash of ['review', 'gop-y', 'mine']) {
       const { ctx, page, errors } = await open(b, { role: 'member', hash });
-      await page.waitForURL(/#(\/duong\/)?gop-y\?tab=mine$/);
+      await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
       assert.equal(await page.locator('.gopy-tabs').count(), 0, 'no tabs for a member');
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Góp ý');

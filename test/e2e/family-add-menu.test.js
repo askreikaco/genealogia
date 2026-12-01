@@ -124,8 +124,10 @@ test('Esc and an outside tap close the sheet, at 390 and at 1600', { skip }, asy
 
 // Row menu (⋯) on "Dòng họ của bạn": per role items, the visibility switch saves through PATCH and the tag follows,
 // a member sees no settings items, and the row link still opens the tree. The mock keeps the families in memory.
+// the permanent short uid of each fixture family (the server sends it; the page links carry it)
+const SHORTS = { duong: '0123abcd1234', 'kha-ben': 'abcdef012345' };
 function famRec(id, slug, name, extra = {}) {
-  return { id, slug, name, han: '', visibility: 'public', has_emblem: false, people: 3, ...extra };
+  return { id, slug, name, han: '', visibility: 'public', has_emblem: false, people: 3, short_uid: SHORTS[id] || null, ...extra };
 }
 async function openRows(browser, state, hash = '/tat-ca/tree') {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'light' });
@@ -173,7 +175,7 @@ test('row ⋯ menu: owner gets the settings tabs and the visibility switch; the 
     await more.click();
     assert.deepEqual(await menuItems(page), ['Mở cây', 'Sửa thông tin', 'Quyền riêng tư', 'Ai thấy: Công khai']);
     await page.getByRole('menuitem', { name: 'Sửa thông tin' }).click();
-    await page.waitForFunction(() => location.hash === '#/duong/cai-dat-dong-ho?tab=thong-tin', null, { timeout: 5000 });
+    await page.waitForFunction(() => location.hash === '#/t/0123abcd1234/cai-dat-dong-ho?tab=thong-tin', null, { timeout: 5000 });
     await page.goBack();
     await page.waitForSelector('#flist .cay-h', { timeout: 10000 });
     const again = rowOf(page, 'Họ Dương');
@@ -213,7 +215,7 @@ test('row ⋯ menu: a member sees only Mở cây; a follower who is no member se
     assert.deepEqual(await menuItems(page), ['Mở cây', 'Bỏ theo dõi']);
     await page.keyboard.press('Escape');
     await member.locator('a.calm').click();
-    await page.waitForFunction(() => location.hash === '#/kha-ben/tree', null, { timeout: 5000 });
+    await page.waitForFunction(() => location.hash === '#/t/abcdef012345/tree', null, { timeout: 5000 });
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }

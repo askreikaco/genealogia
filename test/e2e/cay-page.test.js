@@ -109,7 +109,7 @@ test('old #tim-dong-ho redirects to the all-families tree; sections, search, pre
     await page.waitForFunction(() => document.querySelectorAll('#flist .cay-item').length >= 3, null, { timeout: 10000 });
     assert.equal(await page.locator('#flist a[href="#lap-gia-pha"]').count(), 1);
     await rows(page, 'Khám phá').first().click();
-    await page.waitForFunction(() => /#\/cay-[a-z-]+\/tree$/.test(location.hash), null, { timeout: 10000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tree$/.test(location.hash), null, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
   for (const [scheme, name] of [['light', 'cay-guest-390-light.png'], ['dark', 'cay-guest-390-dark.png']]) {
@@ -147,7 +147,8 @@ test('a member: "Dòng họ của bạn" row opens the tree; Theo dõi on a prev
       await shot(light.page, 'cay-member-390-light.png');
     } finally { await light.ctx.close(); }
     await rows(page, 'Dòng họ của bạn').filter({ hasText: 'Kha Bến' }).click();
-    await page.waitForFunction((h) => location.hash === h, `#/${KB}/tree`, { timeout: 10000 });
+    const kbShort = String((await pool.query('select uid from families where id = $1', [KB])).rows[0].uid).replace(/-/g, '').slice(0, 12);
+    await page.waitForFunction((h) => location.hash === h, `#/t/${kbShort}/tree`, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });

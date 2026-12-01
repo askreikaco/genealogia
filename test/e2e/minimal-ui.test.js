@@ -20,7 +20,7 @@ const PERSONS = [
   P('PA', { name: 'Dương Văn Cha', sex: 'm', gen: 6, thu: '1', parent: 'PR', order: 1, born: '1925' }),
   P('K1', { name: 'Dương Văn Một', sex: 'm', gen: 7, thu: '1', parent: 'PA', order: 2, born: '1950', verify: 'Thiếu thông tin' }),
 ];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊', visibility: 'public', has_emblem: false };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', han: '楊', visibility: 'public', has_emblem: false };
 
 let base; let srv;
 test.before(async () => {
@@ -65,7 +65,7 @@ test('Cài đặt dòng họ: the succession block is on its own sub-page; one c
     const t = await mainText(o.page);
     for (const gone of ['Người được ủy thác', 'Báo tin Chủ họ đã khuất', 'Thời hạn không đăng nhập', 'Tôi vẫn giữ quyền']) assert.ok(!t.includes(gone), `"${gone}" is not on Cài đặt dòng họ`);
     assert.equal(await o.page.locator('#succ-settings').count(), 0, 'no succession block on the settings page');
-    const row = o.page.locator('a.calm[href="#nguoi-ke-nhiem"]');
+    const row = o.page.locator('a.calm[href="#/t/0123abcd1234/nguoi-ke-nhiem"]');
     assert.equal(await row.count(), 1, 'one calm row to Người kế nhiệm');
     assert.match(await row.innerText(), /Người kế nhiệm[\s\S]*Ủy thác/);
     assert.equal(await o.page.locator('#setdef').count(), 1, 'default-family row present once');
@@ -142,7 +142,7 @@ test('Thành viên & quyền: the role legend is a sub-page; the members page ke
   try {
     const { page, ctx } = await openPage(b, 'owner', '#/duong/members');
     assert.equal(await page.locator('.roles').count(), 0, 'no legend card on the members page');
-    assert.equal(await page.locator('a.calm[href="#vai-tro"]').count(), 1, 'one calm row to Vai trò và quyền');
+    assert.equal(await page.locator('a.calm[href="#/t/0123abcd1234/vai-tro"]').count(), 1, 'one calm row to Vai trò và quyền');
     await ctx.close();
     const s = await openPage(b, 'owner', '#/duong/vai-tro');
     assert.equal((await s.page.locator('#cbtitle').innerText()).trim(), 'Vai trò và quyền');
@@ -216,7 +216,7 @@ test('Thống kê: no coloured tile borders; the generation chart is a sub-page'
     const { page, ctx, errors } = await openPage(b, 'member', '#/duong/stats');
     assert.equal(await page.locator('.kpi').first().evaluate((el) => getComputedStyle(el).borderTopWidth), '0px', 'no tile top border');
     assert.equal(await page.locator('.gbars').count(), 1, 'only the places bars stay on the summary');
-    assert.equal(await page.locator('a.calm[href="#doi-chi"]').count(), 1, 'one row to the chart');
+    assert.equal(await page.locator('a.calm[href="#/t/0123abcd1234/doi-chi"]').count(), 1, 'one row to the chart');
     await ctx.close();
     const s = await openPage(b, 'member', '#/duong/doi-chi');
     assert.equal((await s.page.locator('#cbtitle').innerText()).trim(), 'Theo đời và chi');
@@ -244,7 +244,7 @@ test('Thêm: no "Của tôi" heading; Cài đặt sits in the Ứng dụng group
     const { page, ctx } = await openPage(b, 'member', '#/duong/more');
     const heads = await page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim()));
     assert.ok(!heads.includes('Của tôi'), `headings: ${heads.join(', ')}`);
-    assert.equal(await page.locator('.mg-g a.calm[href="#settings"]').count(), 1, 'Cài đặt is a row in a group card');
+    assert.equal(await page.locator('.mg-g a.calm[href="#/t/0123abcd1234/settings"]').count(), 1, 'Cài đặt is a row in a group card');
     await ctx.close();
   } finally { await b.close(); }
 });

@@ -202,11 +202,14 @@ test('Share: the platform sheet when Web Share exists; otherwise a menu with cop
   const { ctx, page } = await open(390, 844);
   try {
     await page.addInitScript(() => { delete navigator.share; });
+    // the family has a custom URL (its slug differs from its id): the menu offers the custom-URL copy as well as the permanent one
+    await page.route('**/api/families/duong', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'duong', slug: 'ho-duong-phu-my', short_uid: '0123abcd1234', name: 'Họ Dương' }) }));
     await page.goto(base + '/book?inapp=1');
     await page.waitForSelector('.pg .cover');
     await page.click('#bshare');
     await page.waitForSelector('#shdlg[open]');
-    for (const sel of ['#bcopy', '#bprint', '#bembed']) assert.ok(await page.isVisible(sel), sel + ' in the fallback menu');
+    await page.waitForFunction(() => !document.getElementById('bcopy').hidden);
+    for (const sel of ['#bcopy', '#bperm', '#bprint', '#bembed']) assert.ok(await page.isVisible(sel), sel + ' in the fallback menu');
   } finally { await ctx.close(); }
 });
 

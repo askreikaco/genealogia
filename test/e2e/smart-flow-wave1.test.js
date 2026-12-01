@@ -150,7 +150,7 @@ test('Duyệt: an empty list names the next step (ghost button to the people lis
     const next = s.page.locator('#rlist a', { hasText: 'Xem danh sách người' });
     await s.page.waitForTimeout(300);
     assert.equal(await next.count(), 1);
-    assert.match(await next.getAttribute('href'), /#list$/);
+    assert.match(await next.getAttribute('href'), /#\/t\/[^/]+\/list$/);
     assert.match(await next.getAttribute('class'), /rds-btn--ghost/);
     await s.ctx.close();
   } finally { await b.close(); }

@@ -1,6 +1,7 @@
 // Gỡ người by family vote (COUNCIL.md): the chooser (Nhập nhầm, Đề nghị gỡ), the vote card, the page "Biểu quyết"
 // (Thêm › Dòng họ), the banner on a person's page, and the link from Thùng rác. Server: server/decisions.js.
 // Removal is never the default: the chooser asks first, and the vote needs a reason.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toast, calmRow, section } from './ui.js';
 import { choiceRow } from './choice.js';
@@ -107,7 +108,7 @@ export async function openRemoval({ p, fam, onDone }) {
   const d = document.createElement('dialog');
   d.className = 'dlg dcs'; d.setAttribute('aria-labelledby', 'dcs-h');
   const pending = o.decision
-    ? `<p class="dcs-off">Đang có đề nghị gỡ người này. <a href="#/${encodeURIComponent(fam)}/bieu-quyet">Xem trong Biểu quyết</a></p>` : '';
+    ? `<p class="dcs-off">Đang có đề nghị gỡ người này. <a href="${famHash(fam, 'bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
   const quickOpt = o.quick.ok ? `<section class="dcs-opt"><h3>Nhập nhầm</h3><p class="sub">Hồ sơ bạn vừa tạo trong 24 giờ, chưa có quan hệ, sự kiện hay câu chuyện. Vào Thùng rác, hoàn tác được.</p>
         <button type="button" class="btn ter" data-dcs-quick>Nhập nhầm: gỡ ngay</button></section>` : '';
   const voteOpt = `<section class="dcs-opt"><h3>Đề nghị gỡ</h3>${o.quick.ok ? `<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày. Cần 2/3 đồng ý và ít nhất ${Math.min(2, o.voters - 1)} phiếu khác ngoài bạn.</p>` : '<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày: cần 2/3 đồng ý.</p>'}${pending}

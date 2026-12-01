@@ -186,8 +186,10 @@ test('a signed-in account creates a new family: find page, Thêm, the form, then
   await page.locator('#lf-form input[name=fp_name]').fill('Cụ Tổ e2e');
   await page.locator('#lf-form select[name=fp_sex]').selectOption('m');
   await page.getByRole('button', { name: 'Lập gia phả' }).click();
-  await page.waitForFunction(() => /\/tree/.test(location.hash), null, { timeout: 8000 });
-  const slug = /#\/([a-z0-9-]+)\/tree/.exec(await page.evaluate(() => location.hash))?.[1];
+  await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tree/.test(location.hash), null, { timeout: 8000 });
+  // the address is the permanent one (#/t/<short uid>/tree): the family id is the one with that uid
+  const short = /#\/t\/([0-9a-f]{12})\/tree/.exec(await page.evaluate(() => location.hash))?.[1];
+  const slug = short ? (await pool.query("select id from families where left(replace(uid::text, '-', ''), 12) = $1", [short])).rows[0]?.id : null;
   assert.ok(slug, 'landed on the new family tree');
   created.push(slug);
   const row = await pool.query("select role from members where family_id=$1 and email=$2", [slug, EM.creator]);

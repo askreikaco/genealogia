@@ -38,7 +38,7 @@ function syncInline() {
   const a = actAsId();
   if (a && !document.querySelector('.elder-as')) actBanner(a);
   if (!a) document.querySelector('.elder-as')?.remove();
-  if (offerReady && !offerAnswered() && /^#more\b/.test(location.hash) && !document.querySelector('.elder-offer')) passkeyOffer();
+  if (offerReady && !offerAnswered() && /^#(\/(t\/)?[a-z0-9-]+\/)?more\b/.test(location.hash) && !document.querySelector('.elder-offer')) passkeyOffer();
 }
 
 // ---- 1. sign-in: "Cách khác" sheet (code from a relative, or a passkey) ----

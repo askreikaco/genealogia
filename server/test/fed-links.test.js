@@ -259,6 +259,6 @@ test('a copy of a tree takes no link: the copy\'s person cannot propose', { skip
 test('the profile address /p/<uid> redirects to the person page on this server', { skip }, async () => {
   const r = await call(baseB, 'GET', `/p/${B.dead}`);
   assert.equal(r.status, 302, r.text);
-  assert.equal(r.headers.get('location'), `/#/${SLUG_B}/person/${ID.bDead}`);
+  assert.equal(r.headers.get('location'), `/#/t/${(await poolB.query('select uid from families where id=$1', [SLUG_B])).rows[0].uid.replace(/-/g, '').slice(0, 12)}/person/${ID.bDead}`);
   assert.equal((await call(baseB, 'GET', `/p/${crypto.randomUUID()}`)).status, 404);
 });

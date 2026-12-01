@@ -17,8 +17,8 @@ const SHOTS = process.env.GP_SHOT_DIR || '';
 
 const P = (id, data) => ({ id, deleted: false, v: 1, data: { gen: 1, ...data } });
 const FAMS = {
-  duong: { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊', visibility: 'public', place: 'Củ Chi', people: 3, generations: 3 },
-  'dong-a': { id: 'dong-a', slug: 'dong-a', name: 'Họ Nguyễn', han: '阮', visibility: 'public', place: 'Huế', people: 2, generations: 2 },
+  duong: { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', han: '楊', visibility: 'public', place: 'Củ Chi', people: 3, generations: 3 },
+  'dong-a': { id: 'dong-a', slug: 'dong-a', short_uid: 'd0ea0a000001', name: 'Họ Nguyễn', han: '阮', visibility: 'public', place: 'Huế', people: 2, generations: 2 },
   kin: { id: 'kin', slug: 'kin', name: 'Họ Trần', han: '陳', visibility: 'public', place: 'Đà Nẵng', people: 1, generations: 1 },
 };
 const PERSONS = {
@@ -132,7 +132,7 @@ test('phone: Dòng họ filter in the sheet, active tag removes it; person links
     const { ctx, page, errors } = await open(b, { roles: BOTH, width: 390, hash: '/tat-ca/list' });
     await page.waitForFunction(() => document.querySelectorAll('.cards .pi-card').length === 5);
     const href = await page.getAttribute('.cards .pi-card a', 'href');
-    assert.match(href, /^#\/(duong|dong-a)\/person\//);
+    assert.match(href, /^#\/t\/(0123abcd1234|d0ea0a000001)\/person\//);
     await page.click('[data-fp]');
     await page.selectOption('#ffamp', 'dong-a');
     await page.waitForSelector('.ltags .tag.remove');
@@ -174,7 +174,7 @@ test('tree in "Tất cả" is the family list: "Dòng họ của bạn" rows ope
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tree-picker-390.png') });
     assert.equal(await page.locator('#flist .cay-h:has-text("Dòng họ của bạn") + .cay-list a.calm').count(), 2);
     await page.click('#flist .cay-list a.calm:has-text("Nguyễn")');
-    await page.waitForURL(/#\/dong-a\/tree$/);
+    await page.waitForURL(/#\/t\/d0ea0a000001\/tree$/);
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }

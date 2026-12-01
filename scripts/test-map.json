@@ -1,5 +1,34 @@
 {
   "modules": {
+    "family-slug": {
+      "paths": [
+        "server/migrations/064_family_slug_history.sql",
+        "server/server.js",
+        "server/test/family-slug.test.js",
+        "web/js/slug-core.js",
+        "web/js/slug-vi.js",
+        "web/js/app.js",
+        "web/js/store.js",
+        "web/js/book.js",
+        "web/js/booktext.js",
+        "web/sw.js",
+        "test/e2e/family-slug.test.js",
+        "test/e2e/family-slug-share.test.js",
+        "test/e2e/family-canonical.test.js",
+        "server/test/family-canonical.test.js",
+        "web/js/links.js",
+        "web/js/clan.js",
+        "web/js/branch-trees.js",
+        "web/js/plus.js",
+        "web/js/elder.js",
+        "web/js/store.js"
+      ],
+      "e2e": [
+        "test/e2e/family-slug.test.js",
+        "test/e2e/family-slug-share.test.js",
+        "test/e2e/family-canonical.test.js"
+      ]
+    },
     "smart-flow-wave1": {
       "paths": [
         "web/js/app.js",

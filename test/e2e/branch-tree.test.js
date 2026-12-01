@@ -81,8 +81,10 @@ test('owner creates a branch from the ⋯ menu; the branch tree shows its people
     await sheet.locator('input[name=name]').fill('Nhánh Lâm Tổ E2E');
     await sheet.locator('button[data-save]').click();
     // the app reloads the page after a create (membership list): read the id from the hash in the same wait
-    const hit = await page.waitForFunction(() => { const m = /#\/(br-[0-9a-f]{10})\/tree/.exec(location.hash); return m ? m[1] : null; }, null, { timeout: 15000 });
-    BRANCH = await hit.jsonValue();
+    // the address carries the branch's permanent short uid (#/t/<short>/tree); the id is the family with that uid
+    const hit = await page.waitForFunction(() => { const m = /#\/t\/([0-9a-f]{12})\/tree/.exec(location.hash); return m ? m[1] : null; }, null, { timeout: 15000 });
+    const shortUid = await hit.jsonValue();
+    BRANCH = (await pool.query("select id from families where left(replace(uid::text, '-', ''), 12) = $1", [shortUid])).rows[0].id;
     await page.waitForSelector('.btree-bar', { timeout: 15000 });
     const body = await page.locator('#main').innerText();
     assert.match(body, /Cây nhánh/);

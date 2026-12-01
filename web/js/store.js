@@ -19,7 +19,23 @@ let curFam = DEFAULT_FAM;          // the family on screen (set by the router fr
 let cursors = {};                  // family id -> sync cursor (server version)
 let pulled = new Set();            // families pulled at least once in this page load
 let denied = new Set();            // families the server refuses to this account (private, or gone)
-let famMeta = new Map();           // family id -> {id, slug, name, han, place, visibility, my_role, people, generations}
+let famMeta = new Map();           // family id -> {id, slug, short_uid, name, han, place, visibility, my_role, people, generations}
+// The one key of a family is its id. Every other form (short uid, custom slug, old slug, a legacy id) resolves to the id
+// once, through refIds; kept in sessionStorage too, so a reload needs no lookup. Nothing else is keyed by a ref.
+const refIds = new Map();
+const REF_KEY = 'gp-fam-ids';
+try { for (const [k, v] of JSON.parse(sessionStorage.getItem(REF_KEY) || '[]')) refIds.set(k, v); } catch {}
+refIds.set(DEFAULT_FAM, DEFAULT_FAM); // the default family's id is its own ref: an address without a family needs no lookup
+const remember = (j) => {
+  if (!j || !j.id) return j;
+  famMeta.set(j.id, j);
+  for (const k of [j.id, j.slug, j.short_uid]) if (k) refIds.set(k, j.id);
+  try { sessionStorage.setItem(REF_KEY, JSON.stringify([...refIds])); } catch {}
+  return j;
+};
+// The family id of a ref: ALL_FAMS as is; null while the ref is not known (the router resolves it first: resolveRef).
+const idOf = (ref) => (ref === ALL_FAMS ? ALL_FAMS : refIds.get(ref) || (famMeta.has(ref) ? ref : null));
+const metaOf = (f) => famMeta.get(idOf(f) || f) || null;
 // Who is signed in, from /api/me. roles = { family id: role } for the active memberships of this account.
 let me = { editor: null, role: 'guest', status: null, person_id: null, email: null, name: null, google: false, roles: {}, acct: null, accounts: 0 };
 let accountList = { max: 5, active: null, items: [] }; // accounts on this device (GET /api/accounts), each with its own memberships
@@ -77,7 +93,8 @@ export const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 // ---------- roles: per family (editor-code sessions are admin everywhere) ----------
 const codeSession = () => !!me.editor && !me.email;
 // "Tất cả" has no role of its own: editing happens inside one family (its page), so every role reads as guest there.
-export const roleIn = (f) => (f === 'tat-ca' ? 'guest' : codeSession() ? 'admin' : (me.roles?.[f] || 'guest'));
+// The roles are keyed by family id (/api/me). The URL may name the family by its custom URL, so it is mapped to the id first.
+export const roleIn = (f) => (f === 'tat-ca' ? 'guest' : codeSession() ? 'admin' : (me.roles?.[idOf(f) || f] || 'guest'));
 // One permission table for the UI (the server checks again). can(role, action) is the only place that lists roles.
 const ADMIN = ['owner', 'admin'];
 // edit: may change people directly; admin: invites and admin-only views; review: the suggestions inbox; members: members and join requests
@@ -105,41 +122,56 @@ export async function refreshMe() {
 export const ALL_FAMS = 'tat-ca';
 export const curFamily = () => curFam;
 export const isAll = () => curFam === ALL_FAMS;
-// The family on screen. Pulls its people the first time it is opened (a link family opened by slug).
-export function setFamily(f) {
-  if (f === curFam) return;
-  curFam = f;
-  if (f !== ALL_FAMS && !pulled.has(f) && !denied.has(f)) sync();
+// The family on screen, by id. The router resolves its ref first (resolveRef), so no store state is keyed by a ref.
+export const familyIdOf = idOf;
+export async function resolveRef(ref) {
+  const id = idOf(ref);
+  return id || (await fetchFamily(ref)).id;
 }
+// Used when the server cannot resolve a ref at all: the page opens on the ref as given (the server refuses it there).
+export function forceFamily(ref) { curFam = ref; }
+export function setFamily(ref) {
+  const id = idOf(ref);
+  if (!id) { resolveRef(ref).then(() => setFamily(ref), () => {}); return; }
+  if (id === curFam) return;
+  curFam = id;
+  if (id !== ALL_FAMS && !pulled.has(id) && !denied.has(id)) sync();
+}
+// The address segment of a family: its permanent short uid once known; else the ref as given (the server resolves any form).
+export const famSeg = (ref) => famMeta.get(idOf(ref) || ref)?.short_uid || ref;
+// The address of a page of a family: #/t/<short uid>/<path>. The All-families scope keeps its own name.
+export const famHash = (ref, path = 'tree') => (ref === ALL_FAMS ? `#/${ALL_FAMS}/${path}` : `#/t/${famSeg(ref)}/${path}`);
 // Followed families: the device's list (default: duong) plus every family this account is a member of.
-export const followedFams = () => [...new Set([...(prefs.follows_families || [DEFAULT_FAM]), ...Object.keys(me.roles || {})])];
-export const isFollowing = (f) => followedFams().includes(f);
+export const followedFams = () => [...new Set([...(prefs.follows_families || [DEFAULT_FAM]), ...Object.keys(me.roles || {})].map((x) => idOf(x) || x))];
+export const isFollowing = (f) => followedFams().includes(idOf(f) || f);
 // Scope of "Tất cả": followed families (deduped, followed or member) minus the ones the server refused and private
 // families where this account holds no role. Pure: scopeOf() takes the inputs, scopeFams() reads the live state.
 export function scopeOf(followed, roles, metas, refused = new Set()) {
   return [...new Set([...followed, ...Object.keys(roles)])].filter((f) => f !== ALL_FAMS && !refused.has(f) && !((metas.get(f)?.visibility === 'private') && !roles[f]));
 }
-export const scopeFams = () => scopeOf(prefs.follows_families || [DEFAULT_FAM], me.roles || {}, famMeta, denied);
-export const familyName = (f) => famMeta.get(f)?.name || (f === DEFAULT_FAM ? 'Họ Dương' : f);
+export const scopeFams = () => scopeOf(followedFams(), me.roles || {}, famMeta, denied);
+export const familyName = (f) => metaOf(f)?.name || (f === DEFAULT_FAM ? 'Họ Dương' : f);
 // The family's Hán name: its own, else the Hán of its clan surname ("Họ Dương" -> 楊), else ''. Nothing is hard-coded.
-export const familyHan = (f) => famMeta.get(f)?.han || SURNAME_HAN[String(familyName(f)).replace(/^Họ\s+/, '').trim()] || '';
+export const familyHan = (f) => metaOf(f)?.han || SURNAME_HAN[String(familyName(f)).replace(/^Họ\s+/, '').trim()] || '';
 // Chips and filter tags: the short name; else the name + quê gốc when another family in view has the same name.
-export const familyLabel = (f) => familyLabelOf(famMeta.get(f) || { id: f, name: familyName(f) }, scopeFams().map((x) => famMeta.get(x)).filter(Boolean));
-export function followFamily(f) {
-  const list = [...(prefs.follows_families || [DEFAULT_FAM])];
+export const familyLabel = (f) => familyLabelOf(metaOf(f) || { id: idOf(f) || f, name: familyName(f) }, scopeFams().map((x) => famMeta.get(x)).filter(Boolean));
+export function followFamily(ref) {
+  const f = idOf(ref) || ref;
+  const list = [...(prefs.follows_families || [DEFAULT_FAM])].map((x) => idOf(x) || x);
   if (!list.includes(f)) list.push(f);
   setPrefs({ follows_families: list });
   sync(); // pull it now: a family the server refuses drops out of "Tất cả" at once
 }
-export function unfollowFamily(f) { setPrefs({ follows_families: (prefs.follows_families || [DEFAULT_FAM]).filter((x) => x !== f) }); }
-export const defaultFamily = () => prefs.default_family || DEFAULT_FAM;
+export function unfollowFamily(ref) { const f = idOf(ref) || ref; setPrefs({ follows_families: (prefs.follows_families || [DEFAULT_FAM]).map((x) => idOf(x) || x).filter((x) => x !== f) }); }
+export const defaultFamily = () => (prefs.default_family && (idOf(prefs.default_family) || prefs.default_family)) || DEFAULT_FAM;
 // Family details by id or slug (any family the account may open). Cached for this page load.
 export async function fetchFamily(ref, { fresh = false } = {}) {
-  if (!fresh && famMeta.has(ref)) return famMeta.get(ref);
+  const known = idOf(ref);
+  if (!fresh && known && famMeta.has(known)) return famMeta.get(known);
   const r = await fetch('/api/families/' + encodeURIComponent(ref), { cache: 'no-store' });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error(j.error || 'Không mở được dòng họ.'); e.status = r.status; throw e; }
-  famMeta.set(j.id, j); famMeta.set(j.slug, j); saveFams();
+  remember(j); saveFams();
   return j;
 }
 // Families the account may see, for search and the switcher (no link families unless a member).
@@ -147,16 +179,16 @@ export async function searchFamilies(q = '') {
   const r = await fetch('/api/families?q=' + encodeURIComponent(q), { cache: 'no-store' });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không tải được danh sách dòng họ.');
-  for (const f of j.items) { famMeta.set(f.id, f); }
+  for (const f of j.items) remember(f);
   return j.items;
 }
-export const familyMeta = (f) => famMeta.get(f) || null;
+export const familyMeta = (f) => metaOf(f);
 // Change a family's details (owner or admin). Returns the family as the server now has it.
 export async function patchFamily(ref, body) {
   const r = await fetch('/api/families/' + encodeURIComponent(ref), { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không lưu được.');
-  if (j.family) { famMeta.set(j.family.id, j.family); famMeta.set(j.family.slug, j.family); }
+  if (j.family) remember(j.family);
   return j.family;
 }
 export async function leaveFamily(ref) {
@@ -279,10 +311,10 @@ export const updateSuggestion = (id, { changes, note, reason }) => reviewCall(`/
 // per id), so a branch pull never overwrites or retags a home row. Branch rows are not kept on the device.
 const branchRows = new Map(); // branch family -> Map(id -> row)
 const branchFams = new Set();
-export const get = (id, fam) => (fam && branchRows.has(fam) ? branchRows.get(fam).get(id) : undefined) || people.get(id);
+export const get = (id, ref) => { const fam = ref && (idOf(ref) || ref); return (fam && branchRows.has(fam) ? branchRows.get(fam).get(id) : undefined) || people.get(id); };
 // Relations of a family as the server gave them to this viewer: { source: 'table' | 'legacy', parent_child, couple }.
 const relMap = new Map();
-export const relOf = (fam) => relMap.get(fam || DEFAULT_FAM) || { source: 'legacy', parent_child: [], couple: [] };
+export const relOf = (ref) => relMap.get((ref && (idOf(ref) || ref)) || DEFAULT_FAM) || { source: 'legacy', parent_child: [], couple: [] };
 // People of the family on screen; in "Tất cả", people of every family in scope (each row keeps its p.fam).
 export const list = () => {
   if (branchFams.has(curFam)) return [...(branchRows.get(curFam)?.values() || [])].filter((p) => !p.deleted && p.data);
@@ -307,7 +339,7 @@ async function openLocal() {
       branchRows.set(f, new Map(rows.map((r) => [r.id, r]))); branchFams.add(f);
     }
     if (cursors[DEFAULT_FAM] === undefined) cursors[DEFAULT_FAM] = Number(await within(tx('meta', 'readonly', (s) => s.get('since')), 3000, 'IndexedDB read')) || 0; // older devices
-    for (const f of Object.values((await within(tx('meta', 'readonly', (s) => s.get('fams')), 3000, 'IndexedDB read')) || {})) { famMeta.set(f.id, f); famMeta.set(f.slug, f); }
+    for (const f of Object.values((await within(tx('meta', 'readonly', (s) => s.get('fams')), 3000, 'IndexedDB read')) || {})) remember(f);
     status.pending = (await within(all('outbox'), 3000, 'IndexedDB read')).length;
     await within(refreshEvMirror(), 3000, 'IndexedDB read');
   } catch (e) { console.warn('IndexedDB unavailable, online only', e); db = null; }
@@ -320,9 +352,9 @@ function saveFams() {
   tx('meta', 'readwrite', (s) => s.put(o, 'fams')).catch(() => {});
 }
 // True when this device has people of the family (its cache, or a partial fetch).
-export const hasData = (fam = curFam) => { if (branchFams.has(fam)) return (branchRows.get(fam)?.size || 0) > 0; for (const p of people.values()) if (!p.deleted && p.data && (p.fam || DEFAULT_FAM) === fam) return true; return false; };
+export const hasData = (ref = curFam) => { const fam = idOf(ref) || ref; if (branchFams.has(fam)) return (branchRows.get(fam)?.size || 0) > 0; for (const p of people.values()) if (!p.deleted && p.data && (p.fam || DEFAULT_FAM) === fam) return true; return false; };
 // Waiting for the family's first full pull, with no failure yet: the shell draws a loading skeleton.
-export const loading = (fam = curFam) => !pulled.has(fam) && !denied.has(fam) && status.state !== 'error' && status.state !== 'offline';
+export const loading = (ref = curFam) => { const fam = idOf(ref) || ref; return !pulled.has(fam) && !denied.has(fam) && status.state !== 'error' && status.state !== 'offline'; };
 // Cold start on a person page: that person first, then the people linked to them (parents, spouses, children).
 async function fetchFocus(fam, id) {
   const get = async (ids) => {
@@ -389,8 +421,47 @@ export function sync() {
   running = (async () => { do { rerun = false; await run(); } while (rerun); })().finally(() => { running = null; });
   return running;
 }
+// One key per family: data written under a ref (a custom slug, a short uid, an old slug, a legacy id) moves to the family id.
+// Idempotent: a key already on its id stays, and a ref not known yet is left for a later call. Covers people, sync cursors,
+// branches, unsent changes, drafts, and the follow and default-family preferences.
+let rekeySig = -1;
+async function rekeyRefs() {
+  const fix = (f) => (!f || f === ALL_FAMS ? f : idOf(f) || f);
+  for (const p of people.values()) {
+    const f2 = fix(p.fam);
+    if (f2 !== p.fam) { p.fam = f2; if (db) await tx('persons', 'readwrite', (s) => s.put(p)); }
+  }
+  let moved = false;
+  for (const k of Object.keys(cursors)) {
+    const id = fix(k);
+    if (id !== k) { cursors[id] = Math.max(cursors[id] || 0, cursors[k]); delete cursors[k]; moved = true; }
+  }
+  if (moved && db) await tx('meta', 'readwrite', (s) => s.put(cursors, 'cursors'));
+  for (const [k, rows] of [...branchRows]) {
+    const id = fix(k);
+    if (id === k) continue;
+    branchRows.set(id, rows); branchRows.delete(k); branchFams.delete(k); branchFams.add(id);
+    if (db) await tx('meta', 'readwrite', (s) => { s.delete('branch:' + k); s.put([...rows.values()], 'branch:' + id); s.put([...branchFams], 'branchFams'); });
+  }
+  if (db) for (const o of await all('outbox')) {
+    const f2 = fix(o.family);
+    if (f2 && f2 !== o.family) { o.family = f2; await tx('outbox', 'readwrite', (s) => s.put(o)); }
+  }
+  if (db) for (const k of (await devKeys()) || []) {
+    if (typeof k !== 'string' || !k.startsWith(DRAFT_PREFIX)) continue;
+    const bar = k.indexOf('|'); if (bar < 0) continue;
+    const f = k.slice(DRAFT_PREFIX.length, bar); const id = fix(f);
+    if (id === f) continue;
+    const v = await devGet(k); await devPut(DRAFT_PREFIX + id + k.slice(bar), v); await devDel(k);
+  }
+  const fl = (prefs.follows_families || []).map(fix);
+  if (fl.some((x, i) => x !== prefs.follows_families[i])) setPrefs({ follows_families: [...new Set(fl)] });
+  if (prefs.default_family && fix(prefs.default_family) !== prefs.default_family) setPrefs({ default_family: fix(prefs.default_family) });
+}
 async function run() {
   status.state = 'syncing'; emit();
+  // re-key only when a new family ref has been learned (rare): a sync must not wait for it on every write
+  if (refIds.size !== rekeySig) { rekeySig = refIds.size; await rekeyRefs().catch((e) => console.warn('re-key failed', e)); }
   try {
     // push first: our edits, oldest first, in batches; one request per family
     if (db) for (;;) {
@@ -577,7 +648,7 @@ const jfetch = async (url, method = 'GET', body) => {
   return j;
 };
 // Admin calls take the family they are about (default: the family on screen), so "Tất cả" can act on each family's rows.
-const famQ = (f = curFam) => 'family=' + encodeURIComponent(f);
+const famQ = (f = curFam) => 'family=' + encodeURIComponent(idOf(f) || f);
 export const listMembers = (f = curFam) => jfetch('/api/members?' + famQ(f));
 export const joinRequest = (body) => jfetch('/api/join?' + famQ(), 'POST', { ...body, family: curFam });
 export const cancelJoin = () => jfetch('/api/join/cancel?' + famQ(), 'POST', {});

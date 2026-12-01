@@ -3,6 +3,7 @@
 // devices, families, security activity, and the danger zone. Built from the shared row (calmRow + calmAct + popMenu).
 // Sensitive changes answer { reauth: true } when the last sign-in is older than 10 minutes: the person signs in with
 // Google again (/api/auth/google?mode=reauth) and comes back here.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { calmRow, calmAct, cic, popMenu, toast, confirmModal, fmtTime, fmtDate, moreFold } from './ui.js';
 import { dangerItem, dangerLabel, confirmDanger, dangerButton, dangerZone } from './danger.js';
@@ -100,7 +101,7 @@ function devicesPage(a) {
     + group('Thiết bị', [...sess, ...(others ? [calmRow({ attrs: 'data-out-others data-danger', title: `Đăng xuất ${others} thiết bị khác`, trailing: 'none', dense: true, danger: true })] : [])]);
 }
 function familiesPage(a) {
-  const fams = a.families.map((f) => calmRow({ href: f.slug === 'duong' ? '#tree' : `#/${f.slug}/tree`, title: f.name, badge: tag(ROLE[f.role] || f.role), dense: true }));
+  const fams = a.families.map((f) => calmRow({ href: famHash(f.short_uid || f.id, 'tree'), title: f.name, badge: tag(ROLE[f.role] || f.role), dense: true }));
   return `<h1>Dòng họ của tôi</h1>` + group('Dòng họ', fams, a.families.length ? '' : 'Bạn chưa là thành viên dòng họ nào.');
 }
 function securityPage(a) {

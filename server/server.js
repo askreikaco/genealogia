@@ -2,6 +2,7 @@
 // Public: read people, export. Login (editor code -> signed cookie): push edits.
 'use strict';
 const path = require('path');
+const { famPath } = require('./fam-url');
 const crypto = require('crypto');
 const express = require('express');
 const { Pool } = require('pg');
@@ -157,11 +158,49 @@ const H = (fn) => async (req, res, next) => {
   try { await fn(req, res); } catch (e) { if (e instanceof HttpError) return res.status(e.status).json({ error: e.message, ...(e.reauth ? { reauth: true } : {}) }); next(e); }
 };
 // Family by id or slug. Only lower-case letters, digits and dashes are accepted.
+// Also by the permanent id: the full uid (uuid), or its first 12 hex characters (the short form in /#/t/<short>), when that
+// prefix names one family. Last, an old custom URL (family_slug_history) still opens its family.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHORT_UID_RE = /^[0-9a-f]{12}$/;
 async function findFamily(ref) {
   const r = String(ref || '');
   if (!/^[a-z0-9-]{1,60}$/.test(r)) return null;
-  const { rows } = await pool.query('select * from families where id=$1 or slug=$1 order by (id=$1) desc limit 1', [r]);
+  let rows = (await pool.query('select * from families where id=$1 or slug=$1 order by (id=$1) desc limit 1', [r])).rows;
+  if (!rows[0] && UUID_RE.test(r)) rows = (await pool.query('select * from families where uid=$1', [r])).rows;
+  if (!rows[0] && SHORT_UID_RE.test(r)) {
+    const hit = (await pool.query("select * from families where replace(uid::text, '-', '') like $1 limit 2", [r + '%'])).rows;
+    rows = hit.length === 1 ? hit : [];
+  }
+  if (!rows[0]) rows = (await pool.query('select f.* from family_slug_history h join families f on f.id = h.family_id where h.slug = $1', [r])).rows;
   return rows[0] ? FG.flipOne(pool, rows[0]) : null; // F1c: a copy past its grace period is community-held from this read on
+}
+// The custom-URL rule that needs the database: the address is not another family's id or current address, and no other
+// family has ever used it (old custom URLs are never released). Returns the Vietnamese message, or null when it is free.
+async function slugTakenError(slug, famId) {
+  const SL = await slugRules();
+  if ((await pool.query('select 1 from families where (id = $1 or slug = $1) and id <> $2 limit 1', [slug, famId])).rowCount) return SL.SLUG_COPY.errTaken;
+  // Old custom URLs are never released: an address another family has used, at any time, stays theirs.
+  const h = (await pool.query('select family_id from family_slug_history where slug = $1', [slug])).rows[0];
+  if (h && h.family_id !== famId) return SL.SLUG_COPY.errTakenHistory;
+  return null;
+}
+// What the family may still do with its custom URL (slug-core.js): counted changes are the family's family_history rows
+// with field 'slug'; a change in the first 7 days after the family was created is 'slug_free' and does not count.
+async function slugAllowanceOf(f) {
+  const SL = await slugRules();
+  const { rows } = await pool.query("select at from family_history where family_id = $1 and field = 'slug' order by at", [f.id]);
+  return SL.slugAllowance({ createdAt: f.created_at, changes: rows });
+}
+// web/js/slug-core.js (the rules, shared with the settings page) loads once, on first use.
+let slugRulesMod = null;
+const webModule = (name) => import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', name)).href);
+const slugRules = async () => slugRulesMod || (slugRulesMod = { ...(await webModule('slug-core.js')), ...(await webModule('slug-vi.js')) });
+// Runs fn in one transaction on one connection; rolls back on error.
+async function inTx(fn) {
+  const c = await pool.connect();
+  try { await c.query('begin'); const out = await fn(c); await c.query('commit'); return out; }
+  catch (e) { await c.query('rollback').catch(() => {}); throw e; }
+  finally { c.release(); }
 }
 // P1d: a family's living_visibility ('private' | 'names') by id (a branch reads its home tree's setting).
 async function famLivingOf(id) { const { rows } = await pool.query('select living_visibility from families where id = $1', [id]); return rows[0]?.living_visibility || 'private'; }
@@ -1046,10 +1085,10 @@ app.get('/api/persons/:id/suggestions', H(async (req, res) => {
 async function notifySender(s, approved, reason = '') {
   try {
     if (!s.notify_pending || !mail.EMAIL_RE.test(String(s.by_contact || '').trim())) return;
-    const { rows } = await pool.query('select id, slug, name from families where id=$1', [s.family_id]);
+    const { rows } = await pool.query('select id, uid, slug, name from families where id=$1', [s.family_id]);
     const fam = rows[0]; if (!fam) return;
     const sent = await mail.send(pool, { familyId: fam.id, kind: 'contribution', to: String(s.by_contact).trim(),
-      ...T.contribution({ family: fam.name, approved, reason, url: `${mail.publicUrl()}/#/${fam.slug}/tree` }) });
+      ...T.contribution({ family: fam.name, approved, reason, url: famPath(mail.publicUrl(), fam, 'tree') }) });
     if (sent.status === 'sent') await pool.query('update suggestions set notify_pending=false where id=$1', [s.id]);
   } catch (e) { console.error('contribution mail', e.message); }
 }
@@ -1331,7 +1370,7 @@ async function notifyMember(memberId, fam, approved) {
     const { rows } = await pool.query('select email from members where id=$1', [memberId]);
     if (!rows[0]) return;
     await mail.send(pool, { familyId: fam.id, kind: 'join_decision', to: rows[0].email,
-      ...T.joinDecision({ family: fam.name, approved, url: `${mail.publicUrl()}/#/${fam.slug}/tree` }) });
+      ...T.joinDecision({ family: fam.name, approved, url: famPath(mail.publicUrl(), fam, 'tree') }) });
   } catch (e) { console.error('join mail', e.message); }
 }
 const MEMBER_ROWS = `select m.id, m.email, m.name, m.role, m.status, m.person_id, m.relation, m.rel_person_id, m.first_name, m.last_name,
@@ -1499,8 +1538,9 @@ const FAM_SELECT = `select f.id, f.uid, f.slug, f.name, f.han, f.place, f.color,
     (select m.role from members m where m.family_id = f.id and m.email = $1 and m.status = 'active') as my_role
   from families f`;
 // 2b: the DNS token is for managers only; everyone else gets the domain and its verification state, never the token.
+const shortUid = (uid) => String(uid || '').replace(/-/g, '').toLowerCase().slice(0, 12);
 const famView = (r) => {
-  const v = originGate({ ...r, my_role: r.my_role || null, is_member: !!r.my_role }, r.my_role || null);
+  const v = originGate({ ...r, my_role: r.my_role || null, is_member: !!r.my_role, short_uid: shortUid(r.uid) }, r.my_role || null);
   if (!isTop(v.my_role)) delete v.domain_token;
   return v;
 };
@@ -1590,6 +1630,23 @@ app.patch('/api/families/:ref', H(async (req, res) => {
   // P1d: how living people show to people outside the family (private = placeholder, names = name only). Owner or admin only,
   // as above; a change is written to family_history, and every person's version moves so clients and the book refresh.
   if (b.living_visibility !== undefined) { if (!LIVING_VIS.includes(b.living_visibility)) throw new HttpError(400, 'Hiển thị người còn sống không hợp lệ.'); set.living_visibility = b.living_visibility; }
+  // Custom URL (slug, web/js/slug-core.js): owner or admin. The form is checked here; a free address is written with the change.
+  // An unchanged address is not a change. The old address stays in family_slug_history and keeps opening the family.
+  let slugChange = null; let slugFree = false;
+  if (b.slug !== undefined) {
+    const SL = await slugRules();
+    const s = typeof b.slug === 'string' ? b.slug : '';
+    const form = SL.checkSlugForm(s);
+    if (!form.ok) throw new HttpError(400, form.error);
+    if (s !== f.slug) {
+      if (b.slug_confirm !== s) throw new HttpError(400, SL.SLUG_COPY.errRetype); // the owner types the new one again
+      const taken = await slugTakenError(s, f.id); if (taken) throw new HttpError(400, taken);
+      slugChange = s; set.slug = s;
+      const al = await slugAllowanceOf(f);
+      slugFree = al.free;
+      if (!al.free && al.blocked) throw new HttpError(409, al.blocked); // the limit (2 counted changes) and the 30-day wait
+    }
+  }
   // 2b: a family's own domain. A new or changed domain gets a new token and loses its verification; the same domain keeps both.
   if (b.custom_domain !== undefined) {
     const d = FD.normalizeDomain(b.custom_domain, FD.ownHost(process.env.PUBLIC_URL));
@@ -1600,13 +1657,48 @@ app.patch('/api/families/:ref', H(async (req, res) => {
   const keys = Object.keys(set);
   if (!keys.length) throw new HttpError(400, 'Không có gì để lưu.');
   const sql = `update families set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() where id = $1`;
-  try { await pool.query(sql, [f.id, ...keys.map((k) => set[k])]); } catch (e) { if (e.code === '23505' && set.custom_domain) throw new HttpError(409, 'Tên miền này đã được một dòng họ khác dùng.'); throw e; }
+  try {
+    await inTx(async (c) => {
+      if (slugChange) await c.query('delete from family_slug_history where slug = $1 and family_id = $2', [slugChange, f.id]); // its own old address is current again
+      await c.query(sql, [f.id, ...keys.map((k) => set[k])]);
+      if (slugChange) {
+        // The old address keeps opening this family; the change is in the family's history (who, when, from, to).
+        await c.query(`insert into family_slug_history (slug, family_id, changed_at, changed_by) values ($1, $2, now(), $3)
+          on conflict (slug) do update set family_id = excluded.family_id, changed_at = excluded.changed_at, changed_by = excluded.changed_by`, [f.slug, f.id, w.email || '']);
+        await c.query('insert into family_history (family_id, field, old_value, new_value, by_user) values ($1,$2,$3,$4,$5)', [f.id, slugFree ? 'slug_free' : 'slug', f.slug, slugChange, w.email || '']);
+      }
+    });
+  } catch (e) {
+    if (e.code === '23505' && set.custom_domain) throw new HttpError(409, 'Tên miền này đã được một dòng họ khác dùng.');
+    if (e.code === '23505' && slugChange) throw new HttpError(400, (await slugRules()).SLUG_COPY.errTaken);
+    throw e;
+  }
   if (set.living_visibility !== undefined && set.living_visibility !== f.living_visibility) {
     await pool.query('insert into family_history (family_id, field, old_value, new_value, by_user) values ($1,$2,$3,$4,$5)', [f.id, 'living_visibility', f.living_visibility, set.living_visibility, w.email || '']);
     await pool.query("update persons set version = nextval('persons_version') where family_id = $1", [f.id]);
   }
   const { rows } = await pool.query(`${FAM_SELECT} where f.id = $2`, [w.email, f.id]);
   res.json({ ok: true, family: famView(rows[0]) });
+}));
+
+// The settings page asks while the custom URL is typed: the form rules, then "taken" (owner or admin only, as PATCH).
+app.get('/api/families/:ref/slug-check', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await who(req, f.id);
+  if (!isTop(w.role)) {
+    if (w.email || w.code) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý mới đổi được đường dẫn.');
+    throw new HttpError(401, 'Cần đăng nhập để đổi đường dẫn.');
+  }
+  const SL = await slugRules();
+  const s = typeof req.query.slug === 'string' ? req.query.slug : '';
+  const al = await slugAllowanceOf(f);
+  const allowance = { left: al.left, free: al.free, next_change_at: al.nextAt ? new Date(al.nextAt).toISOString() : null, blocked: al.blocked };
+  const form = SL.checkSlugForm(s);
+  if (!form.ok) return res.json({ ok: false, error: form.error, allowance });
+  if (s === f.slug) return res.json({ ok: true, current: true, allowance });
+  const taken = await slugTakenError(s, f.id);
+  res.json(taken ? { ok: false, error: taken, allowance } : { ok: true, allowance });
 }));
 
 // Family emblem: PNG, JPEG or WebP only (no SVG, so nothing to sanitise), 256 KB at most. Owner or admin uploads and removes;
@@ -1846,9 +1938,9 @@ app.get('/', async (req, res, next) => {
   const host = FD.hostOf(req);
   if (!host) return next();
   try {
-    const { rows } = await pool.query('select slug from families where custom_domain = $1 and domain_verified_at is not null', [host]);
+    const { rows } = await pool.query('select uid from families where custom_domain = $1 and domain_verified_at is not null', [host]);
     if (!rows[0]) return next();
-    res.set('Cache-Control', 'no-store'); res.redirect(302, `/#/${rows[0].slug}/tree`);
+    res.set('Cache-Control', 'no-store'); res.redirect(302, famPath('', rows[0], 'tree'));
   } catch (e) { console.error('domain route', e.message); next(); }
 });
 app.use(express.static(WEB, {

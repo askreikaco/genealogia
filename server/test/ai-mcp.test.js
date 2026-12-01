@@ -176,7 +176,7 @@ test('reading: privacy follows the web (guest sees a placeholder for a living pe
   assert.equal(found.isError, false, JSON.stringify(found.data));
   assert.ok(found.data.people.some((p) => p.id === P1), 'search ignores accents');
   const book = await tool(m, 'get_book_link', { gen: 2 });
-  assert.match(book.data.url, new RegExp(`/book\\?family=${FAM}`));
+  assert.match(book.data.url, new RegExp(`/book\\?family=${(await one('select uid from families where id=$1', [FAM])).uid.replace(/-/g, '').slice(0, 12)}`));
   assert.match(book.data.embed_html, /embed=1/);
   assert.match(book.data.print_url, /inapp=1/);
   const fams = await tool(m, 'list_families', {});

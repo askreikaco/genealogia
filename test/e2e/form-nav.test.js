@@ -58,9 +58,9 @@ test('back: deep link goes to the parent; inner pages show the chevron, root pag
     assert.equal(await s.page.isVisible('#cbback'), true, 'chevron on the form page');
     assert.equal(await s.page.isVisible('#swbtn'), false, 'switcher replaced on phones');
     await s.page.click('#cbback');
-    await s.page.waitForFunction(() => location.hash === '#person/K2');
+    await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/person/K2');
     await s.page.evaluate(() => { location.hash = '#tree'; });
-    await s.page.waitForFunction(() => location.hash === '#tree');
+    await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/tree');
     assert.equal(await s.page.isVisible('#cbback'), false, 'root page: no chevron');
     assert.equal(await s.page.isVisible('#swbtn'), true, 'root page: switcher');
     await s.ctx.close();
@@ -76,10 +76,10 @@ test('back: list, open a person, Back returns to the list with its scroll kept',
     await s.page.evaluate(() => window.scrollTo(0, 400));
     await s.page.waitForTimeout(100);
     await s.page.evaluate(() => { location.hash = '#person/X3'; });
-    await s.page.waitForFunction(() => location.hash === '#person/X3');
+    await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/person/X3');
     await s.page.waitForTimeout(300);
     await s.page.click('#cbback');
-    await s.page.waitForFunction(() => location.hash === '#list');
+    await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/list');
     await s.page.waitForTimeout(300);
     assert.ok(await s.page.evaluate(() => window.scrollY) > 200, 'list scroll kept');
     await s.ctx.close();

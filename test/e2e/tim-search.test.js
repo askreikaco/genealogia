@@ -25,7 +25,7 @@ const PERSONS = [
   P('K7', { name: 'Dương Thị Bảy', sex: 'f', gen: 8, thu: '2', order: 8, born: '1983' }),
   P('K9', { name: 'Dương Hoàng Chín', sex: 'm', gen: 9, thu: '1', order: 10, born: '2010', death_lunar: '3/8' }),
 ];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', visibility: 'public' };
 
 let base; let srv;
 test.before(async () => {
@@ -71,13 +71,13 @@ test('top bar search button opens Tìm focused; "/" and Ctrl+K open Tìm with th
     const { page, ctx, errors } = await open(browser, { phone: false });
     assert.equal(await page.locator('header button[aria-label="Tìm kiếm"]').count(), 1, 'top-bar search button');
     await page.click('#topsearch');
-    await page.waitForFunction(() => location.hash === '#list', null, { timeout: 3000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/list$/.test(location.hash), null, { timeout: 3000 });
     await page.waitForFunction(() => document.activeElement?.id === 'q', null, { timeout: 3000 });
     await page.evaluate(() => { location.hash = '#tree'; });
-    await page.waitForFunction(() => location.hash === '#tree', null, { timeout: 3000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tree$/.test(location.hash), null, { timeout: 3000 });
     await page.locator('body').click({ position: { x: 5, y: 400 } });
     await page.keyboard.press('/');
-    await page.waitForFunction(() => location.hash === '#list', null, { timeout: 3000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/list$/.test(location.hash), null, { timeout: 3000 });
     await page.waitForFunction(() => document.activeElement?.id === 'q', null, { timeout: 3000 });
     // a background render (the app's own sync on `online`) must not take the focus away from the field
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -88,7 +88,7 @@ test('top bar search button opens Tìm focused; "/" and Ctrl+K open Tìm with th
     await page.waitForFunction(() => /tree/.test(location.hash) && document.querySelector('main')?.children.length > 0 && !/Đang tải/.test(document.querySelector('main').innerText), null, { timeout: 8000 });
     await page.locator('body').click({ position: { x: 5, y: 400 } });
     await page.keyboard.press('Control+k');
-    await page.waitForFunction(() => /^#list(\/|$)/.test(location.hash) && document.activeElement?.id === 'q', null, { timeout: 3000 });
+    await page.waitForFunction(() => /^#\/t\/[0-9a-f]{12}\/list(\/|$)/.test(location.hash) && document.activeElement?.id === 'q', null, { timeout: 3000 });
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await browser.close(); }
@@ -119,7 +119,7 @@ test('Tìm: a re-render between keystrokes keeps the typed text and the focus', 
   try {
     const { page, ctx } = await open(browser, { phone: false });
     await page.click('#topsearch');
-    await page.waitForFunction(() => location.hash === '#list', null, { timeout: 3000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/list$/.test(location.hash), null, { timeout: 3000 });
     await page.waitForFunction(() => document.activeElement?.id === 'q', null, { timeout: 3000 });
     for (const ch of 'Dương') {
       await page.keyboard.type(ch);

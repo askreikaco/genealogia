@@ -12,7 +12,8 @@ const { skip, launch, startWeb, SHOTS } = require('./_e2e-harness');
 const { PERSONS, FAM: BASE_FAM } = require('./_hidden-mock');
 
 const HOME = 'https://gia-pha.example.test';
-const COPY = { ...BASE_FAM, slug: 'duong-ban-sao', read_only: true, remote_home: HOME, remote_synced_at: '2026-11-28T03:00:00Z', allow_mirrors: false, remote_inbox: true };
+// a copy's id is its slug (fed-follow creates it so); its permanent short uid is what its links carry
+const COPY = { ...BASE_FAM, id: 'duong-ban-sao', slug: 'duong-ban-sao', short_uid: 'c0p1e5ab1234', read_only: true, remote_home: HOME, remote_synced_at: '2026-11-28T03:00:00Z', allow_mirrors: false, remote_inbox: true };
 const COPY_NO_INBOX = { ...COPY, remote_inbox: false };
 const ORIGIN = '6f1c2d3e-0000-4000-8000-0000000000f2';
 const SENT = 'Đã gửi góp ý về cây gốc. Thành viên dòng họ ở đó sẽ xem và duyệt.';
@@ -56,7 +57,7 @@ test('a copy with an inbox shows "+ Góp ý"; the form opens in suggestion mode;
     const { page, ctx, errors } = await openAs(browser, `/${COPY.slug}/tree`, { writes, bodies });
     const plus = page.locator('[data-fed-plus]');
     await plus.waitFor({ timeout: 8000 });
-    assert.equal(await plus.getAttribute('href'), `#/${COPY.slug}/them`);
+    assert.equal(await plus.getAttribute('href'), `#/t/${COPY.short_uid}/them`);
     assert.equal(await page.locator('[data-add], #tmore [data-add]').count(), 0, 'no add control on a copy, only the + of góp ý');
     await plus.click();
     const name = page.locator('#fpform input[name="name"]');
@@ -68,7 +69,7 @@ test('a copy with an inbox shows "+ Góp ý"; the form opens in suggestion mode;
     await toast.first().waitFor({ timeout: 8000 });
     assert.ok(writes.includes('POST /api/fed/suggest'), 'the send goes to the copy route, not the home');
     assert.ok(!writes.includes('POST /api/suggest'), 'and not to the local suggestion route');
-    assert.equal(bodies[0].family, COPY.slug);
+    assert.equal(bodies[0].family, COPY.id);
     assert.equal(bodies[0].changes.name, 'Dương Văn Ba');
     assert.deepEqual(errors, [], 'page errors');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'plus-sent-390.png'), fullPage: true });

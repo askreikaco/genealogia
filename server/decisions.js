@@ -2,6 +2,7 @@
 // to the trash through trash.js deletePerson (relations kept); restore is by any owner or admin from Thùng rác (trash.js).
 // Migration 026. Mounted from server.js after the trash.
 'use strict';
+const { famPath } = require('./fam-url');
 const R = require('./decision-rules');
 const MR = require('./merge-rules');
 const MERGE = require('./merge');
@@ -21,7 +22,7 @@ async function hist(q, personId, action, detail, by) {
 // In-app notice and mail to every active member (followers are covered by the trash notices).
 async function notifyMembers(fam, { exceptEmail = null, title, paras = [] }) {
   const { rows } = await D.pool.query(`select email from members where family_id=$1 and status='active' and email is not null and not ${SYSTEM_MEMBER_SQL}`, [fam.id]); // system accounts (.invalid) are not people: no notice, no mail
-  const url = `${D.publicUrl()}/#/${fam.slug}/bieu-quyet`;
+  const url = famPath(D.publicUrl(), fam, 'bieu-quyet');
   const to = [...new Set(rows.map((r) => String(r.email).toLowerCase()))].filter((e) => e && e !== String(exceptEmail || '').toLowerCase());
   for (const email of to) {
     await D.pool.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [email, fam.id, 'decision', title]);
@@ -117,7 +118,7 @@ async function settle(famId = null, nowMs = Date.now()) {
       // closes at the window end, or the grace after everyone has voted, whichever is first
       const closesMs = d.all_voted_at ? Math.min(msOf(d.closes_at), msOf(d.all_voted_at) + R.GRACE_MS) : msOf(d.closes_at);
       let st = R.decisionStatus({ state: d.state, closesMs, nowMs, passed });
-      const fam = (await c.query('select id, slug, name from families where id=$1', [d.family_id])).rows[0];
+      const fam = (await c.query('select id, uid, slug, name from families where id=$1', [d.family_id])).rows[0];
       const pr = (await c.query('select id, data, deleted from persons where id=$1 and family_id=$2 for update', [d.subject_ref, d.family_id])).rows[0];
       const result = { yes: t.yes, no: t.no, n: t.n, note: null };
       if (st === 'passed' && d.kind === 'merge_person') {
@@ -167,7 +168,7 @@ function mount(app, d) {
     if (!x) throw new HttpError(404, 'Không tìm thấy biểu quyết này.');
     return x;
   };
-  const famRow = async (f) => (await d.pool.query('select id, slug, name from families where id=$1', [f.id])).rows[0];
+  const famRow = async (f) => (await d.pool.query('select id, uid, slug, name from families where id=$1', [f.id])).rows[0];
   // The person's creation: their first app history row.
   const createdOf = async (pid) => (await pool.query("select extract(epoch from min(at)) * 1000 as ms, (array_agg(by_user order by at))[1] as first_by from history where person_id=$1 and source='app'", [pid])).rows[0] || null;
 

@@ -75,7 +75,7 @@ test('guest story: text only, sent as a suggestion (kind story, no photos), with
     assert.match(await dlg.innerText(), /Thành viên dòng họ sẽ xem và duyệt góp ý này\./);
     const join = dlg.locator('a', { hasText: 'Xin tham gia dòng họ' });
     assert.equal(await join.count(), 1, 'join link');
-    assert.match(await join.getAttribute('href'), /#join$/);
+    assert.match(await join.getAttribute('href'), /#\/t\/[0-9a-f]{12}\/join$/);
     await dlg.locator('[data-s="title"]').fill('Gửi từ khách');
     await dlg.locator('[data-s="body"]').fill('Một câu chuyện do khách gửi.');
     await dlg.locator('[data-stx-save]').click();

@@ -83,7 +83,7 @@ test('owner of both trees: "Có thể là cùng một người" with reasons; li
       assert.equal(await sec.locator('.mt-row').count(), 2);
       const wife = sec.locator('.mt-row', { hasText: 'Bùi Thị Hiền' });
       assert.match(await wife.innerText(), /Họ Bùi Thử/); assert.match(await wife.innerText(), /cùng họ tên/); assert.match(await wife.innerText(), /khớp \d+%/);
-      assert.match(await wife.locator('a').getAttribute('href'), /#\/duong\/person\/P002$/);
+      assert.match(await wife.locator('a').getAttribute('href'), /#\/t\/[0-9a-f]{12}\/person\/P002$/);
       await shot(page, `match-review-390-${scheme}.png`);
       if (scheme === 'dark') { assert.deepEqual(errs, []); continue; }
       await wife.locator('[data-mt=link]').click();

@@ -12,6 +12,7 @@
 //   4. Either side removes: its row goes, and {type:"link_removed", id} is queued to the other server.
 // The message id (remote_key) is shared by both rows; remote_origin is the other server. Migration 053 has the columns.
 'use strict';
+const { famPath } = require('./fam-url');
 const crypto = require('crypto');
 const SIG = require('./fed-sign');
 const R = require('./fed-remote');
@@ -258,11 +259,11 @@ function mount(app, deps) {
   // A profile address of this server: the person's page (the single-page app keeps the view in the hash).
   app.get('/p/:uid', H(async (req, res) => {
     const { rows } = UUID_RE.test(String(req.params.uid))
-      ? await pool.query('select p.id, f.id as fam, f.slug from persons p join families f on f.id = p.family_id where p.uid = $1 and not p.deleted', [req.params.uid])
+      ? await pool.query('select p.id, f.id as fam, f.uid, f.slug from persons p join families f on f.id = p.family_id where p.uid = $1 and not p.deleted', [req.params.uid])
       : { rows: [] };
     if (!rows[0]) throw new HttpError(404, 'Không tìm thấy người này.');
-    const { id, slug } = rows[0];
-    res.redirect(302, slug === 'duong' ? `/#person/${encodeURIComponent(id)}` : `/#/${encodeURIComponent(slug)}/person/${encodeURIComponent(id)}`);
+    const { id } = rows[0];
+    res.redirect(302, famPath('', rows[0], `person/${encodeURIComponent(id)}`));
   }));
 
   // The proposer's side: the family, the person (deceased, public tree) and the viewer's role. Copies take no links (copyBlock).

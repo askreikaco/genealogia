@@ -70,7 +70,7 @@ test('(b) the ⋯ menu has "Quan hệ với…"; choosing it opens the same rela
     await item.waitFor({ timeout: 5000 });
     await shot(page, 'after-menu-390-light.png');
     await item.click();
-    await page.waitForFunction(() => location.hash.startsWith('#relpath/PA'), null, { timeout: 10000 });
+    await page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/relpath\/PA/.test(location.hash), null, { timeout: 10000 });
     await page.waitForSelector('#rpq', { timeout: 10000 });
     assert.strictEqual((await page.locator('#cbtitle').textContent()).trim(), VI.page_title);
   } finally { await page.context().close(); }

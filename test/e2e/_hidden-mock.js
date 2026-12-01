@@ -7,7 +7,7 @@ const PERSONS = [
   P('PA', { name: 'Dương Văn Cha', sex: 'm', gen: 6, thu: '1', parent: 'PR', order: 1, born: '1925' }),
   P('K1', { name: 'Dương Văn Một', sex: 'm', gen: 7, thu: '1', parent: 'PA', order: 2, born: '1950' }),
 ];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', visibility: 'public' };
 const ROUTES = ['', 'tree', 'list', 'person/PA', 'gio', 'verify', 'map', 'stats', 'settings', 'export', 'more', 'review',
   'members', 'join', 'mine', 'tim-dong-ho', 'cai-dat-dong-ho', 'nguoi-ke-nhiem', 'vai-tro', 'doi-chi', 'sua/K1', 'them'];
 // Succession and create-family pages are not about one family: they are opened without the /duong/ prefix below.

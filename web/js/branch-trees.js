@@ -1,6 +1,7 @@
 // "Tạo cây cho nhánh này": a branch tree by reference (server: branch-routes.js). The home tree shows "Cây nhánh: <tên>"
 // under the root person; a branch tree shows one banner (its home, its root, what you may do). The branch's people are
 // read from the home tree by the server, so the store and the tree views need no change here.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toast } from './ui.js';
 import { confirmDanger, dangerButton } from './danger.js';
@@ -10,7 +11,7 @@ const infos = new Map(); // family -> branch info, or null when it is not a bran
 const busy = new Set();
 let onChange = () => {};
 export const setOnChange = (fn) => { onChange = fn; };
-const hashOf = (fam) => `#${fam === 'duong' ? '' : '/' + fam + '/'}tree`;
+const hashOf = (fam) => famHash(fam, 'tree');
 
 async function getJson(url, opts) {
   const r = await fetch(url, { cache: 'no-store', ...opts });

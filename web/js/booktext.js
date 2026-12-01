@@ -1,6 +1,7 @@
 // Book page wording: the chrome (toolbar, sheets, cover, section headings, fact labels) in Vietnamese or English, and the
 // "child of" line from the kin module (Cách gọi: the shared kinRegion setting). Printed names and dates are data, not text.
 import { term, lineDesc, resolveRegion, KIN_REGION_KEY } from './kin/index.js';
+import { SLUG_COPY } from './slug-vi.js'; // the custom URL copy: Vietnamese lives there, English here
 
 export const LANGS = ['vi', 'en'];
 export const REGIONS = ['chuan', 'nam'];
@@ -58,8 +59,10 @@ const T = {
   termsSouth: ['Miền Nam', 'Southern'],
   print: ['In / Lưu PDF', 'Print / Save PDF'],
   embed: ['Mã nhúng (iframe)', 'Embed code (iframe)'],
-  copy: ['Sao chép liên kết', 'Copy link'],
-  copied: ['Đã sao chép liên kết', 'Link copied'],
+  copy: [SLUG_COPY.copyCustom, 'Copy custom URL'],
+  copied: [SLUG_COPY.copied, 'Copied'],
+  copyPermanent: [SLUG_COPY.copyPermanent, 'Copy permanent link'],
+  permanentSub: [SLUG_COPY.permanentSub, 'Never changes: for print and QR codes'],
   from: ['Từ', 'From'], chosen: ['người đã chọn', 'selected person'],
   daughtersTag: ['Con gái: chỉ tên', 'Daughters: names only'], noSpouses: ['Không kèm vợ/chồng', 'Without spouses'],
   days: ['ngày', 'days'],

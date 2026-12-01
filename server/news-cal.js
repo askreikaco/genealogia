@@ -4,6 +4,7 @@
 // or Chưa biết (TENTATIVE), and the giỗ dates of the persons it follows (next two years). No body text, no member names.
 // Stable UIDs (post-<id>@host, gio-<person>-<year>@host) so an update replaces the old event. Migration 027 (cal_tokens).
 'use strict';
+const { famPath } = require('./fam-url');
 const crypto = require('crypto');
 const path = require('path');
 
@@ -28,7 +29,7 @@ function gatheringEvents(rows, { host, base, now }) {
   const out = [];
   for (const r of rows) {
     const status = r.answer === 'yes' ? 'CONFIRMED' : 'TENTATIVE';
-    const link = `${base}/#/${r.slug}/tin/${r.id}`;
+    const link = famPath(base, r, `tin/${r.id}`);
     const head = ['BEGIN:VEVENT', `UID:post-${r.id}@${host}`, `DTSTAMP:${ymd(now)}T000000Z`, `STATUS:${status}`, `SUMMARY:${ICS(`Họp mặt: ${r.title}`)}`];
     if (r.place) head.push(`LOCATION:${ICS(r.place)}`);
     const m = /^(\d{1,2}):(\d{2})/.exec(r.time || '');
@@ -47,7 +48,7 @@ function gatheringEvents(rows, { host, base, now }) {
 }
 
 // Giỗ dates of the followed persons (same lunar rule as /lich.ics), two years from this year. No name in the event.
-async function gioEvents(persons, { host, base, slug, now }) {
+async function gioEvents(persons, { host, base, fam, now }) {
   lunarMod = lunarMod || await import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'lunar.js')).href);
   const out = []; const y0 = now.getFullYear(); const today = new Date(y0, now.getMonth(), now.getDate());
   for (const p of persons) {
@@ -55,7 +56,7 @@ async function gioEvents(persons, { host, base, slug, now }) {
     const [dd, mm] = String(s).split('/').map((x) => parseInt(x, 10)); if (!dd || !mm) continue;
     for (let ly = y0; ly <= y0 + 2; ly++) {
       const at = lunarMod.lunarToSolar(dd, mm, ly); if (!at || at < today) continue;
-      const link = `${base}/#/${slug}/person/${p.id}`;
+      const link = famPath(base, fam, `person/${p.id}`);
       out.push(['BEGIN:VEVENT', `UID:gio-${p.id}-${ly}@${host}`, `DTSTAMP:${ymd(now)}T000000Z`, 'STATUS:CONFIRMED', 'TRANSP:TRANSPARENT',
         `DTSTART;VALUE=DATE:${ymd(at)}`, `SUMMARY:${ICS(`Ngày giỗ (${dd}/${mm} ÂL)`)}`, `DESCRIPTION:${ICS(link)}`, `URL:${link}`, 'END:VEVENT'].join('\r\n'));
     }
@@ -102,9 +103,9 @@ function mount(app, d) {
       const t = rows[0];
       if (!t) return res.status(404).type('text/plain').send('Không tìm thấy.');
       await pool.query('update cal_tokens set last_fetch_at=now() where id=$1', [t.id]);
-      const fam = (await pool.query('select id, slug, name from families where id=$1', [t.family_id])).rows[0];
+      const fam = (await pool.query('select id, uid, slug, name from families where id=$1', [t.family_id])).rows[0];
       const now = new Date();
-      const gat = await pool.query(`select p.id, p.title, p.place, p.time, to_char(p.starts_at, 'YYYY-MM-DD') as starts_at, f.slug, n.answer
+      const gat = await pool.query(`select p.id, p.title, p.place, p.time, to_char(p.starts_at, 'YYYY-MM-DD') as starts_at, f.uid, f.slug, n.answer
         from posts p join families f on f.id = p.family_id join rsvps n on n.post_id = p.id and n.account_key = $2
         where p.family_id = $1 and p.kind = 'gathering' and p.status = 'live' and p.deleted_at is null
           and p.starts_at >= (now() - interval '1 day')::date and n.answer in ('yes', 'maybe')
@@ -112,7 +113,7 @@ function mount(app, d) {
       const persons = t.follows && t.follows.length
         ? (await pool.query("select id, data from persons where family_id=$1 and not deleted and id = any($2)", [t.family_id, t.follows])).rows : [];
       const ev = [...gatheringEvents(gat.rows, { host: host(), base: base(), now }),
-        ...(await gioEvents(persons, { host: host(), base: base(), slug: fam.slug, now }))];
+        ...(await gioEvents(persons, { host: host(), base: base(), fam, now }))];
       res.set('Content-Type', 'text/calendar; charset=utf-8');
       res.send(['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//genealogia//VI', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:Lịch ${ICS(fam.name)}`,
         'X-WR-TIMEZONE:Asia/Ho_Chi_Minh', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H', ...ev, 'END:VCALENDAR', ''].join('\r\n'));

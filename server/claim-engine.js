@@ -3,6 +3,7 @@
 // claim_events (who, rule, when), family_history (field 'quan_ly') and in-app notices; mails go out after commit.
 // Rows are locked with `for update skip locked`, so two sweeps (the hourly timer, a lazy read) never apply one claim twice.
 'use strict';
+const { famPath } = require('./fam-url');
 const CR = require('./claim-rules');
 const PM = require('./person-managers');
 const FG = require('./fed-grace'); // F1c: a granted claim on an orphaned copy makes it editable
@@ -50,7 +51,7 @@ function create({ pool, mail, T, publicUrl }) {
     if (c.scope === 'person') return grantPerson(q, c, rule, note);
     await FG.unlockForClaim(q, c.family_id);
     const by = `rule:${rule}`;
-    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    const fam = (await q.query('select id, uid, slug, name from families where id = $1', [c.family_id])).rows[0];
     const who = c.claimant_name || c.claimant_email;
     const after = [];
     if (c.granted_ms == null) {
@@ -66,7 +67,7 @@ function create({ pool, mail, T, publicUrl }) {
       decided_at = now(), decided_by = $3, trial_until = coalesce(trial_until, ${at(Date.now() + CR.TRIAL_MS)}) where id = $1`, [c.id, rule, by]);
     await event(q, c.id, by, rule, note || '');
     if (c.granted_ms == null) {
-      const url = `${publicUrl()}/#/${fam.slug}/tree`;
+      const url = famPath(publicUrl(), fam, 'tree');
       const m = T.treeClaimDecided({ family: fam.name, approved: true, url });
       await notify(q, c.family_id, [c.claimant_email], m.subject);
       after.push({ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text });
@@ -86,7 +87,7 @@ function create({ pool, mail, T, publicUrl }) {
     await FG.unlockForClaim(q, c.family_id);
     const by = `rule:${rule}`;
     const nowMs = Date.now();
-    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    const fam = (await q.query('select id, uid, slug, name from families where id = $1', [c.family_id])).rows[0];
     const trialMs = CR.personTrialUntil(c.kind, nowMs); // null for a self claim
     const trialSql = trialMs == null ? 'null' : `coalesce(trial_until, ${at(trialMs)})`;
     if (c.granted_ms == null) {
@@ -102,7 +103,7 @@ function create({ pool, mail, T, publicUrl }) {
     await event(q, c.id, by, rule, note || '');
     const after = [];
     if (c.granted_ms == null) {
-      const m = T.personClaimDecided({ person: await personLabel(q, c), approved: true, url: `${publicUrl()}/#/${fam.slug}/person/${c.person_id}` });
+      const m = T.personClaimDecided({ person: await personLabel(q, c), approved: true, url: famPath(publicUrl(), fam, `person/${c.person_id}`) });
       await notify(q, c.family_id, [c.claimant_email], m.subject);
       after.push({ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text });
     }
@@ -112,13 +113,13 @@ function create({ pool, mail, T, publicUrl }) {
   // A rejection: a claim that was in its trial takes the membership back; the claim is closed (rejected).
   async function reject(q, c, rule, note) {
     const by = `rule:${rule}`;
-    const fam = (await q.query('select slug, name from families where id = $1', [c.family_id])).rows[0];
+    const fam = (await q.query('select id, uid, slug, name from families where id = $1', [c.family_id])).rows[0];
     if (c.granted_ms != null) await revert(q, c, by);
     await q.query(`update tree_claims set status = 'rejected', decided_at = now(), decided_by = $2, decision_note = $3, trial_until = null where id = $1`, [c.id, by, note || '']);
     await event(q, c.id, by, rule, note || '');
     const m = c.scope === 'person'
-      ? T.personClaimDecided({ person: await personLabel(q, c), approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` })
-      : T.treeClaimDecided({ family: fam.name, approved: false, reason: note || '', url: `${publicUrl()}/#/${fam.slug}/tree` });
+      ? T.personClaimDecided({ person: await personLabel(q, c), approved: false, reason: note || '', url: famPath(publicUrl(), fam, 'tree') })
+      : T.treeClaimDecided({ family: fam.name, approved: false, reason: note || '', url: famPath(publicUrl(), fam, 'tree') });
     await notify(q, c.family_id, [c.claimant_email], m.subject);
     return [{ familyId: c.family_id, to: c.claimant_email, subject: m.subject, html: m.html, text: m.text }];
   }

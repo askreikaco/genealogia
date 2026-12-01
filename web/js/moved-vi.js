@@ -5,7 +5,7 @@ export const MOVED_VI = {
   card_title: "Chuyển sang máy chủ khác",
   card_sub: "Cây sẽ có thông báo trỏ đến máy chủ mới, ai xem cũng thấy. Dữ liệu ở đây không tự xoá. Nên nhập gói dòng họ ở máy chủ mới trước.",
   url_label: "Địa chỉ máy chủ mới",
-  url_help: "Bắt đầu bằng https://. Ví dụ: https://may-chu-moi.example/#/ten-dong-ho",
+  url_help: "Bắt đầu bằng https://. Ví dụ: https://may-chu-moi.example/#/t/0123abcd1234",
   url_bad: "Cần địa chỉ bắt đầu bằng https://",
   go: "Chuyển dòng họ…",
   confirm_title: "Chuyển dòng họ sang máy chủ khác?",

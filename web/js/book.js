@@ -326,7 +326,7 @@ function renderBar() {
     + fpanel(filterForm(rootName), `<button type="button" class="btn" id="bapply">${T('apply')}</button>`)
     // share sheet comes after the filter sheet: ui.js opens the first dialog.fpanel for the Filters button
     + `<dialog class="fpanel" id="shdlg" aria-labelledby="sh-h"><div class="fp-hd"><h2 id="sh-h">${T('share')}</h2><button type="button" class="csw-x" data-fpx aria-label="${T('close')}">${cic('close', 20)}</button></div><div class="fp-body">`
-    + `<button type="button" class="bact" id="bcopy">${T('copy')}</button><button type="button" class="bact" id="bprint">${T('print')}</button><button type="button" class="bact" id="bembed">${T('embed')}</button><code id="embedcode" hidden></code></div></dialog>`
+    + `<button type="button" class="bact" id="bcopy">${T('copy')}</button><button type="button" class="bact" id="bperm">${T('copyPermanent')}</button><span class="sub">${T('permanentSub')}</span><button type="button" class="bact" id="bprint">${T('print')}</button><button type="button" class="bact" id="bembed">${T('embed')}</button><code id="embedcode" hidden></code></div></dialog>`
     + `<dialog class="fpanel" id="setdlg" aria-labelledby="set-h"><div class="fp-hd"><h2 id="set-h">${T('settingsTitle')}</h2><button type="button" class="csw-x" data-fpx aria-label="${T('close')}">${cic('close', 20)}</button></div><div class="fp-body" id="setbody">${settingsForm()}</div></dialog>`;
   const PARAM = { root: ['root', 'chi'], dir: ['dir'], gen: ['gen'], spouses: ['spouses'], daughters: ['daughters'], status: ['status'] };
   setUntag((k) => {
@@ -378,13 +378,28 @@ function renderBar() {
   const sh = document.getElementById('shdlg');
   // Share: the platform sheet when Web Share exists (link; PDF via In / Lưu PDF from there), else the menu below
   const shareUrl = () => { const u = new URL('/book', location.origin); for (const [k, v] of new URLSearchParams(location.search)) if (k !== 'inapp' && k !== 'embed') u.searchParams.set(k, v); return u.toString(); };
+  // The family's two addresses: the permanent one (#/t/<short uid>) always; the custom URL (#/<slug>) only when one is set.
+  const famInfo = async () => (await fetch(`/api/families/${encodeURIComponent(FAM)}`, { cache: 'no-store' })).json();
+  const customOf = (j) => (j.slug && j.slug !== j.id ? j.slug : null);
   document.getElementById('bshare').onclick = async () => {
     if (navigator.share) { try { await navigator.share({ title: document.title, url: shareUrl() }); } catch (e) { if (e?.name !== 'AbortError') sh.showModal(); } return; }
+    try { const j = await famInfo(); const bc = document.getElementById('bcopy'); const c = customOf(j); bc.hidden = !c; bc.style.display = c ? '' : 'none'; } catch {}
     sh.showModal();
   };
+  // The permanent link (/#/t/<short uid>) never changes: for printed copies and QR codes.
+  document.getElementById('bperm').onclick = async (e) => {
+    try {
+      const j = await famInfo();
+      await navigator.clipboard.writeText(`${location.origin}/#/t/${j.short_uid}`); e.target.textContent = T('copied');
+    } catch { e.target.textContent = T('copyPermanent'); }
+  };
+  // The custom URL (/#/<slug>): opens the family and moves to its permanent address.
   document.getElementById('bcopy').onclick = async (e) => {
-    try { await navigator.clipboard.writeText(shareUrl()); e.target.textContent = T('copied'); }
-    catch { e.target.textContent = shareUrl(); }
+    try {
+      const j = await famInfo(); const c = customOf(j);
+      const url = c ? `${location.origin}/#/${c}` : shareUrl();
+      await navigator.clipboard.writeText(url); e.target.textContent = T('copied');
+    } catch { e.target.textContent = T('copy'); }
   };
   // Settings: colour, font and size apply at once; the layout and hide-living change the page, so the page reloads
   document.getElementById('bset').onclick = () => document.getElementById('setdlg').showModal();

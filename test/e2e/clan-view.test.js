@@ -87,7 +87,7 @@ test('guest: profile "Cũng có trong cây" -> Xem cả họ Kha -> clan page gr
     assert.ok(!(await page.locator('main').innerText()).includes('Kín'), 'private tree never named');
     await shot(page, 'clan-view-390-light.png');
     await page.locator(`[data-clan-tree="${FC}"]`).click();
-    await page.waitForFunction((f) => location.hash === `#/${f}/tree`, FC, { timeout: 10000 });
+    await page.waitForFunction(() => /^#\/t\/[0-9a-f]{12}\/tree$/.test(location.hash), null, { timeout: 10000 });
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
@@ -98,7 +98,8 @@ test('the all-families tree (old Tìm dòng họ) links the clan page; dark 390 
     await page.goto(`${base}/#tim-dong-ho`); // old route: redirects to the all-families tree
     await page.waitForFunction(() => location.hash === '#/tat-ca/tree', null, { timeout: 10000 });
     await page.fill('#fq', 'Kha Gò');
-    await page.waitForSelector('#flist a.calm[href="#/kha-go-thu/tree"]', { timeout: 15000 });
+    const kgShort = String((await pool.query("select uid from families where id = 'kha-go-thu'")).rows[0].uid).replace(/-/g, '').slice(0, 12);
+    await page.waitForSelector(`#flist a.calm[href="#/t/${kgShort}/tree"]`, { timeout: 15000 });
     // the clan link counts the surname over every family, not only the search hits (Kha has three here)
     assert.ok(await page.locator('#flist a.cay-clan[href="#ho/kha"]').count() >= 1);
     // no "Mở" or "Xem trước" buttons anywhere on the page

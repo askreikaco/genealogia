@@ -1,5 +1,6 @@
 // Following a tree on another server (federation F1b). The form and the preview; the banner of a read-only copy; the
 // "sync now" button. The server does the work (server/fed-follow-routes.js, server/fed-remote.js). Copy: follow-vi.js.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toast } from './ui.js';
 import { FOLLOW_VI as V } from './follow-vi.js';
@@ -23,7 +24,7 @@ export function followBannerHtml(f, { signedIn = false } = {}) {
   return `<section class="btree-bar follow-bar" aria-label="${esc(title)}" data-follow-copy>`
     + `<p><b>${title}</b> · ${esc(synced)} · <a href="${esc(f.remote_home)}" rel="noopener noreferrer">${esc(V.home_link)}</a></p>`
     + `<p class="sub">${esc(V.suggest_note)}</p>`
-    + (f.remote_inbox ? `<p class="row end"><a class="btn sm" href="#/${encodeURIComponent(f.slug)}/them" aria-label="${esc(G.plus_title)}" data-fed-plus>${esc(G.plus_btn)}</a></p><p class="sub">${esc(G.plus_help)}</p>` : '')
+    + (f.remote_inbox ? `<p class="row end"><a class="btn sm" href="${famHash(f.id || f.slug, 'them')}" aria-label="${esc(G.plus_title)}" data-fed-plus>${esc(G.plus_btn)}</a></p><p class="sub">${esc(G.plus_help)}</p>` : '')
     + (signedIn ? `<div class="row end"><button type="button" class="btn ter" data-follow-sync="${esc(f.slug)}">${esc(V.sync_btn)}</button></div>` : '')
     + '</section>';
 }
@@ -85,7 +86,7 @@ export function followPage(main) {
         try {
           const r = await post('/api/fed/follows', { address, mode });
           toast(r.warning || V.done);
-          location.hash = `#/${r.slug}/tree`;
+          location.hash = famHash(r.id || r.slug, 'tree');
         } catch (x) { showErr(x.message || V.failed); }
       });
     } catch (x) { showErr(x.message || V.failed); }

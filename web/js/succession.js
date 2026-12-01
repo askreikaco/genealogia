@@ -2,6 +2,7 @@
 // banner on family pages, the offer page (#offer/<token>), the trusted-contact page (#trusted/<token>) and the
 // create-family page (#lap-gia-pha). Talks to /api/families/<ref>/succession and the token endpoints.
 // app.js calls init() once with what it owns (render, dialogs, sign-in URL, the store, the visibility options).
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { toast, surnameTileOf, famShort, moreFold, discWire } from './ui.js';
 import { FORMS_VI } from './forms-vi.js';
@@ -51,7 +52,7 @@ export async function succBar() {
   let st; try { st = await succState(fam); } catch { return; }
   if (!st.handover || !mainEl() || mainEl().querySelector('.succ-bar')) return;
   mainEl().insertAdjacentHTML('afterbegin', `<div class="succ-bar" role="status"><span>${esc(handoverText(st.handover))}</span>
-    <a class="btn sm" href="#/${enc(fam)}/nguoi-ke-nhiem">Xem</a></div>`);
+    <a class="btn sm" href="${famHash(fam, 'nguoi-ke-nhiem')}">Xem</a></div>`);
 }
 
 // ---- Cài đặt dòng họ: the sections that need the server state ----
@@ -287,7 +288,7 @@ export function createView() {
       try { await deps.S.refreshMe(); } catch {}
       toast('Đã lập gia phả');
       lfDraft = {};
-      location.hash = `#/${r.family.slug}/tree`;
+      location.hash = famHash(r.family.id || r.family.slug, 'tree');
     } catch (x) { err.hidden = false; err.textContent = x.message; }
   };
 }

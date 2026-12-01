@@ -17,6 +17,7 @@
 //    owners/admins: an in-app notice always, a mail when mail is set up. Each is sent once (warned_30 / warned_7), also in
 //    dry run (warnDue).
 'use strict';
+const { famPath } = require('./fam-url');
 const { SYSTEM_MEMBER_SQL } = require('./system-accounts');
 const TRASH_DAYS = Math.max(1, Number(process.env.GP_TRASH_DAYS) || 30);
 const ARCHIVE_LIVING_DAYS = Math.max(1, Number(process.env.GP_ARCHIVE_LIVING_DAYS) || 365); const DELAY_H = 24;
@@ -57,7 +58,7 @@ async function recipients(famId, personId, exceptEmail) {
 }
 async function notify(fam, { kind, personId, exceptEmail, title, paras, path = 'thung-rac', only, mailIfSet = false }) {
   const to = only || await recipients(fam.id, personId, exceptEmail);
-  const url = `${D.publicUrl()}/#/${fam.slug}/${path}`;
+  const url = famPath(D.publicUrl(), fam, path);
   for (const email of to) {
     await D.pool.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [email, fam.id, kind, title]);
     if (mailIfSet && !D.mail.configured()) continue;
@@ -80,7 +81,7 @@ async function brake(fam, w) {
   for (const email of owners) {
     await D.pool.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [email, fam.id, 'brake', `Đã tạm dừng việc xóa của ${w.name || w.email || 'một tài khoản'}`]);
     await D.mail.sendOnce(D.pool, `trash-brake:${fam.id}:${key}:${hour}:${email}`, () => {
-      const m = D.T.deleteBrake({ family: fam.name, who: w.name || w.email || key, count: rows[0].n, limit: limitHour(), url: `${D.publicUrl()}/#/${fam.slug}/thung-rac` });
+      const m = D.T.deleteBrake({ family: fam.name, who: w.name || w.email || key, count: rows[0].n, limit: limitHour(), url: famPath(D.publicUrl(), fam, 'thung-rac') });
       return { familyId: fam.id, kind: 'trash_brake', to: email, subject: m.subject, html: m.html, text: m.text };
     }).catch(() => {});
   }
@@ -245,7 +246,7 @@ async function warnDue() {
       if (!claim.rows.length) continue;
       const fam = { id: t.family_id, slug: t.slug, name: t.fam_name };
       await notify(fam, { kind: `warn_${stage}`, only: await warnRecipients(t.family_id, t.deleted_key), mailIfSet: true,
-        title: `Mục '${t.label}' sẽ bị xóa vĩnh viễn khỏi lưu trữ sau ${n} ngày.`, paras: [`Khôi phục (Chủ họ, Người quản lý): ${D.publicUrl()}/#/${fam.slug}/thung-rac`] })
+        title: `Mục '${t.label}' sẽ bị xóa vĩnh viễn khỏi lưu trữ sau ${n} ngày.`, paras: [`Khôi phục (Chủ họ, Người quản lý): ${famPath(D.publicUrl(), fam, 'thung-rac')}`] })
         .catch((e) => console.error('trash warning failed:', e.message));
       sent[stage]++;
     }

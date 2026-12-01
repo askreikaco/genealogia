@@ -20,7 +20,7 @@ const SHOTS = process.env.GP_SHOT_DIR || '';
 const TABS = ['Thông tin', 'Quyền riêng tư', 'Thành viên', 'Nâng cao'];
 
 const fams = () => ({
-  duong: { id: 'duong', slug: 'duong', name: 'Họ Dương', han: '楊', visibility: 'public', place: 'Phú Mỹ', people: 1, generations: 1, branch_gen: null, branch_order: null, short_name: null, origin_place: null, founder_person_id: null, living_visibility: 'private', allow_mirrors: true },
+  duong: { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', han: '楊', visibility: 'public', place: 'Phú Mỹ', people: 1, generations: 1, branch_gen: null, branch_order: null, short_name: null, origin_place: null, founder_person_id: null, living_visibility: 'private', allow_mirrors: true },
 });
 const PERSONS = [{ id: 'R', deleted: false, v: 1, data: { name: 'Dương Văn Tổ', sex: 'm', gen: 1, order: 1 } }];
 const MEMBERS = [
@@ -156,7 +156,7 @@ test('admin: the members tab counts active members by role; pending is shown apa
     assert.match(t, /Chủ họ\s*1/);
     assert.match(t, /Người quản lý\s*1/);
     assert.match(t, /Thành viên\s*1/);
-    assert.equal(await s.page.locator('a.calm[href="#/duong/members"]').count(), 1, 'one link to Thành viên & quyền');
+    assert.equal(await s.page.locator('a.calm[href="#/t/0123abcd1234/members"]').count(), 1, 'one link to Thành viên & quyền');
     assert.deepStrictEqual(s.errors, []);
     await s.ctx.close();
   } finally { await b.close(); }
@@ -182,7 +182,7 @@ test('member: read-only content on every tab; Nâng cao has no danger action and
 
     await s.page.goto(base + '/#/duong/cai-dat-dong-ho?tab=thanh-vien');
     await s.page.waitForFunction(() => /Chỉ Chủ họ và Người quản lý xem được danh sách/.test(document.querySelector('#fset-panel')?.innerText || ''));
-    assert.equal(await s.page.locator('a.calm[href="#/duong/members"]').count(), 0);
+    assert.equal(await s.page.locator('a.calm[href="#/t/0123abcd1234/members"]').count(), 0);
     assert.equal(await s.page.locator('#leave').count(), 1, 'a member may leave, on Thành viên');
     assert.deepStrictEqual(s.errors, []);
     await s.ctx.close();

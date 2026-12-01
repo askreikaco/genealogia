@@ -6,6 +6,7 @@
 // Posts pass light text checks (content-rules.js): a held post waits for an owner or admin; two member reports hide a post.
 // Every step writes to family_history (field 'tin').
 'use strict';
+const { famPath } = require('./fam-url');
 const R = require('./news-rules');
 const TRASH = require('./trash');
 const CR = require('./content-rules');
@@ -50,7 +51,7 @@ async function adminEmails(famId) {
 }
 // In-app notice and mail to members. The mail carries the title and a sign-in link only, never the body.
 async function notify(fam, { title, path, except = '', emails = null, mail = true }) {
-  const url = `${D.publicUrl()}/#/${fam.slug}/${path}`;
+  const url = famPath(D.publicUrl(), fam, path);
   const to = emails || await memberEmails(fam.id, except);
   for (const email of to) {
     if (email === String(except).toLowerCase()) continue;

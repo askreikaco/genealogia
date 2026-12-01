@@ -73,7 +73,7 @@ test('Ông bà is the first group: four grandparents, labelled Ông nội, Bà n
     assert.deepEqual(ob.rows.map((r) => [r.name, r.sub]), [
       ['Dương Văn Nội', 'Ông nội'], ['Lê Thị Nội', 'Bà nội'], ['Trần Văn Ngoại', 'Ông ngoại'], ['Phạm Thị Ngoại', 'Bà ngoại'],
     ], 'grandparents, father line first');
-    assert.ok(ob.rows.every((r) => /#person\/G\d$/.test(r.href)), 'each grandparent row opens the person');
+    assert.ok(ob.rows.every((r) => /#\/t\/[0-9a-f]{12}\/person\/G\d$/.test(r.href)), 'each grandparent row opens the person');
     assert.equal(s.log.errors.length, 0, 'no page errors: ' + s.log.errors.join(' | '));
     await s.ctx.close();
   } finally { await browser.close(); }

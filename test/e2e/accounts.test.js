@@ -74,7 +74,7 @@ async function waitForCard(page, re) {
 }
 // Opens the account sheet the phone way: the Thêm tab, then the account card (the top bar has no avatar now).
 async function openSheet(page) {
-  await page.click('#nav a[href$="#more"]');
+  await page.click('#nav a[href$="/more"]');
   await page.waitForSelector('button.acct-open');
   await page.click('button.acct-open');
   await page.waitForSelector('dialog.acct-sh[open]');

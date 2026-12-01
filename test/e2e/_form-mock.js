@@ -12,7 +12,7 @@ const PERSONS = [
   P('K2', { name: 'Dương Văn Hai', sex: 'm', gen: 7, thu: '2', parent: 'PA', order: 3, born: '1955', birth_place: 'Củ Chi' }),
   P('K3', { name: 'Dương Thị Ba', sex: 'f', gen: 7, thu: '3', parent: 'PA', order: 4, born: '1960' }),
 ];
-const FAM = { id: 'duong', slug: 'duong', name: 'Họ Dương', visibility: 'public' };
+const FAM = { id: 'duong', slug: 'duong', short_uid: '0123abcd1234', name: 'Họ Dương', visibility: 'public' };
 
 let base = '';
 const setBase = (b) => { base = b; };

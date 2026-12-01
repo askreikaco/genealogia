@@ -167,7 +167,7 @@ test('DB: manager-only domain, unique per family, verify, and Host routing', { s
         req.on('error', reject); req.end();
       });
       const hit = await get(DOM);
-      assert.equal(hit.status, 302); assert.equal(hit.location, `/#/${SLUG}/tree`);
+      assert.equal(hit.status, 302); assert.equal(hit.location, `/#/t/${(await pool.query('select uid from families where id=$1', [SLUG])).rows[0].uid.replace(/-/g, '').slice(0, 12)}/tree`);
       const unverified = await get(DOM2);
       assert.equal(unverified.status, 200, 'not verified: served as before');
       const unknown = await get(`nobody-${TAG}.example.vn`);

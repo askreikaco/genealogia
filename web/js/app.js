@@ -1,4 +1,6 @@
 import * as S from './store.js';
+import { SLUG_COPY as SC } from './slug-vi.js'; // the custom URL copy (Thông tin, share sheet)
+import { checkSlugForm, slugUrlText } from './slug-core.js';
 import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly } from './hidden.js';
 import { EXPORT_VI } from './export-vi.js';
 import { PKG_VI } from './package-vi.js';
@@ -183,7 +185,7 @@ function openSwitcher() {
   const d = document.createElement('dialog'); d.className = 'csw'; d.setAttribute('aria-labelledby', 'csw-h');
   const cur = S.curFamily();
   d.innerHTML = `<div class="csw-box"><div class="csw-hd"><h2 id="csw-h" tabindex="-1" autofocus>Chọn dòng họ</h2><button type="button" class="csw-x" aria-label="Đóng" title="Đóng">${cic('close', 20)}</button></div>
-    <div class="famrs">${allRow(cur === S.ALL_FAMS)}${followedRecs().map((f) => famRowHtml(f, f.id === 'duong' && cur === 'duong' ? '#tree' : `#/${f.slug}/tree`, f.id === cur)).join('')}
+    <div class="famrs">${allRow(cur === S.ALL_FAMS)}${followedRecs().map((f) => famRowHtml(f, S.famHash(f.id, 'tree'), f.id === cur)).join('')}
     <a class="famr add" href="#/${S.ALL_FAMS}/tree"><span class="famr-tx"><span class="famr-nm">＋ Tìm / lập dòng họ</span></span></a></div></div>`;
   document.body.append(d);
   const close = () => { d.close(); d.remove(); $('#swbtn')?.focus(); };
@@ -205,11 +207,11 @@ const chiName = (n) => { const w = String(n || '').trim().split(/\s+/); const re
 // "họ Dương", "họ Võ", … for a person's own family (married-in labels: Rể/Dâu họ …).
 const hoOf = (p) => { const n = S.familyName((p && p.fam) || S.curFamily()) || ''; return /^họ\s/i.test(n) ? 'họ ' + n.replace(/^họ\s+/i, '') : 'họ ' + n; };
 const inLaw = (p) => `${p.data.sex === 'm' ? 'Rể' : 'Dâu'} ${hoOf(p)}`;
-// Links into a family: famHrefOf(family id, page). hf() is the same for the family on screen. Every family link goes through here.
-const famHrefOf = (f, p) => '#' + (f === 'duong' || /^login/.test(p) ? '' : '/' + f + '/') + p;
+// Links into a family: famHrefOf(family id or ref, page). hf() is the same for the family on screen. Every family link goes through here.
+const famHrefOf = (f, p) => (/^login/.test(p) || NO_FAM.includes(p.split(/[/?]/)[0]) ? '#' + p : S.famHash(f, p));
 const hf = (p) => famHrefOf(S.curFamily(), p);
 // Link to a row's own family: in "Tất cả" every row names its family, elsewhere the current one is used.
-const ph = (p, path) => (S.isAll() ? `#/${p.fam || 'duong'}/${path}` : hf(path));
+const ph = (p, path) => (S.isAll() ? S.famHash(p.fam || 'duong', path) : hf(path));
 // 2+ families in scope: family chips, the Dòng họ filter and the family picker. One family: none of them.
 const multiFam = () => S.isAll() && S.scopeFams().length >= 2;
 const famChipIf = (p) => (multiFam() && p ? famChip(S.familyLabel(p.fam || 'duong'), S.familyHan(p.fam || 'duong'), S.familyMeta(p.fam || 'duong')) : '');
@@ -219,7 +221,7 @@ const famSelect = (id, val, list = S.scopeFams()) => `<select id="${id}" aria-la
 function famPicker(view, heading, lead, pred = () => true) {
   const used = S.getPrefs().fam_used || [];
   const recs = followedRecs().filter((f) => S.scopeFams().includes(f.id) && pred(f)).sort((a, b) => (used.indexOf(a.id) < 0 ? 1e9 : used.indexOf(a.id)) - (used.indexOf(b.id) < 0 ? 1e9 : used.indexOf(b.id)));
-  main.innerHTML = `<h1>${heading}</h1><p class="sub">${recs.length ? lead : 'Bạn chưa có quyền quản lý dòng họ nào.'}</p><div class="famrs">${recs.map((f) => famRowHtml(f, `#/${f.slug}/${view}`)).join('')}</div>`;
+  main.innerHTML = `<h1>${heading}</h1><p class="sub">${recs.length ? lead : 'Bạn chưa có quyền quản lý dòng họ nào.'}</p><div class="famrs">${recs.map((f) => famRowHtml(f, S.famHash(f.id, view))).join('')}</div>`;
 }
 // theme: '' = follow system, 'light', 'dark'
 const themePref = () => S.getPrefs().theme || '';
@@ -251,7 +253,7 @@ const famsFor = (action) => famsHere().filter((f) => S.can(S.roleIn(f), action))
 const multiHere = () => S.isAll() && famsHere().length >= 2;
 const chipOf = (f) => (multiHere() && f ? famChip(S.familyLabel(f), S.familyHan(f), S.familyMeta(f)) : '');
 // A link to a row's own family: in "Tất cả" the family is in the address, elsewhere the family on screen is used.
-const rowHref = (f, path) => (S.isAll() ? `#/${f}/${path}` : hf(path));
+const rowHref = (f, path) => (S.isAll() ? S.famHash(f, path) : hf(path));
 function refreshSugCount(force) {
   if (!force && Date.now() - sugFetchedAt < 20000) return;
   sugFetchedAt = Date.now();
@@ -319,8 +321,10 @@ function route() {
   let raw = location.hash.slice(1); let fam = 'duong';
   const mo = /^\/?moi(?:\/(.*))?$/.exec(raw); // an invite link: #/moi/<token> (no family in the path; the token is not decoded)
   if (mo) return { view: 'moi', arg: mo[1] || '', qs: new URLSearchParams(), fam };
-  const fm = /^\/([a-z0-9-]{1,60})(?:\/(.*))?$/.exec(raw);
-  if (fm) { raw = fm[2] || ''; fam = fm[1]; } // 'tat-ca' = all families in scope
+  const tm = /^\/t\/([a-z0-9-]{1,60})(?=[/?]|$)\/?(.*)$/.exec(raw); // #/t/<short uid>/...: the canonical address
+  const fm = tm ? null : /^\/([a-z0-9-]{1,60})(?:\/(.*))?$/.exec(raw);
+  if (tm) { raw = tm[2] || ''; fam = tm[1]; }
+  else if (fm) { raw = fm[2] || ''; fam = fm[1]; } // 'tat-ca' = all families in scope
   const qi = raw.indexOf('?'); const [view, arg] = (qi < 0 ? raw : raw.slice(0, qi)).split('/');
   return { view: view || 'tree', arg: decodeURIComponent(arg || ''), qs: new URLSearchParams(qi < 0 ? '' : raw.slice(qi + 1)), fam };
 }
@@ -381,14 +385,55 @@ function mountKey(view, arg, fam) {
   return null;
 }
 const keptNode = (view) => (view === 'book' ? !!main.querySelector('iframe.bookfr') : view === 'map' ? !!MAPX?.m && !!MAPX.node && main.querySelector('#mapc') === MAPX.node : false);
+// Every family page has one address: #/t/<short uid>/<path>. Any other form (a custom URL, a legacy id or slug, a
+// former slug, the implicit default family) moves there with location.replace, keeping the path and the query. A
+// family whose short uid is not known yet is fetched first; a family without a short uid (an old record) is left alone.
+function canonicalize(fam, view) {
+  const h = location.hash;
+  const m = /^#\/(?:t\/)?([a-z0-9-]{1,60})(?=[/?]|$)(.*)$/.exec(h);
+  if (m && m[1] === S.ALL_FAMS) return;
+  if (m && NO_FAM.includes(m[1])) return; // a family-less page with a slash address (#/moi/<token>, the account pages): not a family
+  let rest;
+  if (m) {
+    if (h.startsWith('#/t/') && /^[0-9a-f]{12}$/.test(m[1])) return; // already canonical
+    rest = m[2];
+  } else {
+    if (NO_FAM.includes(view)) return; // an address without a family (the clan page, the account page)
+    const v = h.slice(1); rest = v ? '/' + v : '/tree';
+  }
+  // replaceState, not replace: the page already shows this family (its state is keyed by the id), so no second render.
+  const go = (short) => {
+    if (location.hash !== h || route().fam !== fam) return;
+    const to = `#/t/${short}${rest}`;
+    history.replaceState(history.state, '', to);
+    // the navigation trail and the scroll memory name a page by its address: the same page, now under its new address
+    for (let i = 0; i < navTrail.length; i++) if (navTrail[i] === h) navTrail[i] = to;
+    if (scrollMemo.has(h)) { scrollMemo.set(to, scrollMemo.get(h)); scrollMemo.delete(h); }
+  };
+  const known = S.familyMeta(fam);
+  if (known) { if (known.short_uid) go(known.short_uid); return; }
+  S.fetchFamily(fam).then((f) => { if (f.short_uid) go(f.short_uid); }, () => {});
+}
+const triedRef = new Set(); // refs the server could not resolve (rendered as given; see render)
 function render() {
   const keepY = scrollY;
   if (formGuard()) return;
   const { view, arg, fam } = route();
-  if (canonicalView(view) !== view) { location.replace('#' + (fam === 'duong' ? '' : '/' + fam + '/') + canonicalView(view)); return; } // #gio goes to Lịch
+  // One key per family: the store only sees ids. An address whose family is not known yet is resolved first, once.
+  // (a family-less address, such as the old #tim-dong-ho or the account page, does not wait for a family)
+  const familyless = !/^#\/t?\//.test(location.hash) && (NO_FAM.includes(view) || view === 'tim-dong-ho');
+  if (fam !== S.ALL_FAMS && !familyless && !S.familyIdOf(fam) && !triedRef.has(fam)) {
+    main.innerHTML = '<p class="sub">Đang mở dòng họ…</p>';
+    S.resolveRef(fam).then(() => render(), () => { triedRef.add(fam); S.forceFamily(fam); render(); });
+    return;
+  }
+  if (fam !== S.ALL_FAMS) canonicalize(fam, view);
+  if (canonicalView(view) !== view) { location.replace(S.famHash(fam, canonicalView(view))); return; } // #gio goes to Lịch
   if ((location.hash === '' || location.hash === '#') && S.defaultFamily() !== 'duong') { location.hash = `/${S.defaultFamily()}/tree`; return; }
-  if (fam === S.ALL_FAMS && (view === 'person' || view === 'sua')) { const pp = S.get(arg); if (pp?.fam) { location.replace(`#/${pp.fam}/${view}/${arg}`); return; } } // a person lives in one family
-  if (fam !== S.ALL_FAMS && !NO_FAM.includes(view) && (S.getPrefs().fam_used || [])[0] !== fam) S.setPrefs({ fam_used: [fam, ...(S.getPrefs().fam_used || []).filter((x) => x !== fam)].slice(0, 8) });
+  if (fam === S.ALL_FAMS && (view === 'person' || view === 'sua')) { const pp = S.get(arg); if (pp?.fam) { location.replace(S.famHash(pp.fam, `${view}/${arg}`)); return; } } // a person lives in one family
+  // the recent families are kept by id: a page reached by its short uid is the same family (no write, no render)
+  const famId = S.familyIdOf(fam) || fam;
+  if (fam !== S.ALL_FAMS && !NO_FAM.includes(view) && (S.getPrefs().fam_used || [])[0] !== famId) S.setPrefs({ fam_used: [famId, ...(S.getPrefs().fam_used || []).filter((x) => x !== famId)].slice(0, 8) });
   S.setFamily(fam);
   M = withEst(build()); chrome(); privNote(view, arg); refreshSugCount(); refreshFams(); refreshLichBadge();
   const key = mountKey(view, arg, fam);
@@ -1713,7 +1758,7 @@ function review(arg) {
   const xl = document.createElement('div'); xl.id = 'xlpend'; xl.innerHTML = famsHere().map((f) => LK.pendingHtml(f)).join('');
   main.insertBefore(xl, $('#rlist')); for (const f of famsHere()) LK.wirePending(xl, f);
   PL.reviewSection(main, $('#rlist'));
-  MT.reviewSection(main, $('#rlist'), famsHere(), (f, pid) => `#/${f}/person/${pid}`);
+  MT.reviewSection(main, $('#rlist'), famsHere(), (f, pid) => S.famHash(f, `person/${pid}`));
   DP.reviewSection(main, $('#rlist'), famsHere());
 }
 // The inbox of every family in scope (one family: that family). Rows keep their family; each card shows its chip in "Tất cả".
@@ -2132,7 +2177,7 @@ function settings() {
   main.insertAdjacentHTML('beforeend', `${section(TEXT_SIZE_VI.label, `${TEXT_SIZES.map(([v, l]) => `<label class="radio"><input type="radio" name="txt" value="${v}" ${x === v ? 'checked' : ''}> ${l}</label>`).join('')}`, { variant: 'card' })}`);
   main.insertAdjacentHTML('beforeend', `${section(CAL_VI.alt_label, `<p class="sub">${CAL_VI.alt_help}</p>${ALTCAL_OPTS.map(([v, l]) => `<label class="radio"><input type="radio" name="altcal" value="${v}" ${alt === v ? 'checked' : ''}> ${l}</label>`).join('')}`, { variant: 'card' })}`);
   main.insertAdjacentHTML('beforeend', `${section('Dòng họ', `
-    ${followedRecs().map((f) => famRowHtml(f, `#/${f.slug}/cai-dat-dong-ho`)).join('')}
+    ${followedRecs().map((f) => famRowHtml(f, S.famHash(f.id, 'cai-dat-dong-ho'))).join('')}
     <a class="famr add" href="#/${S.ALL_FAMS}/tree"><span class="famr-tx"><span class="famr-nm">＋ Tìm / lập dòng họ</span></span></a>`, { variant: 'card', cls: 'fam-sec' })}`);
   main.insertAdjacentHTML('beforeend', `${section('Cách gọi', calmRow({ href: hf('cach-goi'), title: 'Cách gọi', subtitle: kinRegionLabel(kinRegionPref()), dense: true }), { variant: 'card' })}`);
   main.insertAdjacentHTML('beforeend', `${section('Nhắc giỗ', `<label class="radio"><input type="checkbox" id="dgt" disabled> ${DG.toggle_label}</label><p class="sub">${DG.toggle_hint}</p><p class="sub" id="dgs" aria-live="polite"></p>`, { variant: 'card' })}`);
@@ -2508,7 +2553,7 @@ async function switchTo(which) {
   try {
     await flushDraft();
     const j = await S.switchAccount(which, cur);
-    if (j.family !== cur) location.hash = j.family === 'duong' ? '#tree' : `#/${j.family}/tree`;
+    if (j.family !== cur) location.hash = S.famHash(j.family, 'tree');
     location.reload();
   } catch (e) { alert(e.message); }
 }
@@ -2560,7 +2605,7 @@ function goForm(st) {
   formSt = st; formDirty = false;
   // In "Tất cả" a form belongs to one family: the person's (or the parent's), else the family picker comes first.
   const fOf = st.kind === 'sua' ? st.p?.fam : (st.prefill?.parent && M.byId.get(st.prefill.parent)?.fam);
-  const target = S.isAll() && !fOf ? hf('them') : fOf && S.isAll() ? `#/${fOf}/${st.kind === 'sua' ? `sua/${st.p.id}` : 'them'}` : hf(st.kind === 'sua' ? `sua/${st.p.id}` : 'them');
+  const target = S.isAll() && !fOf ? hf('them') : fOf && S.isAll() ? S.famHash(fOf, st.kind === 'sua' ? `sua/${st.p.id}` : 'them') : hf(st.kind === 'sua' ? `sua/${st.p.id}` : 'them');
   if (location.hash === target) render(); else location.hash = target;
 }
 // Leaving the form with unsaved changes asks first. Returns true when the render must stop.
@@ -2727,7 +2772,7 @@ function fpEssentials(st) {
 // old field still holds is shown read-only ("Hiện tại") with "Chuyển thành sự kiện"; saving keeps the field (nothing is
 // cleared on save). Editors (not suggestions) can clear it with "Bỏ giá trị này". A new person has no id yet: the links wait.
 const FP_EV_LINKS = [['place', 'chuyen_nha', FORMS_VI.link_place], ['job', 'nghe', FORMS_VI.link_job], [null, 'hoc', FORMS_VI.link_edu], ['religion', 'ton_giao', FORMS_VI.link_religion]];
-const fpEvHref = (fam, pid, qs = '') => '#' + (fam === 'duong' ? '' : '/' + fam + '/') + `su-kien/${pid}?${qs}`;
+const fpEvHref = (fam, pid, qs = '') => S.famHash(fam, `su-kien/${pid}?${qs}`);
 function fpEvBlockHtml(st) {
   if (!st.p?.id) return `<p class="sub wide" data-fp-evs>${fpE(FORMS_VI.ev_after_save)}</p>`;
   const fam = famOfP(st.p); const canClear = S.isEditor() && !st.suggest;
@@ -3121,7 +3166,7 @@ function fpRestore(form, st, dr) {
 // Role-based mode of a family: editors change people directly, everyone else sends a suggestion (see can()).
 const isMemberRole = (r) => ['owner', 'admin', 'curator', 'editor', 'member'].includes(r);
 const modeOf = (f) => !S.can(S.roleIn(f), 'edit');
-const draftKeyOf = (f, mode, p, patch) => `${f}|${patch ? 'patch' : mode ? 'suggest' : 'edit'}|${patch ? patch.id : p ? p.id : 'new'}`;
+const draftKeyOf = (f, mode, p, patch) => `${S.familyIdOf(f) || f}|${patch ? 'patch' : mode ? 'suggest' : 'edit'}|${patch ? patch.id : p ? p.id : 'new'}`;
 function formPage(arg) {
   const view = route().view;
   const st0 = formSt && (view === 'them' ? formSt.kind === 'them' : formSt.kind === 'sua' && formSt.p?.id === arg) ? formSt : null;
@@ -3271,7 +3316,7 @@ function formPage(arg) {
       // a new person: the server must have it before the profile opens (it asks for the person's own settings, photos and history at once)
       if (!p && navigator.onLine !== false) await S.sync().catch(() => {});
       if (!p && st0?.afterSave) await st0.afterSave(id); // e.g. link a new parent to the child
-      formDirty = false; toast('Đã lưu'); location.hash = S.isAll() ? `#/${st.fam}/person/${id}` : hf(`person/${id}`);
+      formDirty = false; toast('Đã lưu'); location.hash = S.isAll() ? S.famHash(st.fam, `person/${id}`) : hf(`person/${id}`);
     } catch (x) { err.hidden = false; err.textContent = x.message; }
   };
 }
@@ -3561,10 +3606,10 @@ function addFamSheet() {
 // every member: Mở cây; a followed tree that is not mine: Bỏ theo dõi. The row's family is switched by its hash.
 function cayMenu(btn, f) {
   const admin = ['owner', 'admin'].includes(f.my_role);
-  const items = [['Mở cây', () => { location.hash = `#/${f.slug}/tree`; }]];
+  const items = [['Mở cây', () => { location.hash = S.famHash(f.id, 'tree'); }]];
   if (admin) {
-    items.push(['Sửa thông tin', () => { location.hash = `#/${f.slug}/cai-dat-dong-ho?tab=thong-tin`; }]);
-    items.push(['Quyền riêng tư', () => { location.hash = `#/${f.slug}/cai-dat-dong-ho?tab=rieng-tu`; }]);
+    items.push(['Sửa thông tin', () => { location.hash = S.famHash(f.id, 'cai-dat-dong-ho?tab=thong-tin'); }]);
+    items.push(['Quyền riêng tư', () => { location.hash = S.famHash(f.id, 'cai-dat-dong-ho?tab=rieng-tu'); }]);
     items.push([`Ai thấy: ${FAM_VIS_LBL[f.visibility] || ''}`, () => visSheet(f)]);
   }
   if (!f.my_role && S.isFollowing(f.id)) items.push(['Bỏ theo dõi', () => { S.unfollowFamily(f.id); paintCay(cayQ); }]);
@@ -3601,7 +3646,7 @@ const cayRow = (f, counts, mine, showClan) => {
   // a row of mine: the ⋯ button (its own hit area, outside the link) before the chevron; the row link still opens the tree
   const action = mine ? calmAct({ icon: cic('more', 20), label: `Tùy chọn ${name}`, attrs: `data-fam-menu="${esc(f.id)}" aria-haspopup="menu"` })
     : `<button type="button" class="btn sm cay-follow" data-fam-follow="${esc(f.id)}" aria-pressed="false">Theo dõi</button>`;
-  const row = calmRow({ href: `#/${f.slug}/tree`, tile: familyCrest(f, 'md'), title: name, subtitle: mine ? cayMineSub(f) : esc(facts), dense: true,
+  const row = calmRow({ href: S.famHash(f.id, 'tree'), tile: familyCrest(f, 'md'), title: name, subtitle: mine ? cayMineSub(f) : esc(facts), dense: true,
     action, trailing: mine ? CHEV_SVG : 'chevron' });
   const h = CL.clanHref(f.name, f.country); const n = counts.get(CL.familySurname(f.name)) || 1;
   const clan = showClan && h && n > 1 ? `<a class="cay-clan" href="${esc(h)}">Xem cả họ ${esc(CL.familySurname(f.name))} ›</a>` : '';
@@ -3741,7 +3786,7 @@ function bindInfoTab(f, slug, clan) {
   const changed = () => cards.filter((c) => sig(c.el) !== base.get(c));
   const refresh = () => { bar.hidden = !changed().length; };
   box.addEventListener('input', refresh); box.addEventListener('change', refresh);
-  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox]):not([type=radio])') && !bar.hidden) { e.preventDefault(); btn.click(); } });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('#fslug') && e.target.matches('input:not([type=checkbox]):not([type=radio])') && !bar.hidden) { e.preventDefault(); btn.click(); } });
   $('#fset-cancel').onclick = () => render();
   btn.onclick = async () => {
     errBox.textContent = ''; btn.disabled = true;
@@ -3752,7 +3797,80 @@ function bindInfoTab(f, slug, clan) {
 // Cài đặt dòng họ: one page, four tabs. The open tab is in the address (#/<fam>/cai-dat-dong-ho?tab=…); Thông tin is the default.
 const FSET_TABS = [['thong-tin', 'Thông tin'], ['rieng-tu', 'Quyền riêng tư'], ['thanh-vien', 'Thành viên'], ['nang-cao', 'Nâng cao']];
 // The address of one tab of a family's settings, for links from elsewhere (the family list's ⋯ menu uses it).
-export const famSettingsHref = (slug, tab = 'thong-tin') => `#/${slug}/cai-dat-dong-ho?tab=${FSET_TABS.some(([k]) => k === tab) ? tab : 'thong-tin'}`;
+export const famSettingsHref = (ref, tab = 'thong-tin') => S.famHash(ref, `cai-dat-dong-ho?tab=${FSET_TABS.some(([k]) => k === tab) ? tab : 'thong-tin'}`);
+// The custom URL field (Cài đặt dòng họ › Thông tin): the copy is in slug-vi.js, the rules in slug-core.js. The server says how
+// many changes are left (and the wait); with none left, or within the wait, the field is read-only with the reason.
+function slugFieldHtml(f) {
+  return `<form id="fslug" class="form-stack">
+    <label class="fld">${SC.label}<input name="slug" value="${esc(f.slug)}" maxlength="40" autocomplete="off" spellcheck="false" aria-describedby="fslug-h fslug-err"></label>
+    <p class="sub" id="fslug-h">${SC.help}</p>
+    <p class="sub" id="fslug-url">${esc(slugUrlText(location.host, f.slug))}</p>
+    <p class="sub" id="fslug-left" hidden></p>
+    <p class="err" id="fslug-err" hidden></p>
+    <div class="row end"><button class="btn" id="fslug-go" disabled>Lưu đường dẫn</button></div></form>`;
+}
+// Live checks while the custom URL is typed: the form rules at once, then "taken" from the server (debounced; a late answer
+// for an older text is dropped). Saving asks first in a confirm sheet, where the new URL is typed again.
+function bindSlug(f, slug) {
+  const form = $('#fslug'); if (!form) return;
+  const inp = form.elements.slug; const err = $('#fslug-err'); const go = $('#fslug-go'); const shown = $('#fslug-url'); const left = $('#fslug-left');
+  let seq = 0; let timer = 0; let ok = false; let allowance = null;
+  const say = (msg) => { err.hidden = !msg; err.textContent = msg || ''; };
+  const setOk = (v) => { ok = v; go.disabled = !v; };
+  const showAllowance = (a) => {
+    allowance = a;
+    left.hidden = false;
+    left.textContent = a.left > 0 ? SC.left(a.left) : SC.noneLeft;
+    if (a.blocked && !a.free) { say(a.blocked); inp.readOnly = true; setOk(false); }
+    else if (a.left === 0 && !a.free) { inp.readOnly = true; setOk(false); }
+  };
+  const fetchCheck = async (v) => {
+    const r = await fetch(`/api/families/${encodeURIComponent(slug)}/slug-check?slug=${encodeURIComponent(v)}`, { cache: 'no-store' });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+  };
+  // The current URL: the server answers with how many changes are left.
+  fetchCheck(slug).then(({ ok: good, j }) => { if (good && j.allowance) showAllowance(j.allowance); }, () => {});
+  const check = () => {
+    const v = inp.value; shown.textContent = slugUrlText(location.host, v || slug);
+    clearTimeout(timer); const my = ++seq;
+    if (inp.readOnly) return;
+    if (v === slug) { say(''); setOk(false); return; }
+    const local = checkSlugForm(v);
+    if (!local.ok) { say(local.error); setOk(false); return; }
+    say(''); setOk(false);
+    timer = setTimeout(async () => {
+      try {
+        const { ok: good, j } = await fetchCheck(v);
+        if (my !== seq) return; // a newer text is being checked
+        if (!good) { say(j.error || 'Không kiểm tra được đường dẫn.'); return; }
+        if (j.allowance) allowance = j.allowance;
+        if (!j.ok) { say(j.error); setOk(false); return; }
+        if (allowance && allowance.blocked && !allowance.free) { say(allowance.blocked); setOk(false); return; }
+        say(''); setOk(true);
+      } catch { if (my === seq) say('Không kiểm tra được đường dẫn. Thử lại sau.'); }
+    }, 300);
+  };
+  inp.addEventListener('input', check);
+  form.onsubmit = (e) => {
+    e.preventDefault(); if (!ok) return;
+    const next = inp.value;
+    const d = dialog(`<h2>${SC.confirmTitle}</h2><p class="sub">${esc(SC.confirmWarn(allowance ? allowance.left : 0))}</p>
+      <p class="sub">${esc(slugUrlText(location.host, next))}</p>
+      <label class="fld">${SC.retype}<input name="confirm" autocomplete="off" spellcheck="false" maxlength="40"></label>
+      <p class="err" hidden></p>
+      <div class="row end"><button type="button" class="btn ter" data-cancel>Hủy</button><button class="btn danger" id="fslug-yes" disabled>Đổi đường dẫn</button></div>`, async (fd, dlg) => {
+      if (fd.get('confirm') !== next) { const x = dlg.querySelector('.err'); x.hidden = false; x.textContent = SC.errRetype; return KEEP; }
+      try {
+        await S.patchFamily(slug, { slug: next, slug_confirm: next });
+        toast(SC.saved);
+        location.replace(famSettingsHref(next, 'thong-tin'));
+      } catch (x) { const e2 = dlg.querySelector('.err'); e2.hidden = false; e2.textContent = x.message; return KEEP; }
+    });
+    const typed = d.querySelector('input[name=confirm]'); const yes = d.querySelector('#fslug-yes');
+    typed.addEventListener('input', () => { yes.disabled = typed.value !== next; });
+    typed.focus();
+  };
+}
 function famSettings() {
   const slug = S.curFamily(); const f = S.familyMeta(slug);
   if (!f) { main.innerHTML = '<h1>Cài đặt dòng họ</h1><p class="sub">Đang mở dòng họ…</p>'; return; }
@@ -3774,6 +3892,7 @@ function famSettings() {
         </div>`
         : `${famRowsHtml([['Tên', f.name], ['Chữ Hán', f.han], ['Quê quán', f.place]])}<p class="sub">Chỉ Chủ họ và Người quản lý sửa được.</p>`}
     `, { variant: 'card' })}
+    ${admin ? section('Đường dẫn', slugFieldHtml(f), { variant: 'card' }) : ''}
     ${admin ? emblemField(f) : ''}
     ${clanCard(f, admin)}
     ${SN.originCardHtml(f, admin)}
@@ -3785,7 +3904,7 @@ function famSettings() {
     ${LV.livingFamilyCard(f, admin)}
     ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}`,
     'thanh-vien': `${admin
-      ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.slug) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: `#/${f.slug}/members`, title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
+      ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.id) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: S.famHash(f.id, 'members'), title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
       : section('Thành viên', '<p class="sub">Chỉ Chủ họ và Người quản lý xem được danh sách thành viên.</p>', { variant: 'card' })}
     ${NW.postersCard(S.isOwner())}
     ${section('Theo dõi', `
@@ -3809,6 +3928,7 @@ function famSettings() {
   if (admin) {
     bindEmblem(f, async (m) => { toast(m); await S.fetchFamily(slug, { fresh: true }); render(); });
     bindInfoTab(f, slug, bindClan(f, slug));
+    bindSlug(f, slug);
   }
   main.querySelectorAll('input[name=vis]').forEach((r) => {
     r.onchange = () => {
@@ -3838,7 +3958,7 @@ async function fsetMembers(slug) {
     const act = j.items.filter((m) => m.status === 'active');
     const byRole = Object.keys(ROLE_LBL).filter((r) => act.some((m) => m.role === r)).map((r) => [ROLE_LBL[r], String(act.filter((m) => m.role === r).length)]);
     const html = famRowsHtml([['Đang hoạt động', String(act.length)], ['Chờ duyệt', String(j.counts?.pending || 0)], ...byRole]);
-    memCounts.set(slug, html); box.innerHTML = html;
+    memCounts.set(S.familyIdOf(slug) || slug, html); box.innerHTML = html;
   } catch { box.innerHTML = '<p class="sub">Không tải được số thành viên.</p>'; }
 }
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),

@@ -110,7 +110,9 @@ async function flow(scheme, target) {
     await o.page.goto(`${base}/#/${SLUG}/person/${target}`);
     await o.page.waitForSelector('.council-banner', { timeout: 20000 });
     assert.ok((await o.page.textContent('.council-banner')).includes('Đang biểu quyết · 1/3 đã bỏ phiếu') || (await o.page.textContent('.council-banner')).includes('đã bỏ phiếu'));
-    await o.page.waitForTimeout(400); // the page can re-render once more after the banner appears
+    // the page can re-render once more after the banner appears (the banner is drawn again then): wait until it is back, then count
+    await o.page.waitForFunction(() => document.querySelectorAll('.council-banner').length === 1, null, { timeout: 8000 });
+    await o.page.waitForTimeout(1000); // and it stays one once the page has settled
     assert.equal(await o.page.locator('.council-banner').count(), 1, 'one banner');
     await shot(o.page, `vote-banner-person-${scheme}.png`);
     // 3. Thêm › Dòng họ › Biểu quyết: the owner votes Đồng ý

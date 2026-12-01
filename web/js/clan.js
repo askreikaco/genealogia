@@ -1,6 +1,7 @@
 // Clan page #ho/<slug>: every family tree with this surname that the viewer may see, grouped by accepted "same person"
 // links (⇄), oldest founder first, 50 entries a page (server: clan-routes.js; rules: clan-core.js). Read only.
 // Trees the viewer cannot see are a count only. Online only: the page needs the server.
+import { famHash } from './store.js';
 import { esc } from './model.js';
 import { calmRow, surnameTile, surnameTileOf, tag, card } from './ui.js';
 import { clanHref, familySurname, inClan } from './clan-core.js';
@@ -52,7 +53,7 @@ export const treeLinesHelpHtml = () => '<div class="tlg tlg-help">'
   + '<p><i class="tl-solid" aria-hidden="true"></i><span><b>đã nối người</b>: hai người đã được nối trong gia phả là cha/mẹ và con.</span></p>'
   + '<p><i class="tl-dash" aria-hidden="true"></i><span><b>chưa chứng minh</b>: có thể là cha/mẹ và con, nhưng chưa có bằng chứng để nối.</span></p>'
   + '<p><i class="tl-dot" aria-hidden="true"></i><span><b>nhóm theo họ</b>: chỉ cùng họ, chưa nối người nào.</span></p></div>';
-const famHref = (slug) => `#${slug === 'duong' ? '' : '/' + slug + '/'}tree`;
+const famHref = (ref) => famHash(ref, 'tree');
 const founderText = (t) => {
   if (!t.founder) return '';
   const y = t.founder.born ? `sinh ${t.founder.born}` : t.founder.died ? `mất ${t.founder.died}` : '';
@@ -94,7 +95,7 @@ export async function clanPage(main, slug, { page = 1, country = '' } = {}) {
     main.innerHTML = `<h1>Cả họ</h1><p class="sub">${esc(navigator.onLine === false ? 'Trang này cần mạng.' : e.message)}</p><p><a class="btn sm" href="#/tat-ca/tree">Tìm / lập dòng họ</a></p>`;
     return;
   }
-  if (my !== seq || !/^#(\/[a-z0-9-]+\/)?ho\//.test(location.hash)) return;
+  if (my !== seq || !/^#(\/(t\/)?[a-z0-9-]+\/)?ho\//.test(location.hash)) return;
   const s = j.surname;
   const pager = j.pages > 1 ? `<nav class="clan-pg" aria-label="Trang">
     ${j.page > 1 ? `<a class="btn ter sm" href="#ho/${esc(slug)}?trang=${j.page - 1}${j.country ? '&qg=' + esc(j.country) : ''}">‹ Trang trước</a>` : '<span></span>'}

@@ -133,7 +133,7 @@ for (const [name, opts, startsRail] of [...DEVICES, ...IPADS]) {
       await page.tap('#nav a.sn-link[href*="stats"]');
       await page.waitForTimeout(300);
       const o = await facts(page);
-      assert.match(page.url(), /#(\/duong\/)?stats$/, 'the item navigates: ' + page.url());
+      assert.match(page.url(), /#\/t\/0123abcd1234\/stats$/, 'the item navigates: ' + page.url());
       assert.notEqual(o.active, 'nav', 'the tap leaves the nav');
       assert.equal(o.sideW, 48, 'choosing an item closes the overlay');
       await ctx.close();

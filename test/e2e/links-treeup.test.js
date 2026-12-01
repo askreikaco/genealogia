@@ -102,7 +102,8 @@ test('tree B: Toàn cầu card, then Cây trên (dotted "nhóm theo họ"), then
       await shot(page, `cards-b-390-${scheme}.png`);
       if (scheme === 'light') {
         await page.locator('#tr a.tcard', { hasText: 'Làng Gốc' }).click();
-        await page.waitForFunction((f) => location.hash.includes(`/${f}/tree/@TA2`), FA, { timeout: 10000 });
+        const faShort = String((await pool.query('select uid from families where id = $1', [FA])).rows[0].uid).replace(/-/g, '').slice(0, 12);
+        await page.waitForFunction((sh) => location.hash.includes(`/t/${sh}/tree/@TA2`), faShort, { timeout: 10000 });
       }
       assert.deepEqual(errs, []);
     } finally { await ctx.close(); }

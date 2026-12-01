@@ -3,6 +3,7 @@
 // REL.applyRelOp, EV.applyEvSuggestion, the member actions). The AI acts as the token's account, never above it:
 // the role is effectiveRole(role in the family, granted scopes) from ai-perm.js.
 'use strict';
+const { shortUid } = require('./fam-url');
 const crypto = require('crypto');
 const core = require('./core');
 const REL = require('./relations');
@@ -130,7 +131,7 @@ async function getTimeline(ctx, { person_id }) {
 async function getBookLink(ctx, args) {
   const { fam } = await readable(ctx);
   const u = new URL('/book', ctx.base);
-  u.searchParams.set('family', fam.slug);
+  u.searchParams.set('family', shortUid(fam.uid));
   if (args.root) { if (!isPersonId(args.root)) throw new AiError(400, 'Mã người không hợp lệ.'); u.searchParams.set('root', args.root); }
   if (args.dir && args.dir !== 'down') u.searchParams.set('dir', args.dir);
   if (args.gen) u.searchParams.set('gen', String(args.gen));

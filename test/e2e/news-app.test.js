@@ -81,7 +81,7 @@ async function flow(scheme) {
     await o.page.fill('#tinf [name=time]', '09:00');
     await o.page.fill('#tinf [name=place]', 'Nhà thờ họ');
     await o.page.click('#tinf button[type=submit]');
-    await o.page.waitForFunction(() => /#\/[^/]+\/tin\/\d+/.test(location.hash), null, { timeout: 20000 });
+    await o.page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tin\/\d+/.test(location.hash), null, { timeout: 20000 });
     postId = (await pool.query("select id from posts where family_id=$1 and title=$2", [SLUG, GATH])).rows[0].id;
     assert.deepStrictEqual(o.errs, []);
   } finally { await o.ctx.close(); } }
@@ -97,11 +97,11 @@ async function flow(scheme) {
       await h.page.fill('#tinf [name=title]', 'Liên hệ nhờ việc');
       await h.page.fill('#tinf [name=body]', 'Gọi 0912 345 678 để hỏi');
       await h.page.click('#tinf button[type=submit]');
-      await h.page.waitForFunction(() => /#\/[^/]+\/tin\/\d+/.test(location.hash) || !!document.querySelector('#terr')?.textContent, null, { timeout: 20000 });
+      await h.page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tin\/\d+/.test(location.hash) || !!document.querySelector('#terr')?.textContent, null, { timeout: 20000 });
       const why = await h.page.evaluate(() => document.querySelector('#terr')?.textContent || '');
       const hashNow = await h.page.evaluate(() => location.hash);
       assert.ok(!why, `the held post was refused: ${why} / ${hashNow}`);
-      await h.page.waitForFunction(() => /#\/[^/]+\/tin\/\d+/.test(location.hash), null, { timeout: 20000 });
+      await h.page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/tin\/\d+/.test(location.hash), null, { timeout: 20000 });
       await h.page.waitForSelector('text=Chờ duyệt', { timeout: 15000 });
       await shot(h.page, 'held-post-light.png');
       assert.deepStrictEqual(h.errs, []);
@@ -185,7 +185,7 @@ async function flow(scheme) {
   const g = await pageAs(M1, scheme);
   try {
     await g.page.goto(`${base}/#/${SLUG}/gio`);
-    await g.page.waitForFunction(() => /#\/[^/]+\/lich/.test(location.hash), null, { timeout: 20000 });
+    await g.page.waitForFunction(() => /#\/t\/[0-9a-f]{12}\/lich/.test(location.hash), null, { timeout: 20000 });
   } finally { await g.ctx.close(); }
 }
 

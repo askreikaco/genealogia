@@ -51,7 +51,7 @@ test('gen-4 person: Tổ tiên after Quan hệ, the father line root last, the m
       'father line first (Cha, Ông nội, Thủy tổ), then the mother, then her ghost');
     assert.deepEqual(rows.map((r) => r.label).slice(0, 4), ['Cha', 'Ông nội', 'Thủy tổ · Đời 1', 'Mẹ'], 'kinship labels; the root names its generation');
     assert.deepEqual(rows.map((r) => r.d), [1, 2, 3, 1, 2], 'one indent per generation; the ghost sits under the mother');
-    assert.ok(rows.slice(0, 4).every((r) => /#person\/(T\d|M)$/.test(r.href)), 'each ancestor row opens that person: ' + rows.map((r) => r.href).join(' '));
+    assert.ok(rows.slice(0, 4).every((r) => /#\/t\/[0-9a-f]{12}\/person\/(T\d|M)$/.test(r.href)), 'each ancestor row opens that person: ' + rows.map((r) => r.href).join(' '));
     const after = await s.page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label'));
     assert.equal(after, 'Tổ tiên', 'the card sits right after Quan hệ');
     assert.equal(await s.page.locator('section[aria-label="Tổ tiên"] h2').innerText(), 'Tổ tiên', 'titled Tổ tiên');
@@ -101,7 +101,7 @@ test('the tree side panel Dòng dõi draws the same line from the shared list, w
       name: li.querySelector('b')?.textContent.trim(), href: li.querySelector('a')?.getAttribute('href') || '',
     })));
     assert.deepEqual(rows.map((r) => r.name), ['Dương Văn Tổ', 'Dương Văn Nội', 'Dương Văn Cha', 'Dương Văn Đích'], 'Dòng dõi: root first');
-    assert.ok(rows.every((r) => /#tree\/@T\d$/.test(r.href)), 'each Dòng dõi row links to the tree: ' + rows.map((r) => r.href).join(' '));
+    assert.ok(rows.every((r) => /#\/t\/[0-9a-f]{12}\/tree\/@T\d$/.test(r.href)), 'each Dòng dõi row links to the tree: ' + rows.map((r) => r.href).join(' '));
     assert.deepEqual(s.log.errors, [], 'no page errors: ' + s.log.errors.join(' | '));
     await s.ctx.close();
   } finally { await browser.close(); }
