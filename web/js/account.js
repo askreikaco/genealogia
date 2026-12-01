@@ -156,8 +156,50 @@ function recoveryPage(a) {
   return `<h1>Mã khôi phục</h1><section class="mg acc-out"><p>Còn ${t.recovery_left} mã chưa dùng. Mã chỉ hiện một lần: nếu làm mất mã, tạo mã mới. Mã cũ sẽ không dùng được nữa.</p>`
     + '<button type="button" class="btn" data-totp-regen>Tạo mã mới</button></section>';
 }
-function dangerPage() {
-  return `<h1>Thao tác cần cẩn trọng</h1>` + group('Xóa tài khoản', [soon(dangerLabel('Xóa tài khoản'), 'Cần chuyển quyền Chủ họ trước')]);
+// ---- delete account (privacy-routes.js): a 30-day grace. The pending state comes from GET /api/account
+// (delete_requested_at, purge_after); the page is drawn again after each change, so it never keeps its own copy.
+let ownedFams = null; // families named by a 409 owner_must_transfer
+function dangerPage(a) {
+  const owned = ownedFams || a.families.filter((f) => f.role === 'owner');
+  const dataRow = calmRow({ href: '/api/me/data-export', attrs: 'download', title: 'Tải dữ liệu của tôi', dense: true, trailing: 'none',
+    subtitle: 'Tệp JSON: tài khoản, thiết bị, dòng họ bạn tham gia và cài đặt của bạn.' });
+  let action;
+  if (a.purge_after) {
+    action = `<section class="mg acc-out"><p>Tài khoản sẽ bị xóa vào ${esc(fmtDate(Date.parse(a.purge_after)))}.</p>`
+      + '<button type="button" class="btn" data-acct-cancel-del>Hủy xóa tài khoản</button></section>';
+  } else if (owned.length) {
+    // the same disabled row as before, with the families that block the delete named under it
+    action = group(dangerLabel('Xóa tài khoản'), [soon(dangerLabel('Xóa tài khoản'), 'Cần chuyển quyền Chủ họ trước')],
+      `Bạn là Chủ họ của: ${owned.map((f) => esc(f.name)).join(', ')}. Chuyển quyền trước, rồi quay lại đây.`);
+  } else {
+    action = dangerZone([dangerButton('Xóa tài khoản', 'data-acct-delete')], { title: 'Xóa tài khoản',
+      note: 'Tài khoản sẽ bị xóa sau 30 ngày. Trong thời gian đó bạn có thể hủy.' });
+  }
+  return `<h1>Thao tác cần cẩn trọng</h1>` + group('Dữ liệu của bạn', [dataRow]) + action
+    + '<p class="sub pad"><a href="/quyen-rieng-tu" target="_blank" rel="noopener">Chính sách quyền riêng tư</a></p>';
+}
+// The delete flow: the dialog keeps "Xác nhận" disabled until the typed name matches the account name.
+function askDelete(main) {
+  const name = (cur?.name || '').trim();
+  if (!name) return toast('Đặt tên hiển thị trước khi xóa tài khoản.');
+  confirmDanger({
+    title: dangerLabel('Xóa tài khoản?'),
+    lose: 'Tài khoản sẽ bị xóa sau 30 ngày. Trong thời gian đó bạn có thể hủy. Nhập tên tài khoản để xác nhận.',
+    restore: 'Bạn có thể hủy trong 30 ngày.', confirm: dangerLabel('Xóa tài khoản'), typeName: name,
+    onConfirm: async () => {
+      const r = await fetch('/api/me/delete-request', { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ confirm: name }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 409 && j.error === 'owner_must_transfer') { ownedFams = j.families || []; setTimeout(() => draw(main), 0); return; }
+      if (j.reauth) throw new Error('Đăng nhập lại bằng Google để xác nhận đây là bạn, rồi xóa lại.');
+      if (!r.ok) throw new Error(j.error || 'Có trục trặc, vui lòng thử lại sau.');
+      setTimeout(() => { toast('Đã đặt lịch xóa tài khoản.'); draw(main); }, 0);
+    },
+  });
+}
+function wireDanger(main) {
+  if (main.querySelector('[data-acct-delete]')) main.querySelector('[data-acct-delete]').onclick = () => askDelete(main);
+  const c = main.querySelector('[data-acct-cancel-del]');
+  if (c) c.onclick = () => run(main, async () => { await api('/api/me/delete-cancel', { method: 'POST', body: {} }); }, 'Đã hủy xóa tài khoản.');
 }
 const TITLE = { 'dang-nhap': 'Cách đăng nhập', 'thiet-bi': 'Thiết bị đang đăng nhập', 'dong-ho': 'Dòng họ của tôi', 'bao-mat': 'Bảo mật', 'xac-minh': 'Xác minh 2 bước', 'ma-khoi-phuc': 'Mã khôi phục', 'vung-nguy-hiem': 'Thao tác cần cẩn trọng' };
 const SUB = { 'dang-nhap': signInPage, 'thiet-bi': devicesPage, 'dong-ho': familiesPage, 'bao-mat': securityPage, 'xac-minh': twoStepPage, 'ma-khoi-phuc': recoveryPage, 'vung-nguy-hiem': dangerPage };
@@ -210,6 +252,7 @@ async function draw(main) {
   cur = a;
   main.innerHTML = page(a, curSub);
   wireTotp(main);
+  wireDanger(main);
   titleFromPage(main);
 }
 // The enrolment form (confirm with one code) and the copy buttons of the two-step pages.

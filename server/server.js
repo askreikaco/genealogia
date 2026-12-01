@@ -528,6 +528,7 @@ mountElder(app, { pool, who, readSessionAll, addAccount, sameSite, H, HttpError,
 require('./passkey-routes').mount(app, { pool, who, addAccount, readSessionAll, sameSite, H, HttpError, famOf, notify: (...a) => accountApi.notify(...a) });
 // Account page API (#tai-khoan): profile, emails, linked Google, devices, security activity (account-routes.js).
 accountApi = require('./account-routes').mount(app, { pool, readSessionAll, writeSession, sameSite, H, HttpError, mail, T });
+const privacyRoutes = require('./privacy-routes'); privacyRoutes.mount(app, { pool, readSessionAll, sameSite, H, HttpError }); // own-data export, account deletion (privacy-routes.js)
 // Two-step sign-in and recovery codes (totp-routes.js): the account side and the second step of a sign-in.
 TWO.mount(app, { pool, readSessionAll, writeSession, addAccount, sameSite, H, HttpError, notify: (...a) => accountApi.notify(...a), secretKey: TOTP_RULES.deriveKey(SECRET), maxMsg: MAX_MSG });
 
@@ -2041,6 +2042,7 @@ app.use(express.static(WEB, {
 }));
 // Book view may be embedded on other sites; the app itself may not.
 app.get('/book', (_req, res) => { res.sendFile(path.join(WEB, 'book.html')); });
+app.get('/quyen-rieng-tu', (_req, res) => { res.sendFile(path.join(WEB, 'quyen-rieng-tu.html')); }); // privacy policy, not the SPA
 app.get(/^\/(?!api\/).*/, (_req, res) => { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.sendFile(path.join(WEB, 'index.html')); });
 
 app.use((err, _req, res, _next) => {
@@ -2068,6 +2070,7 @@ if (require.main === module) {
   // Thùng rác: hourly, runs due delete requests; archive / purge only with GP_TRASH_PURGE=1 (else logs a dry run)
   const trashTick = () => { NEWS.sweep().catch((e) => console.error('news sweep failed:', e.message)); DEC.sweep().catch((e) => console.error('decision sweep failed:', e.message)); return TRASH.sweep().catch((e) => console.error('trash sweep failed:', e.message)); };
   setTimeout(trashTick, 120e3); setInterval(trashTick, 3600e3);
+  const retentionTick = () => require('./retention').runRetention({ pool }).catch((e) => console.error('retention sweep failed:', e.message)); setTimeout(retentionTick, 180e3); setInterval(retentionTick, 3600e3); // retention.js: dry run unless GP_RETENTION_APPLY=1
   // Giỗ reminder e-mail: hourly check, sends on Monday 07:00 (Vietnam time) once per week per opted-in account.
   const digestTick = () => GD.runDigestIfDue(pool).then((st) => st && console.log('gio digest', JSON.stringify(st))).catch((e) => console.error('gio digest failed:', e.message));
   setTimeout(digestTick, 150e3); setInterval(digestTick, 3600e3);
