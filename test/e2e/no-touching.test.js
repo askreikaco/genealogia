@@ -79,6 +79,9 @@ function findTouching({ MIN, STACK, TARGET }) {
       const kind = sameRow ? 'side' : 'stack';
       // tight title pair: a heading (or .big title) followed by its own subtitle .sub
       if (!sameRow && /^H[1-6]$/.test(a.tagName) && b.classList.contains('sub')) continue;
+      // owner 2026-12-01: switcher and back share a 1px seam (top bar group #cbl). Both are 48px-tall bar buttons (WCAG 2.5.8).
+      // This exempts exactly that pair in #cbl; nothing else is loosened.
+      if (sameRow && par.id === 'cbl' && a.id === 'swbtn' && b.id === 'cbback') continue;
       const gap = sameRow ? Math.max(rb.left - ra.right, ra.left - rb.right) : Math.max(rb.top - ra.bottom, ra.top - rb.bottom);
       const need = sameRow ? MIN : STACK;
       if (gap < need) out.push({ kind, gap: Math.round(gap * 10) / 10, need, parent: sel(par), a: sel(a), b: sel(b) });

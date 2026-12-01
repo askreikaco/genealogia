@@ -11,7 +11,7 @@
   --tap-h:48px;
   --inv-go-max:320px;
   --sp-1:2px;--sp-2:4px;--sp-3:8px;--sp-4:12px;--sp-5:16px;--sp-6:24px;--sp-7:32px;--sp-8:48px;
-  --sz-touch:44px;--tree-indent:20px;--bw-strong:3px;--sz-field:48px;--sz-field-min:168px;--sn-w:256px;--sn-rail:48px;--hd-btn:#292929;--hd-rule:#393939;
+  --sz-touch:44px;--tree-indent:20px;--bw:1px;--bw-strong:3px;--sz-field:48px;--sz-field-min:168px;--sn-w:256px;--sn-rail:48px;--hd-btn:#292929;--hd-rule:#393939;
   --topbar-h:48px;--tabs-h:49px;--sticky-top:var(--topbar-h);
   --z-page:2;--z-sticky:5;--z-nav:20;--z-fixed-bar:19;--z-side:25;--z-header:30;--z-pop:40;--z-menu:50;--z-toast:60;
   --ease:cubic-bezier(.2,0,.38,.9);--dur-fast:.15s;--dur-rail:110ms;--r-0:0;--r-round:50%;

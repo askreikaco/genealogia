@@ -56,7 +56,7 @@ test('back: deep link goes to the parent; inner pages show the chevron, root pag
   try {
     const s = await open(browser, { role: 'editor', path: '#/duong/sua/K2' });
     assert.equal(await s.page.isVisible('#cbback'), true, 'chevron on the form page');
-    assert.equal(await s.page.isVisible('#swbtn'), false, 'switcher replaced on phones');
+    assert.equal(await s.page.isVisible('#swbtn'), true, 'switcher stays on phone sub-pages');
     await s.page.click('#cbback');
     await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/person/K2');
     await s.page.evaluate(() => { location.hash = '#tree'; });
@@ -64,6 +64,24 @@ test('back: deep link goes to the parent; inner pages show the chevron, root pag
     assert.equal(await s.page.isVisible('#cbback'), false, 'root page: no chevron');
     assert.equal(await s.page.isVisible('#swbtn'), true, 'root page: switcher');
     await s.ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('top bar: switcher is always the first child of #cbl; back follows it on sub-pages only', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const order = (page) => page.$$eval('#cbl > *', (els) => els.map((e) => e.id));
+    for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+      const s = await open(browser, { role: 'editor', path: '#/duong/sua/K2', viewport });
+      assert.deepEqual(await order(s.page), ['swbtn', 'cbback'], `sub-page at ${viewport.width}: switcher first, back second`);
+      const fit = await s.page.evaluate(() => ({ title: document.querySelector('.cbar-title')?.scrollWidth ?? 0, doc: document.documentElement.scrollWidth }));
+      assert.ok(fit.title <= viewport.width, `title scrollWidth ${fit.title} within ${viewport.width}`);
+      assert.ok(fit.doc <= viewport.width, `no horizontal page scroll at ${viewport.width} (scrollWidth ${fit.doc})`);
+      await s.page.evaluate(() => { location.hash = '#tree'; });
+      await s.page.waitForFunction(() => location.hash === '#/t/0123abcd1234/tree');
+      assert.deepEqual(await order(s.page), ['swbtn'], `root at ${viewport.width}: switcher only`);
+      await s.ctx.close();
+    }
   } finally { await browser.close(); }
 });
 

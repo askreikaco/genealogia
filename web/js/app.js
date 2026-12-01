@@ -295,7 +295,7 @@ function chrome() {
     const n = NAV.find((x) => x[0] === k); return `<a href="${hf(`${k}`)}" class="${navLevel().tab === k ? 'on' : ''}" ${navLevel().tab === k ? 'aria-current="page"' : ''}>${cic(NAV_CI[k], 20)}<span>${n[2]}</span>${k === 'lich' && lichN ? ` <b class="badge">${lichN}</b>` : ''}</a>`; }).join('');
   const root = navLevel(route()).root;
   $('.cbar').classList.toggle('inner', !root);
-  $('#cbl').innerHTML = (root ? '' : '<button class="cbar-back" id="cbback" type="button" aria-label="Quay lại" title="Quay lại">‹</button>') + (root || isWide() ? '<button class="cbar-sw" id="swbtn" type="button" aria-label="Chọn dòng họ" aria-haspopup="dialog" title="Chọn dòng họ">' + cic('switcher', 20) + '</button>' : '');
+  $('#cbl').innerHTML = '<button class="cbar-sw" id="swbtn" type="button" aria-label="Chọn dòng họ" aria-haspopup="dialog" title="Chọn dòng họ">' + cic('switcher', 20) + '</button>' + (root ? '' : '<button class="cbar-back" id="cbback" type="button" aria-label="Quay lại" title="Quay lại">‹</button>');
   applyRail();
   { const b = $('#topsearch'); b.innerHTML = cic('search', 20); }
   { const b = $('#thm'); const d = isDark(); b.innerHTML = cic(d ? 'sun' : 'moon', 20); b.setAttribute('aria-label', d ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'); b.title = b.getAttribute('aria-label'); }

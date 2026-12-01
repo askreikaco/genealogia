@@ -451,8 +451,7 @@ dialog.cfm{max-width:440px}
 .cfm-body{padding:var(--sp-5)}
 .cfm-body h2{margin:0 0 var(--sp-3)}
 .cfm-acts{margin-top:var(--sp-5);gap:var(--sp-3)}
-/* ---- top bar back button: left slot on phones,before the switcher on desktop ---- */
-#cbl{display:flex;align-items:stretch;flex:none;gap:var(--sp-3)}
+/* ---- top bar back button: sits after the switcher (switcher is always first) ---- */
 .cbar-back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:47px;margin:0;padding:0;background:var(--hd-btn);border:0;color:#f4f4f4;font-size:calc(30px * var(--text-scale));line-height:1;cursor:pointer;flex:none}
 .cbar-back:focus-visible{outline:2px solid var(--c-accent);outline-offset:-2px}
 /* person form: auto values (Đời, Thứ, Âm lịch) look like fields; the segmented sex control; the account card */
@@ -788,7 +787,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 /* Top bar title: centred on the viewport at every width (grid: left | title | right). Back chevron or switcher left, icons right. */
 .cbar{display:grid;grid-template-columns:minmax(48px,1fr) minmax(0,auto) minmax(48px,1fr);align-items:stretch}
 .cbar-name{display:none}
-#cbl{display:flex;align-items:stretch;justify-self:start;min-width:0;gap:var(--sp-3)}
+#cbl{display:flex;align-items:stretch;flex:none;justify-self:start;min-width:0;gap:var(--bw)}
 .cbar-r{justify-self:end;margin-left:0;position:relative}
 .cbar-title{display:block;align-self:center;position:static;transform:none;left:auto;right:auto;top:auto;min-width:0;max-width:calc(100vw - 200px);padding:0 var(--sp-3);font-size:var(--fs-2);font-weight:600;line-height:18px;letter-spacing:var(--ls-2);color:#f4f4f4;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cbar-title:empty{display:none}
