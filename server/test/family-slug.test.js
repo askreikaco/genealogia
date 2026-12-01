@@ -184,6 +184,16 @@ test('DB: old custom URLs redirect forever and are never released; the limit and
       assert.equal((await pool.query("select count(*)::int n from family_history where family_id=$1 and field='slug_free'", [C])).rows[0].n, 3);
       assert.equal((await call('GET', `/api/families/${C}-x`)).json.id, C, 'the free old names still redirect');
     });
+
+    // The teardown drops the database WITH (FORCE) while the pool's last connections are still closing: Postgres ends them
+    // and the pool sees an error on an idle client. Made certain here: an idle connection is ended by the admin.
+    await t.test('a connection Postgres ends while it is idle does not stop the server; the next request is answered', async () => {
+      const { pid } = (await pool.query('select pg_backend_pid() as pid')).rows[0]; // that client is idle in the pool now
+      const removed = new Promise((r) => pool.once('remove', r)); // no 'error' listener here: the server's own must take it
+      await admin.query('select pg_terminate_backend($1)', [pid]);
+      await removed;
+      assert.equal((await call('GET', `/api/families/${A}`)).status, 200);
+    });
   } finally {
     srv.close();
     await pool.end();

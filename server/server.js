@@ -53,6 +53,10 @@ const EDITORS = (process.env.EDITORS || '').split(',').map((s) => s.trim()).filt
 if (!SECRET || SECRET.length < 32) console.warn('SESSION_SECRET missing or short: logins disabled');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+// A connection Postgres ends while it sits idle in the pool (a restart, an admin terminate, idle_session_timeout) is an
+// 'error' event on the pool: with no listener Node throws it and the whole server stops. The pool has already dropped
+// that client and the next query opens a new one, so a log line is enough.
+pool.on('error', (e) => console.error('pg pool: idle connection lost:', e.message));
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
