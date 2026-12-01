@@ -2,7 +2,7 @@
  "web/app.css": {
   "size": 175,
   "other": 31,
-  "space": 75,
+  "space": 74,
   "type": 43,
   "radius": 9,
   "colour": 28,
@@ -14,7 +14,7 @@
   "space": 73,
   "z": 2,
   "size": 18,
-  "type": 70,
+  "type": 50,
   "other": 10,
   "colour": 6,
   "shadow": 2,

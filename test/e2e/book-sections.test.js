@@ -51,14 +51,15 @@ test('the order from book_config is respected', { skip: false }, async () => {
 
 test('the sources are numbered 1, 2 and carry no person id', { skip: false }, async () => {
   const plan = await planOf(BOOK);
-  const items = plan.pages.filter((pg) => pg.kind === 'flow' && pg.head?.type === 'refs').flatMap((pg) => pg.cols.flat()).filter((it) => it[0] === 7);
+  // a section may start inside a page (an inline 'sec' item), so the rows are found by their kind, not by the page head
+  const items = plan.pages.filter((pg) => pg.kind === 'flow').flatMap((pg) => pg.cols.flat()).filter((it) => it[0] === 7);
   assert.deepStrictEqual(items.map((it) => [it[1], it[2]]), [[1, 'Gia phả 1923'], [2, 'Sổ đất']]);
   assert.ok(!JSON.stringify(items).includes('"id"'), 'no person ids in the reference rows');
 });
 
 test('Ban biên soạn: the contact of the opted-in person only; a non-opted member is named without contact', { skip: false }, async () => {
   const plan = await planOf(BOOK);
-  const items = plan.pages.filter((pg) => pg.kind === 'flow' && pg.head?.type === 'editors').flatMap((pg) => pg.cols.flat());
+  const items = plan.pages.filter((pg) => pg.kind === 'flow').flatMap((pg) => pg.cols.flat()).filter((it) => it[0] === 8 || it[0] === 10);
   const text = JSON.stringify(items);
   assert.ok(text.includes('chu.huu@example.test'), 'opted-in contact shown');
   assert.ok(text.includes('Chủ Không'), 'a member who did not opt in is named');
@@ -181,7 +182,7 @@ test('Hướng dẫn: no text is clipped; every heading is fully visible on its 
 // Links in print use the text colour with an underline (not the browser's blue).
 test('links on a page use the text colour with an underline', { skip, timeout: 120000 }, async () => {
   const plan = await planOf(BOOK);
-  const refs = pageOf(plan, (pg) => pg.kind === 'flow' && pg.head?.type === 'refs');
+  const refs = pageOf(plan, (pg) => pg.kind === 'flow' && pg.cols.some((col) => col.some((it) => it[0] === 7)));
   const { ctx, page } = await open(1280, 900, BOOK, true);
   await showPage(page, refs);
   const st = await page.evaluate((k) => { const a = document.querySelector('#p' + k + ' .ref a'); if (!a) return null; const cs = getComputedStyle(a); const p = getComputedStyle(a.parentElement); return { deco: cs.textDecorationLine, color: cs.color, parent: p.color }; }, refs);

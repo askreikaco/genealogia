@@ -1,7 +1,7 @@
 // Book view: the printed A4 book, built lazily. The outline (GET /api/book/outline) gives the page list at once; every page
 // is a fixed A4 box, filled with its persons (GET /api/persons?ids=) only when it is near the viewport, and emptied again
 // when it is far away. Print loads every page first. No store sync: the book needs no IndexedDB and no full pull.
-import { rank, years } from './bookplan.js';
+import { rank, years, printUrl, breakable } from './bookplan.js';
 import { fanMarkup } from './fan-geom.js';
 import { figSvg } from './bookchart.js';
 import { toolbar, ltags, fpanel, setUntag, cic, familyCrest } from './ui.js';
@@ -141,12 +141,16 @@ function itemHtml(it) {
     case 4: return `<div class="il">${esc(it[1])}</div>`;
     case 5: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(d.name)}</span>${d.sid ? ` <span class="pcode sid">${esc(formatSid(d.sid))}</span>` : ''}</span><i></i><b>${it[2] != null ? `<a class="xr" href="#${anc(it[3] || it[1])}">${it[2]}</a>` : '–'}</b></div>`; }
     case 6: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(rank(d))} ${esc(d.name)}</span>: <span class="ie-why">${esc(d.verify)}</span></span><i></i><b>${it[2] ?? ''}</b></div>`; }
-    case 7: { const [, n, title, author, year, url, uses] = it; return `<div class="ref"><b>${n}.</b> ${esc(title)}${author ? ' · ' + esc(author) : ''}${year ? ' · ' + year : ''}${url ? ` · <a href="${esc(url)}" rel="noopener">${esc(url)}</a>` : ''} <span class="mut">(${uses} người)</span></div>`; }
+    // a reference: the full address printed with break points (the href keeps the exact URL); no truncation
+    case 7: { const [, n, title, author, year, url, uses] = it; return `<div class="ref"><b>${n}.</b> ${esc(title)}${author ? ' · ' + esc(author) : ''}${year ? ' · ' + year : ''}${url ? ` · <a href="${esc(url)}" rel="noopener">${esc(breakable(printUrl(url)))}</a>` : ''} <span class="mut">(${uses} người)</span></div>`; }
+    case 10: return blockHead(it[1], it[2]);
     case 8: { const [, kind, text, sub] = it; const s = sub ? ` <span class="mut">${esc(sub)}</span>` : ''; if (kind === 'gh' || kind === 'eh') return `<h3 class="gh">${esc(text)}</h3>`; if (kind === 'ep' || kind === 'ex' || kind === 'adm') return `<div class="gp">${esc(text)}${s}</div>`; if (kind === 'hid' || kind === 'note') return `<div class="mut gp">${esc(text)}</div>`; return `<p class="gp">${esc(text)}</p>`; }
     case 9: return `<div class="qrbox">${it[1]}<p>${esc(it[3])}<br>${esc(it[2])}</p></div>`;
     default: return '';
   }
 }
+// the heading of a block (page head, or inline 'sec' item when a block continues a page)
+const blockHead = (type, count) => (type === 'early' ? HEADS.early : typeof HEADS[type] === 'function' ? HEADS[type](count) : HEADS[type] || '');
 const HEADS = {
   early: `<h2 class="ch">${T('gen13')}</h2>`,
   gio: (c) => `<h2 class="ch">${T('giotitle')}</h2><p class="note">${c} ${T('days')}</p>`,
@@ -203,7 +207,7 @@ function bodyHtml(pg) {
     return `<h2 class="ch">${esc(pg.title)}</h2>${pg.note ? `<p class="note">${esc(pg.note)}</p>` : ''}<div class="chartbox">${figs}</div>`;
   }
   // flow: heading (first page of a flow) and equal columns
-  const head = pg.head ? (pg.head.type === 'early' ? HEADS.early : typeof HEADS[pg.head.type] === 'function' ? HEADS[pg.head.type](pg.head.count) : HEADS[pg.head.type]) : '';
+  const head = pg.head ? blockHead(pg.head.type, pg.head.count) : '';
   const cols = pg.cols.map((col) => `<div class="col">${col.map(itemHtml).join('')}</div>`).join('');
   return `${head}<div class="cols ${pg.cls || ''}" style="grid-template-columns:repeat(${pg.ncols},minmax(0,1fr))">${cols}</div>`;
 }

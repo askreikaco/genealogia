@@ -225,7 +225,7 @@ const splitFor = (text, w, cap) => {
   return out;
 };
 const etextPx = (c, fs) => c * ECW * fs;
-export const ITEM_CAP = () => GEO.CH * 0.7; // no item taller than this: fits any column with its running room
+export const ITEM_CAP = () => GEO.CH * 0.25; // no item taller than this: fits any column with its running room
 // the paragraphs of a person's text after the facts: the saved summary (Câu chuyện đời) first, then the stories in order
 // Spouse records (spouse_of = the partner's id) are persons too: found by search and listed in the index under the partner's
 // number. Their own data (dates, place, stories) is printed under the partner's Vợ/Chồng line when there is any.
@@ -273,7 +273,7 @@ export function entryPieces(M, p) {
 export function entryItems(M, p) {
   const groups = []; let cur = []; let curH = 0; const cap = ITEM_CAP();
   for (const pc of entryPieces(M, p)) {
-    if (cur.length && curH + pc.h > cap) { groups.push(cur); cur = []; curH = 0; }
+    if (cur.length && curH + pc.h > cap && cur.some((x) => x.k !== 'head')) { groups.push(cur); cur = []; curH = 0; } // a head stays with the first piece after it
     cur.push(pc); curH += pc.h;
   }
   if (cur.length) groups.push(cur);
@@ -292,32 +292,49 @@ const genhH = () => 34.5; // .genh with its margin in a column (measured 34.2)
 // One index / verify / calendar row (.ie): name, a dotted rule and a number.
 const ieH = (chars, colW, fs) => wrapH(textPx(chars, fs), colW - 40, fs) + 0.5; // measured: one row = one line of text
 
-// Column flow: items {t, h, ...} placed into the columns of a page, head only on the first page.
-// A column breaks before an item that does not fit; a genh heading never ends a column (it moves with the item).
-function flowPages(b) {
-  const pages = []; const { ncols } = b;
+// Column flow: the items of one block fill the columns of the current page, a unit at a time. A unit is a run of
+// headings (genh, sec) and the item after them: a heading never ends a column. A block starts on a new page unless it
+// may continue the last page (same column count, not a part start or the name index, see SECTIONS newPage): then
+// its heading is an inline 'sec' item in the next free column slot. state keeps the open page between blocks.
+function unitsOf(items) {
+  const out = []; let pend = [];
+  for (const it of items) {
+    if (it.t === 'genh' || it.t === 'sec') { pend.push(it); continue; }
+    out.push([...pend, it]); pend = [];
+  }
+  if (pend.length) out.push(pend);
+  return out.map((x) => ({ items: x, h: x.reduce((a, y) => a + y.h, 0) }));
+}
+function flowPages(b, state) {
+  const { ncols } = b; const pages = [];
+  // a block continues the last page when the columns agree (a one-column page takes a three-column block as one column: heights are taken at three columns, which is the taller case)
+  const cont = !!state.P && !b.newPage && (state.P.ncols === ncols || (state.P.ncols === 1 && ncols === GEO.COLS3.n));
   const open = (first) => {
     const parts = first && b.head ? b.head.parts : [];
     const used = parts.reduce((a, x) => a + x, 0);
     const H = GEO.CH - FOOT_H - used - GAP * (parts.length + 1);
-    const P = { H, cols: Array.from({ length: ncols }, () => ({ items: [], h: 0 })), head: first ? b.head : null };
+    const P = { flow: true, H, ncols, cls: b.cls || '', run: b.run, seq: -1, cols: Array.from({ length: ncols }, () => ({ items: [], h: 0 })), head: first ? b.head : null };
     pages.push(P); return P;
   };
-  let P = open(true); let c = 0;
-  if (!b.items.length) return pages;
-  for (const it of b.items) {
+  let P; let c = 0; let items = b.items;
+  if (cont) {
+    P = state.P; c = state.c; pages.push(P);
+    if (b.items.length && b.head) items = [{ t: 'sec', type: b.head.type, count: b.head.count, h: b.head.parts.reduce((a, x) => a + x, 0) + GAP }, ...items];
+  } else if (b.items.length) P = open(true);
+  else return pages;
+  if (!items.length) return pages;
+  for (const u of unitsOf(items)) {
     for (;;) {
       const col = P.cols[c];
-      if (!col.items.length || col.h + it.h <= P.H) { col.items.push(it); col.h += it.h; break; }
-      let carry = null;
-      if (col.items.length > 1 && col.items.at(-1).t === 'genh') { carry = col.items.pop(); col.h -= carry.h; }
-      if (c + 1 < ncols) { c++; if (carry) { P.cols[c].items.push(carry); P.cols[c].h += carry.h; } continue; }
+      if (!col.items.length || col.h + u.h <= P.H) { for (const it of u.items) col.items.push(it); col.h += u.h; break; }
+      if (c + 1 < P.ncols) { c++; continue; }
       P = open(false); c = 0;
-      if (carry) { P.cols[0].items.push(carry); P.cols[0].h += carry.h; }
     }
+    state.P = P; state.c = c;
   }
   return pages;
 }
+const flowOut = (P) => ({ kind: 'flow', cls: P.cls, run: P.run, ncols: P.ncols, head: P.head ? headOut(P.head) : null, cols: P.cols.map((col) => col.items.map(itemOut)) });
 
 // Bản đồ (book): the people of the family per country. A person counts once in each country of their places (the place
 // of residence and the birthplace, read by geo.js). Vietnam first, then by people. people: the distinct people located.
@@ -370,10 +387,10 @@ export const SECTIONS = [
       if (c.gen(p) !== g) { g = c.gen(p); items.push({ t: 'genh', g, h: genhH() }); }
       items.push(...c.entryItem(p));
     }
-    return [{ fixed: false, items, head: null, run: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', toc: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', cls: '', ncols: GEO.COLS3.n }];
+    return [{ fixed: false, newPage: true, items, head: null, run: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', toc: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', cls: '', ncols: GEO.COLS3.n }];
   } },
   { id: 'gen13', title: 'Đời 1 – 3', defaultOn: true, order: 60, render: (c) => (c.early.length && c.layout === 'branch' && (!c.scope || c.gen(c.scope) < 3)
-    ? [{ fixed: false, items: c.early.flatMap((p) => c.entryItem(p)), head: { type: 'early', parts: [HEAD_H] }, run: 'Đời 1 – 3', toc: 'Đời 1 – 3', cls: '', ncols: GEO.COLS3.n }] : []) },
+    ? [{ fixed: false, newPage: true, items: c.early.flatMap((p) => c.entryItem(p)), head: { type: 'early', parts: [HEAD_H] }, run: 'Đời 1 – 3', toc: 'Đời 1 – 3', cls: '', ncols: GEO.COLS3.n }] : []) },
   { id: 'branches', title: 'Các tông chi', defaultOn: true, order: 70, render: (c) => {
     const out = [];
     for (const b of c.branches) {
@@ -390,12 +407,12 @@ export const SECTIONS = [
     }
     return out;
   } },
-  { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
-  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n }] },
+  { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, newPage: true, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
+  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, newPage: true, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n }] },
   { id: 'verify', title: 'Cần bổ sung, xác minh', defaultOn: true, order: 100, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.vf.map((p) => ({ t: 've', id: p.id, reg: c.M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: c.vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n }]) },
   { id: 'refs', title: 'Tài liệu tham khảo', defaultOn: true, order: 110, render: (c) => {
     const rows = c.o.refs || [];
-    const items = rows.length ? rows.map((r) => ({ t: 'ref', n: r.n, title: r.title, author: r.author || '', year: r.year, url: r.url || '', uses: r.uses, h: lineH(`${r.n}. ${r.title} ${r.author || ''} ${r.year || ''}`, 9.82, GEO.COLS3.w) + 4 }))
+    const items = rows.length ? rows.map((r) => ({ t: 'ref', n: r.n, title: r.title, author: r.author || '', year: r.year, url: r.url || '', uses: r.uses, h: lineH(`${r.n}. ${r.title} ${r.author || ''} ${r.year || ''} ${printUrl(r.url)}`, 9.82, GEO.COLS3.w) + 4 }))
       : [{ t: 'txt', kind: 'note', text: 'Chưa có nguồn nào được ghi trong gia phả.', h: lineH('x'.repeat(40), BODY, GEO.COLS3.w) }];
     return [{ fixed: false, items, head: { type: 'refs', count: rows.length, parts: [HEAD_H] }, run: 'Phụ lục', toc: 'Tài liệu tham khảo', cls: '', ncols: GEO.COLS3.n }];
   } },
@@ -405,8 +422,9 @@ export const SECTIONS = [
     const site = (() => { try { return new URL(url).host; } catch { return ''; } })();
     const fill = (s) => String(s).split('{url}').join(url).split('{site}').join(site);
     // heights are conservative (the glyphs and margins of book.css .gh/.gp are larger than the body size): a column never clips
-    const txt = (kind, text, sub = '') => { const fs = kind === 'gh' ? BODY * 1.3 : BODY * 1.15; const t = fill(text) + sub; return { t: 'txt', kind, text: fill(text), sub, h: wrapH(textPx(t.length, fs), W2, fs) + fs * 0.9 + 6 }; };
-    const qr = { t: 'qr', svg: c.o.qr || '', url, caption: G.qr_caption, h: 230 };
+    // sizes as book.css (.gh --bk-gh, .gp --bk-body): one line is 1.5 em, a paragraph adds a small gap
+    const txt = (kind, text, sub = '') => { const fs = kind === 'gh' ? BODY * 1.333 : BODY * 0.933; const t = fill(text) + sub; return { t: 'txt', kind, text: fill(text), sub, h: wrapH(textPx(t.length, fs), W2, fs) + 6 }; };
+    const qr = { t: 'qr', svg: c.o.qr || '', url, caption: G.qr_caption, h: 0.6 * 200 + 36 }; // .qrbox svg (60% of --sz-qr = 200 px) and its two caption lines
     items.push(txt('intro', G.intro));
     G.parts.forEach((part, pi) => {
       items.push(txt('gh', part.h));
@@ -414,11 +432,12 @@ export const SECTIONS = [
       for (const s of part.steps) items.push(txt('gp', s));
       if (pi === G.parts.length - 1) {
         const adm = c.o.admins || [];
-        if (!adm.length) { items.push(txt('note', part.fallback)); items.push(qr); }
+        // the QR prints once (after the first part); the last part only adds its fallback line, so the guide fills one page
+        if (!adm.length) items.push(txt('note', part.fallback));
         else for (const a of adm) items.push(txt('adm', `${a.name} · ${a.role}`, contactText(a.contact)));
       }
     });
-    return [{ fixed: false, items, head: { type: 'guide', parts: [HEAD_H] }, run: 'Hướng dẫn', toc: 'Hướng dẫn', cls: 'guide', ncols: 1 }];
+    return [{ fixed: false, newPage: true, items, head: { type: 'guide', parts: [HEAD_H] }, run: 'Hướng dẫn', toc: 'Hướng dẫn', cls: 'guide', ncols: 1 }];
   } },
   { id: 'editors', title: 'Ban biên soạn', defaultOn: true, order: 130, render: (c) => {
     const E = c.o.editors || { groups: { lead: [], editor: [], member: [] }, hidden: { lead: 0, editor: 0, member: 0 } };
@@ -448,6 +467,18 @@ export function sectionsOn(o = {}) {
 }
 const contactText = (ct) => (ct ? [ct.email, ct.phone].filter(Boolean).join(' · ') : '');
 const lineH = (text, fs, w) => wrapH(textPx(String(text).length, fs), w, fs);
+// Printed form of a reference URL (Chicago style for printed citations): the full address, human-readable (percent-decoded),
+// without the scheme and a leading www.; a DOI prints as doi:, a Wikidata item as Wikidata Qn. The href keeps the exact URL.
+export function printUrl(url) {
+  const u = String(url || '').trim(); if (!u) return '';
+  let m = u.match(/(?:^|\/\/)(?:dx\.)?doi\.org\/(10\.\S+)/i); if (m) return 'doi:' + safeDecode(m[1]);
+  m = u.match(/^(?:https?:\/\/)?(?:www\.)?wikidata\.org\/(?:wiki|entity)\/(Q\d+)/i); if (m) return 'Wikidata ' + m[1];
+  let s = u.replace(/^https?:\/\//i, '').replace(/^www\./i, '');
+  return safeDecode(s);
+}
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+// Break opportunities for a long printed URL (zero-width spaces, text only): after "/", before . - _ ? # & =
+export const breakable = (s) => String(s).replace(/\//g, '/\u200B').replace(/([.\-_?#&=])/g, '\u200B$1');
 
 // The whole book as one page list. chi: a branch (person id) or '' for the whole family.
 // opts: { root, dir, maxGen, spouses, daughters, status, layout, orient } plus the book extras: { cfg, hide, refs, editors,
@@ -511,24 +542,25 @@ export function planBook(M, opts = '') {
   const blocks = [];
   for (const s of sectionsOn(o)) blocks.push(...s.render(c));
 
-  // ---- numbering: fixed pages are one page each; flows fill pages ----
-  const pages = []; const toc = []; const chartAt = new Map();
-  const push = (pg) => { pg.n = pages.length + 1; pages.push(pg); return pg; };
+  // ---- numbering: fixed pages are one page each; flow blocks fill pages (and may continue the last one) ----
+  const seq = []; const tocs = []; const state = { P: null, c: 0 };
   for (const b of blocks) {
     if (b.fixed) {
       const { fixed, ...page } = b;
-      const pg = push(page);
-      if (pg.toc) toc.push([pg.toc, pg.n]);
-      if (pg.kind === 'chart') for (const x of pg.chartIds) chartAt.set(x, pg.n);
+      seq.push(page); state.P = null;
+      if (page.toc) tocs.push([page.toc, seq.length - 1]);
       continue;
     }
-    const flow = flowPages(b);
-    flow.forEach((P, i) => {
-      const pg = push({ kind: 'flow', cls: b.cls, run: b.run, ncols: b.ncols, head: P.head ? headOut(P.head) : null, cols: P.cols.map((col) => col.items.map(itemOut)) });
-      if (i === 0 && b.toc) toc.push([b.toc, pg.n]);
-    });
+    const flows = flowPages(b, state);
+    for (const P of flows) if (P.seq < 0) { P.seq = seq.length; seq.push(P); }
+    if (b.toc && flows.length) tocs.push([b.toc, flows[0].seq]);
   }
-  // cut charts point at the page of their nearest charted ancestor
+  const pages = seq.map((x) => (x.flow ? flowOut(x) : x));
+  pages.forEach((pg, i) => { pg.n = i + 1; });
+  const toc = tocs.map(([l, i]) => [l, i + 1]);
+  // a chart page's id -> its page; cut charts point at the page of their nearest charted ancestor
+  const chartAt = new Map();
+  for (const pg of pages) if (pg.kind === 'chart') for (const x of pg.chartIds) chartAt.set(x, pg.n);
   for (const pg of pages) if (pg.kind === 'chart') for (const f of pg.figs) if (f.nodes) for (const nd of f.nodes) if (nd.cut) {
     let q = M.byId.get(nd.id); while (q && !chartAt.has(q.id)) q = M.byId.get(q.data.parent);
     nd.ref = q ? chartAt.get(q.id) : null;
@@ -564,6 +596,7 @@ function itemOut(it) {
   if (it.t === 'ref') return [7, it.n, it.title, it.author, it.year, it.url, it.uses];
   if (it.t === 'txt') return [8, it.kind, it.text, it.sub || ''];
   if (it.t === 'qr') return [9, it.svg, it.url, it.caption];
+  if (it.t === 'sec') return [10, it.type, it.count ?? null];
   throw new Error('unknown item ' + it.t);
 }
 
