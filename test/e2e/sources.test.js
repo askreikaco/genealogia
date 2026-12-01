@@ -144,7 +144,12 @@ test('a second event picks the same source from the list; the Nguồn tài liệ
     const item = page.locator('[data-sp-id]', { hasText: 'Gia phả viết tay 1950' });
     assert.equal(await item.count(), 1, 'the source is listed once');
     assert.match(await item.innerText(), /Dùng ở 2 sự kiện/, 'usage counts both events');
-    assert.equal(await item.locator('[data-sp-del]').innerText(), 'Xóa', 'the delete button is labelled Xóa');
+    // the row's ⋯ menu holds the delete: used by 2 events, so it explains why it cannot go
+    await page.locator('.calm-row', { hasText: 'Gia phả viết tay 1950' }).locator('.calm-act').click();
+    await page.waitForSelector('.rds-menu [data-sp-del]', { timeout: 5000 });
+    assert.equal(await page.locator('.rds-menu [data-sp-del]').innerText(), 'Xóa', 'the menu item is labelled Xóa');
+    assert.match(await page.locator('.rds-menu').innerText(), /Đang dùng ở 2 sự kiện/, 'and says why it is blocked');
+    await page.keyboard.press('Escape');
     assert.equal(await noSideScroll(page), true, 'no sideways scroll on the list at 390');
     await page.reload({ waitUntil: 'networkidle' }); // a real reload: the screenshot is of a fresh document, not the SPA state
     await page.waitForSelector('[data-sp-id]', { timeout: 20000 });
