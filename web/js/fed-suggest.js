@@ -4,9 +4,7 @@
 import { esc } from './model.js';
 import { FED_SUGGEST_VI as V } from './fed-suggest-vi.js';
 
-// The receipts are this account's: a sign-out exports or wipes them with its data (store.js wipeAccount).
-export const FED_SENT_KEY = 'gp.fedsent';
-const KEY = FED_SENT_KEY;
+const KEY = 'gp.fedsent';
 const TONE = { queued: 'gray', sent: 'yellow', accepted: 'green', rejected: 'red' };
 const receiptsHere = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l.filter((x) => x && typeof x.origin_id === 'string' && typeof x.receipt === 'string') : []; } catch { return []; } };
 

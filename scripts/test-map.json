@@ -1,21 +1,5 @@
 {
   "modules": {
-    "signout-wipe": {
-      "paths": [
-        "web/js/store.js",
-        "web/js/app.js",
-        "web/js/news.js",
-        "web/js/account.js",
-        "web/js/fed-suggest.js",
-        "web/sw.js",
-        "server/server.js",
-        "test/e2e/signout-wipe.test.js"
-      ],
-      "e2e": [
-        "test/e2e/signout-wipe.test.js",
-        "test/e2e/form-nav.test.js"
-      ]
-    },
     "family-slug": {
       "paths": [
         "server/migrations/064_family_slug_history.sql",
@@ -541,7 +525,6 @@
       "e2e": [
         "test/e2e/danger-pages.test.js",
         "test/e2e/trash-pages.test.js",
-        "test/e2e/sources-trash-compact.test.js",
         "test/e2e/confirm-ds.test.js"
       ]
     },
@@ -973,7 +956,6 @@
       ],
       "e2e": [
         "test/e2e/sources.test.js",
-        "test/e2e/sources-trash-compact.test.js",
         "test/e2e/src-dedupe.test.js"
       ]
     },

@@ -1,8 +1,8 @@
 // Thùng rác page (Thêm › Thùng rác), the person delete flow (impact, reason, approval) and the badges.
 // Server: server/trash.js. Every destructive control here comes from danger.js (guard test).
 import { esc } from './model.js';
-import { toast, fmtTime, tag, emptyState, popMenu, calmAct, cic } from './ui.js';
-import { dangerButton, dangerZone, dangerLabel, dangerItem, confirmDanger, undoToast, restoreTrash } from './danger.js';
+import { toast, fmtTime, tag, card as cardBox } from './ui.js';
+import { dangerButton, dangerZone, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 
 const q = (fam) => `family=${encodeURIComponent(fam)}`;
 async function api(method, url, body) {
@@ -30,72 +30,58 @@ export async function askDeletePerson({ p, fam, onDone }) {
 
 const ST = { items: null, err: '' };
 const when = (x) => (x ? fmtTime(x) : '');
-const ghost = (label, attrs) => `<button type="button" class="btn gh sm" ${attrs}>${esc(label)}</button>`;
-// One row: the name and kind, a muted line (who · when · reason), then the row's own actions: the ghost or danger
-// button that matters most, and the ⋯ menu for the rest (purge and archive are never beside Khôi phục).
-function rowHtml(t, d) {
-  const inline = []; const pending = t.state === 'pending';
-  if (pending) {
-    if (d.can_archive && !t.mine) inline.push(ghost('Từ chối', `data-tr-act="reject" data-tr-id="${t.id}"`), dangerButton('Duyệt xóa', `data-tr-act="approve" data-tr-id="${t.id}"`, { size: 'sm' }));
-  } else if (t.state === 'trash' || d.can_archive) inline.push(ghost('Khôi phục', `data-tr-act="restore" data-tr-id="${t.id}"`));
-  const who = pending ? t.requested_by : t.deleted_by;
-  const at = pending ? t.requested_at : t.deleted_at;
-  const extra = pending ? (t.due_at ? `tự chạy lúc ${when(t.due_at)}` : 'chờ duyệt') : (t.days_left != null ? `còn ${t.days_left} ngày` : '');
-  const sub = [who, when(at), t.reason, extra].filter(Boolean).map((x) => esc(x)).join(' · ');
-  const im = t.impact ? `<span class="calm-s">Ảnh hưởng: ${t.impact.descendants} con cháu, ${t.impact.relations} quan hệ, ${t.impact.events} sự kiện</span>` : '';
-  const more = menuKinds(t, d).length ? calmAct({ icon: cic('more', 20), label: `Thao tác khác cho ${t.label}`, attrs: `data-tr-more="${t.id}"` }) : '';
-  return `<div class="calm-row tr-row" data-tr="${t.id}"><div class="calm tr-main"><span class="calm-t"><b class="calm-n">${esc(t.label)}${' '}${tag(esc(t.kind_vi), { sm: true })}</b><span class="calm-s">${sub}</span>${im}</span></div>`
-    + `<div class="tr-acts">${inline.join('')}${more}</div></div>`;
+function card(t, d) {
+  const acts = [];
+  if (t.state === 'pending') {
+    if (d.can_archive && !t.mine) acts.push(dangerButton('Duyệt xóa', `data-tr-approve="${t.id}"`, { size: 'sm' }), `<button type="button" class="btn ter sm" data-tr-reject="${t.id}">Từ chối</button>`);
+    if (t.mine || d.can_archive) acts.push(`<button type="button" class="btn gh sm" data-tr-cancel="${t.id}">Hủy yêu cầu</button>`);
+  } else {
+    if (t.state === 'trash' || d.can_archive) acts.push(`<button type="button" class="btn sm" data-tr-restore="${t.id}">Khôi phục</button>`);
+    if (t.state === 'trash' && d.can_archive) acts.push(dangerButton('Dọn', `data-tr-archive="${t.id}"`, { size: 'sm' }));
+    if (d.can_purge) acts.push(dangerButton('Xóa vĩnh viễn ngay', `data-tr-purge="${t.id}"`, { size: 'sm' }));
+  }
+  const im = t.impact ? `<span class="sub">Ảnh hưởng: ${t.impact.descendants} con cháu, ${t.impact.relations} quan hệ, ${t.impact.events} sự kiện</span>` : '';
+  const meta = t.state === 'pending'
+    ? `Đề nghị: ${esc(t.requested_by || '')} · ${when(t.requested_at)}${t.due_at ? ` · tự chạy lúc ${when(t.due_at)}` : ' · chờ duyệt'}`
+    : `Người xóa: ${esc(t.deleted_by || '')} · ${when(t.deleted_at)}${t.days_left != null ? ` · còn ${t.days_left} ngày` : ''}`;
+  return `${cardBox(`<div class="row btw"><b>${esc(t.label)}</b>${tag(`${esc(t.kind_vi)}`, { sm: true })}</div>
+    ${t.reason ? `<span class="sub">Lý do: ${esc(t.reason)}</span>` : ''}${im}<span class="sub">${meta}</span>
+    ${acts.length ? `<div class="row wrap tr-acts">${acts.join('')}</div>` : ''}`, { tag: 'li', cls: 'tr-item', attrs: `data-tr="${t.id}"` })}`;
 }
-// The ⋯ entries of one row, by kind (the page builds the items; the row only needs to know there are some).
-const KIND_MENU = { cancel: ['Hủy yêu cầu', false], archive: [dangerLabel('Dọn'), true], purge: [dangerLabel('Xóa vĩnh viễn ngay'), true] };
-const menuKinds = (t, d) => (t.state === 'pending' ? (t.mine || d.can_archive ? ['cancel'] : [])
-  : [...(t.state === 'trash' && d.can_archive ? ['archive'] : []), ...(d.can_purge ? ['purge'] : [])]);
-
 export function trashPage(main, { fam, isAdmin }) {
   const paint = () => {
     const d = ST.d;
     if (!d) { main.innerHTML = `<h1>Thùng rác</h1>${ST.err ? `<p class="err">${esc(ST.err)}</p>` : '<p class="sub">Đang tải…</p>'}`; return; }
     const by = (s) => d.items.filter((t) => t.state === s);
-    const sec = (key, title, list, note = '') => (list.length || key === 'trash'
-      ? `<section class="mg" data-tr-sec="${key}"><h2 class="mg-h">${esc(title)} · ${list.length}</h2>${note ? `<p class="sub">${esc(note)}</p>` : ''}`
-        + (list.length ? `<div class="mg-g tr-list">${list.map((t) => rowHtml(t, d)).join('')}</div>` : `<div class="tr-empty">${emptyState('Thùng rác trống.')}</div>`) + '</section>'
-      : '');
-    main.innerHTML = `<h1>Thùng rác</h1><p class="sub">Khôi phục trong ${d.days.trash} ngày; sau đó chuyển vào lưu trữ.</p>`
-      + sec('pending', 'Chờ duyệt xóa', by('pending'), 'Người có con cháu hoặc nhiều quan hệ: việc xóa cần một Chủ họ hoặc Người quản lý khác duyệt.')
-      + sec('trash', 'Đã xóa', by('trash'))
-      + (d.can_archive ? sec('archive', 'Lưu trữ', by('archive'), 'Chỉ Chủ họ, Người quản lý thấy và khôi phục.') : '')
-      + (d.can_archive && by('trash').length ? dangerZone([dangerButton('Dọn thùng rác', 'data-tr-act="archive-all"')], { note: 'Chuyển mọi mục trong Thùng rác vào lưu trữ.' }) : '');
+    const sec = (title, list, note) => (list.length ? `<section class="tr-sec" aria-label="${esc(title)}"><h2 class="tl-lbl">${esc(title)} (${list.length})</h2>${note ? `<p class="sub">${esc(note)}</p>` : ''}<ul class="tr-list">${list.map((t) => card(t, d)).join('')}</ul></section>` : '');
+    const trash = by('trash');
+    main.innerHTML = `<h1>Thùng rác</h1>
+      <p class="sub">Khôi phục trong ${d.days.trash} ngày; sau đó vào lưu trữ, Chủ họ/Người quản lý khôi phục được. Dữ liệu lịch sử được giữ mãi.</p>
+      ${sec('Chờ duyệt xóa', by('pending'), 'Người có con cháu hoặc nhiều quan hệ: việc xóa cần một Chủ họ hoặc Người quản lý khác duyệt.')}
+      ${trash.length ? sec('Đã xóa', trash) : '<p class="sub tr-empty">Thùng rác trống.</p>'}
+      ${d.can_archive ? sec('Lưu trữ', by('archive'), 'Chỉ Chủ họ, Người quản lý thấy và khôi phục.') : ''}
+      ${d.can_archive && trash.length ? dangerZone([dangerButton('Dọn thùng rác', 'data-tr-archive="all"')], { note: 'Chuyển mọi mục trong Thùng rác vào lưu trữ.' }) : ''}`;
   };
   const load = async () => {
     try { ST.d = await api('GET', `/api/trash?${q(fam)}`); ST.err = ''; } catch (e) { ST.d = null; ST.err = e.message; }
     paint(); api('POST', `/api/trash/seen?${q(fam)}`, {}).catch(() => {});
   };
-  const find = (id) => ST.d?.items.find((x) => String(x.id) === String(id));
-  const go = async (t, path, msg, body = {}) => { await api('POST', `/api/trash/${encodeURIComponent(t.id)}/${path}?${q(fam)}`, body); toast(msg); await load(); };
-  const run = (fn) => fn().catch((x) => toast(x.message));
-  // one action for a row (from a button or the ⋯ menu); archive-all has no row
-  const handle = (kind, t) => {
-    if (kind === 'restore') return run(() => go(t, 'restore', `Đã khôi phục ${t.label}`));
-    if (kind === 'reject') return run(() => go(t, 'reject', 'Đã từ chối yêu cầu xóa'));
-    if (kind === 'cancel') return run(() => go(t, 'cancel', 'Đã hủy yêu cầu xóa'));
-    if (kind === 'approve') return confirmDanger({ title: dangerLabel(`Xóa ${t.label}?`), lose: `Lý do của ${t.requested_by}: ${t.reason}`, restore: `Có thể khôi phục từ Thùng rác trong ${ST.d.days.trash} ngày.`, confirm: dangerLabel('Duyệt xóa'), onConfirm: () => run(() => go(t, 'approve', `Đã chuyển ${t.label} vào Thùng rác`)) });
-    if (kind === 'archive-all') return confirmDanger({ title: 'Dọn thùng rác?', lose: 'Mọi mục trong Thùng rác chuyển vào lưu trữ; chỉ Chủ họ, Người quản lý khôi phục được.', restore: 'Chủ họ, Người quản lý khôi phục được.', confirm: 'Dọn thùng rác', onConfirm: () => run(() => api('POST', `/api/trash/all/archive?${q(fam)}`, {}).then(() => toast('Đã dọn thùng rác')).then(load)) });
-    if (kind === 'archive') return confirmDanger({ title: `Chuyển “${t.label}” vào lưu trữ?`, lose: 'Mục này rời Thùng rác; chỉ Chủ họ, Người quản lý khôi phục được.', restore: 'Chủ họ, Người quản lý khôi phục được.', confirm: 'Chuyển vào lưu trữ', onConfirm: () => run(() => go(t, 'archive', 'Đã chuyển vào lưu trữ')) });
-    if (kind === 'purge') return confirmDanger({ title: dangerLabel(`Xóa vĩnh viễn “${t.label}”?`), lose: 'Dữ liệu của mục này bị xóa hẳn. Lịch sử sửa vẫn ghi lại việc xóa.', confirm: 'Xóa vĩnh viễn', typeName: t.label, onConfirm: () => run(() => go(t, 'purge', 'Đã xóa vĩnh viễn', { confirm: t.label })) });
-  };
-  const menuFor = (t, d) => menuKinds(t, d).map((k) => {
-    const [label, danger] = KIND_MENU[k]; const fn = () => handle(k, t);
-    return danger ? dangerItem(label, fn) : [label, fn];
-  });
   ST.d = null; paint(); load();
-  // the page's one click handler: main is re-painted, so the handler is set on the element, not added per paint
-  main.onclick = (e) => {
-    const a = e.target.closest('[data-tr-act]');
-    if (a) { const kind = a.dataset.trAct; return handle(kind, kind === 'archive-all' ? null : find(a.dataset.trId)); }
-    const m = e.target.closest('[data-tr-more]');
-    if (m) { const t = find(m.dataset.trMore); if (t) popMenu(m, menuFor(t, ST.d)); }
-  };
+  if (main.dataset.trWired) return; main.dataset.trWired = '1';
+  main.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tr-restore],[data-tr-archive],[data-tr-purge],[data-tr-approve],[data-tr-reject],[data-tr-cancel]');
+    if (!b || !main.querySelector('.tr-sec, .tr-empty')) return;
+    const ds = b.dataset; const id = ds.trRestore || ds.trArchive || ds.trPurge || ds.trApprove || ds.trReject || ds.trCancel; const t = ST.d?.items.find((x) => String(x.id) === id);
+    const go = async (path, msg, body = {}) => { await api('POST', `/api/trash/${encodeURIComponent(id)}/${path}?${q(fam)}`, body); toast(msg); await load(); };
+    const run = (fn) => fn().catch((x) => toast(x.message));
+    if (b.dataset.trRestore) return run(() => go('restore', `Đã khôi phục ${t?.label || ''}`));
+    if (b.dataset.trReject) return run(() => go('reject', 'Đã từ chối yêu cầu xóa'));
+    if (b.dataset.trCancel) return run(() => go('cancel', 'Đã hủy yêu cầu xóa'));
+    if (b.dataset.trApprove) return confirmDanger({ title: dangerLabel(`Xóa ${t.label}?`), lose: `Lý do của ${t.requested_by}: ${t.reason}`, restore: `Có thể khôi phục từ Thùng rác trong ${ST.d.days.trash} ngày.`, confirm: dangerLabel('Duyệt xóa'), onConfirm: () => go('approve', `Đã chuyển ${t.label} vào Thùng rác`) });
+    if (b.dataset.trArchive === 'all') return confirmDanger({ title: 'Dọn thùng rác?', lose: 'Mọi mục trong Thùng rác chuyển vào lưu trữ; chỉ Chủ họ, Người quản lý khôi phục được.', restore: `Chủ họ, Người quản lý khôi phục được.`, confirm: 'Dọn thùng rác', onConfirm: () => go('archive', 'Đã dọn thùng rác') });
+    if (b.dataset.trArchive) return confirmDanger({ title: `Chuyển “${t.label}” vào lưu trữ?`, lose: 'Mục này rời Thùng rác; chỉ Chủ họ, Người quản lý khôi phục được.', restore: `Chủ họ, Người quản lý khôi phục được.`, confirm: 'Chuyển vào lưu trữ', onConfirm: () => go('archive', 'Đã chuyển vào lưu trữ') });
+    if (b.dataset.trPurge) return confirmDanger({ title: dangerLabel(`Xóa vĩnh viễn “${t.label}”?`), lose: 'Dữ liệu của mục này bị xóa hẳn. Lịch sử sửa vẫn ghi lại việc xóa.', confirm: 'Xóa vĩnh viễn', typeName: t.label, onConfirm: () => go('purge', 'Đã xóa vĩnh viễn', { confirm: t.label }) });
+  });
   void isAdmin;
 }
 

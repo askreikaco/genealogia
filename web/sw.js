@@ -130,20 +130,7 @@ const SHELL = [
 // A new version waits while an older one controls open pages: the app shows "Có bản mới · Tải lại" and posts
 // 'skip-waiting' when the owner taps it (or the app is idle). A first install has no older worker and activates at once.
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => { if (!self.registration || !self.registration.active) return self.skipWaiting(); })));
-// Sign-out wipe (store.js wipeAccount): every cache entry that is not an app file goes, and every other cache; the
-// sender's port is told when it is done.
-const KEEP = new Set([...SHELL, '/book']);
-async function wipeData() {
-  for (const k of await caches.keys()) {
-    if (k !== V) { await caches.delete(k); continue; }
-    const c = await caches.open(k);
-    for (const req of await c.keys()) { const u = new URL(req.url); if (u.origin !== location.origin || u.search || !KEEP.has(u.pathname)) await c.delete(req); }
-  }
-}
-self.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'skip-waiting') self.skipWaiting();
-  if (e.data && e.data.type === 'wipe-data') e.waitUntil(wipeData().catch(() => {}).then(() => e.ports[0]?.postMessage('wiped')));
-});
+self.addEventListener('message', (e) => { if (e.data && e.data.type === 'skip-waiting') self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);

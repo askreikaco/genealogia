@@ -121,7 +121,7 @@ test('Thùng rác page: opens for an admin; deleted items are listed and can be 
       await page.goto(`${base}/#/${SLUG}/more`);
       await page.waitForSelector('[href$="/thung-rac"]', { timeout: 20000 });
       await page.click('[href$="/thung-rac"]');
-      await page.waitForSelector('[data-tr-sec]', { timeout: 15000 });
+      await page.waitForSelector('.tr-sec', { timeout: 15000 });
       assert.equal(await page.textContent('#cbtitle'), 'Thùng rác');
       assert.deepEqual(errs, []);
     } finally { await ctx.close(); }

@@ -421,12 +421,9 @@ app.get('/api/me', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const sess = readSession(req);
     const all = readSessionAll(req);
-    // accounts in this cookie whose session was revoked elsewhere: the device wipes their data at once (store.js goneCheck)
-    const gone = req._goneSids; const raw = gone?.size ? readSessionAll({ headers: req.headers }) : null;
-    const revoked = raw ? raw.accs.filter((x) => x.sid && gone.has(x.sid)).map(acctKey) : [];
     res.json({ roles: await rolesByFamily(req), editor: w.editor, role: w.role, status: w.status, person_id: w.person_id, email: w.email, name: w.name, google: G_ON,
       given_name: sess?.gn || '', family_name: sess?.fn || '',
-      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0, revoked, pledged: await GOV.pledgedOf(pool, all) });
+      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0, pledged: await GOV.pledgedOf(pool, all) });
   } catch (e) { next(e); }
 });
 
@@ -1928,17 +1925,8 @@ mountSources(app, { pool, H, HttpError, findFamily, requireRole }); // E2: /api/
 require('./gallery-routes')(app, { pool, need, famOf, who, canRead, canSeePrivate, HttpError, actorName, TRASH, EV });
 
 // ---- photos (editors upload; anyone can view) ----
-app.post('/api/photos', need('editor'), express.json({ limit: '1mb' }), async (req, res, next) => {
-  try {
-    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.data || ''));
-    if (!m) return res.status(400).json({ error: 'Ảnh không hợp lệ.' });
-    const buf = Buffer.from(m[2], 'base64');
-    if (buf.length > 600 * 1024) return res.status(413).json({ error: 'Ảnh quá lớn (tối đa 600 KB).' });
-    const id = crypto.randomBytes(12).toString('hex');
-    await pool.query('insert into photos (id, mime, bytes, by_user) values ($1,$2,$3,$4)', [id, m[1], buf, actorName(req.who)]);
-    res.json({ url: `/api/photos/${id}` });
-  } catch (e) { next(e); }
-});
+// Upload (re-encoded, photo-routes.js) and, with MEDIA_DRIVER set, the media-store redirect; the GET below serves Postgres bytes.
+require('./photo-routes').mount(app, { pool, need, actorName, photoAccess, express });
 // A photo is served only to a viewer who may see a record that shows it: an event or story (the person's events rule:
 // a living person's go to members), or a person's photo (the family is readable). A photo no record shows is served to
 // nobody (uploads are shown by the editor from a local preview until they are saved). Unauthorized: 404, so the
@@ -2012,7 +2000,7 @@ app.get('/lich.ics', async (req, res, next) => {
 });
 
 app.get('/healthz', async (_req, res) => {
-  try { const r = await pool.query('select count(*)::int n from persons where not deleted'); res.json({ ok: true, persons: r.rows[0].n }); }
+  try { const r = await pool.query('select count(*)::int n from persons where not deleted'); const media = await require('./photo-routes').health(); res.json({ ok: true, persons: r.rows[0].n, ...(media ? { media } : {}) }); }
   catch { res.status(503).json({ ok: false }); }
 });
 

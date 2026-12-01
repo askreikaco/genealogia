@@ -1,6 +1,6 @@
 import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
-import { saveFedReceipt, FED_SENT_KEY } from './fed-suggest.js';
+import { saveFedReceipt } from './fed-suggest.js';
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
 import { pledgedFlag, retryOn428 } from './pledge.js'; // G1: a góp ý says whether this device has agreed to the pledge; a 428 asks once and retries
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
@@ -268,10 +268,7 @@ async function accountSync() {
   lastAcc = null;
   if (!me.email) return;
   try {
-    const sent = receiptList.map((r) => r.id);
-    const cr = await fetch('/api/me/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ receipts: receiptList }) });
-    const claim = await cr.json();
-    if (cr.ok) await devPut('claimed', sent).catch(() => {}); // these receipts are on the account now: a sign-out loses nothing
+    const claim = await (await fetch('/api/me/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ receipts: receiptList }) })).json();
     let server = {};
     try { server = (await (await fetch('/api/me/prefs', { cache: 'no-store' })).json()).prefs || {}; } catch {}
     const local = prefs;
@@ -398,14 +395,11 @@ export async function init({ focus } = {}) {
   emit(); // first paint
   const want = focus?.();
   if (want && !hasData(want.fam)) fetchFocus(want.fam, want.id).catch((e) => console.warn('person not loaded yet', e)).then(emit);
-  startPolling();
+  addEventListener('online', () => { sync(); flushQueue(); });
+  setInterval(() => document.visibilityState === 'visible' && sync(), 60_000);
   await meP;
-  const was = opened;
   if (me.acct !== opened) { opened = me.acct; await openLocal(); } // another account on this device: its data opens now
   emit();
-  // the account this device had open (or one left waiting on its unsent work) may be signed out remotely or expired
-  let left = null; try { left = localStorage.getItem(GONE_KEY); } catch {}
-  for (const k of new Set([was, left])) if (k) goneCheck(k).catch((e) => console.warn('account check failed', e));
   return new Promise((done) => whenIdle(async () => {
     loadAccounts().then(emit);
     await within(accountSync(), 8000, 'account sync').catch((e) => console.warn('account sync failed', e));
@@ -427,39 +421,6 @@ export function sync() {
   running = (async () => { do { rerun = false; await run(); } while (rerun); })().finally(() => { running = null; });
   return running;
 }
-// Background sync: on focus, on visible, on online and after local writes. While the page is visible a timer also syncs,
-// backing off from 60 s to 10 min while syncs bring nothing new (a change or a user action resets it). The pulls use the
-// per-family delta cursors, so a quiet sync is one small request per family.
-const POLL_MIN = 60_000, POLL_MAX = 600_000;
-let pollMs = POLL_MIN, pollT = null, changeTick = 0, lastNudge = 0;
-export const pollDelay = () => pollMs; // for the tests: the wait before the next timed sync
-function pollArm() {
-  clearTimeout(pollT); pollT = null;
-  if (document.visibilityState !== 'visible') return;
-  pollT = setTimeout(async () => {
-    const t0 = changeTick;
-    await sync();
-    pollMs = changeTick !== t0 ? POLL_MIN : Math.min(pollMs * 2, POLL_MAX);
-    pollArm();
-  }, pollMs);
-}
-function pollReset() { if (pollMs !== POLL_MIN) { pollMs = POLL_MIN; pollArm(); } }
-// focus, visible, online: sync now (not twice within a few seconds: focus and visibilitychange come together) and reset
-function nudge() {
-  pollMs = POLL_MIN; pollArm();
-  if (Date.now() - lastNudge < 5000) return;
-  lastNudge = Date.now(); sync();
-}
-let polling = false;
-function startPolling() {
-  if (polling) return; polling = true;
-  addEventListener('online', () => { nudge(); flushQueue(); });
-  addEventListener('focus', nudge);
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? nudge() : pollArm()));
-  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, pollReset, { passive: true, capture: true });
-  pollArm();
-}
-
 // One key per family: data written under a ref (a custom slug, a short uid, an old slug, a legacy id) moves to the family id.
 // Idempotent: a key already on its id stays, and a ref not known yet is left for a later call. Covers people, sync cursors,
 // branches, unsent changes, drafts, and the follow and default-family preferences.
@@ -512,14 +473,13 @@ async function run() {
       for (const o of ops) { const f = o.family || DEFAULT_FAM; if (!byFam.has(f)) byFam.set(f, []); byFam.get(f).push(o); }
       for (const [fam, batch] of byFam) {
         const r = await retryOn428(() => fetch('/api/ops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: fam, ops: batch }) }));
-        if (r.status === 401) { expired(); throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các chỗ đã sửa.'); }
+        if (r.status === 401) { me = { ...me, role: 'guest', editor: null }; throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các chỗ đã sửa.'); }
         if (r.status === 403) { throw new Error('Tài khoản này không còn quyền sửa. Các chỗ đã sửa chưa được gửi.'); }
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const res = await r.json();
         const done = new Set([...res.applied, ...res.rejected.map((x) => x.op_id)]);
         if (res.rejected.length) { rejectedMsg = `${res.rejected.length} thay đổi bị máy chủ từ chối (${res.rejected[0].reason}). Đã tải lại dữ liệu.`; cursors[fam] = 0; }
         await tx('outbox', 'readwrite', (s) => { for (const id of done) s.delete(id); });
-        changeTick++;
         if (!batch.some((o) => done.has(o.op_id))) throw new Error('Không gửi được thay đổi.');
       }
     }
@@ -556,7 +516,7 @@ async function pullFamily(fam) {
       const next = new Map(res.items.map((it) => [it.id, { ...it, fam }]));
       branchRows.set(fam, next);
       if (db) await tx('meta', 'readwrite', (s) => { s.put([...next.values()], 'branch:' + fam); s.put([...branchFams], 'branchFams'); });
-      if (sig(prev) !== sig(next)) { changeTick++; if (wasPulled) famVer.set(fam, famVersion(fam) + 1); }
+      if (wasPulled && sig(prev) !== sig(next)) famVer.set(fam, famVersion(fam) + 1);
       pulled.add(fam);
       return;
     }
@@ -567,7 +527,6 @@ async function pullFamily(fam) {
     }
     const rows = [];
     for (const it of res.items) { if (pend.has(it.id)) continue; const row = { ...it, fam }; people.set(it.id, row); rows.push(row); }
-    if (rows.length) changeTick++;
     if (wasPulled && rows.length) changed = true;
     if (db) await tx('persons', 'readwrite', (s) => { for (const row of rows) s.put(row); });
     cursors[fam] = res.next_since;
@@ -595,7 +554,7 @@ export async function edit(id, fields, fam, reason = '') {
   if (db && !onBranch) await tx('persons', 'readwrite', (s) => s.put(next));
   if (db) await tx('outbox', 'readwrite', (s) => s.put(op));
   status.pending++; emit();
-  pollReset(); sync();
+  sync();
   return next;
 }
 export function newId() { return 'N' + crypto.randomUUID().slice(0, 13); }
@@ -627,135 +586,30 @@ export async function switchAccount(which, family) {
   forgetAccount();
   return j;
 }
-// which: {email} | {code: true} | {all: true}. The other accounts stay signed in. The accounts that leave are wiped
-// from this device (wipeAccount). With unsent work it throws SignOutPending and signs nothing out, unless
-// { force: true } (the user downloaded it first).
-const keysOf = (which) => (accountList.items || []).filter((a) => which.all || (which.code ? a.kind === 'code' : which.email ? a.email === which.email : which.device ? a.key === 'd-' + String(which.device).slice(0, 24) : false)).map((a) => a.key);
-export async function signOutAccounts(which, { force = false } = {}) {
-  if (!(accountList.items || []).length) await loadAccounts();
-  const keys = keysOf(which);
-  if (!force) {
-    const ps = await Promise.all(keys.map(pendingFor));
-    if (ps.some(hasPending)) throw new SignOutPending(keys, sumPending(ps));
-  }
+// which: {email} | {code: true} | {all: true}. The other accounts stay signed in.
+export async function signOutAccounts(which) {
   const r = await fetch('/api/accounts/signout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(which) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không đăng xuất được.');
   forgetAccount();
-  for (const k of keys) await wipeAccount(k);
   return j;
 }
-// What a sign-out of one account (key) would lose, read from its own database: unsent changes (outbox), queued
-// suggestions, drafts and receipts not yet on the account. The open account also counts the device's news drafts and
-// federation receipts (localStorage). pendingData() returns the items themselves (the export).
-export const pendingFor = async (key) => {
-  const d = await pendingData(key);
-  return { outbox: d.outbox.length, queued: d.queued.length, drafts: d.drafts.length + d.news_drafts.length, receipts: d.receipts.length + d.fed_receipts.length };
-};
-export const hasPending = (p) => !!(p && (p.outbox || p.queued || p.drafts || p.receipts));
-const lsKeys = (prefix) => { try { return Object.keys(localStorage).filter((k) => k.startsWith(prefix)); } catch { return []; } };
-const lsJson = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-async function pendingData(key) {
-  const out = { account: key, outbox: [], queued: [], drafts: [], receipts: [], news_drafts: [], fed_receipts: [] };
-  if (!key) return out;
-  if (key === me.acct) {
-    out.news_drafts = lsKeys('tin-draft:').map((k) => ({ key: k, value: lsJson(k) }));
-    out.fed_receipts = Array.isArray(lsJson(FED_KEY)) ? lsJson(FED_KEY) : [];
-  }
+// Unsent changes, queued suggestions and drafts kept for one account (key), read from its own database.
+export async function pendingFor(key) {
+  const out = { outbox: 0, queued: 0, drafts: 0 };
   const name = acctDb(key);
   try {
     if (indexedDB.databases && !(await indexedDB.databases()).some((x) => x.name === name)) return out;
     const d = await within(idb(name), 3000, 'pending read');
     try {
-      out.outbox = await reqP(d.transaction('outbox').objectStore('outbox').getAll());
-      const dev = await entries(d, 'device'); const val = (k) => dev.find((e) => e.key === k)?.value;
-      out.drafts = dev.filter((e) => typeof e.key === 'string' && e.key.startsWith(DRAFT_PREFIX)).map((e) => ({ key: e.key, value: e.value }));
-      out.queued = Array.isArray(val(QKEY)) ? val(QKEY) : [];
-      const claimed = new Set(val('claimed') || []);
-      out.receipts = (val('receipts') || []).filter((r) => !claimed.has(r.id));
+      out.outbox = await reqP(d.transaction('outbox').objectStore('outbox').count());
+      const keys = await reqP(d.transaction('device').objectStore('device').getAllKeys());
+      out.drafts = keys.filter((k) => typeof k === 'string' && k.startsWith(DRAFT_PREFIX)).length;
+      const q = await reqP(d.transaction('device').objectStore('device').get(QKEY));
+      out.queued = Array.isArray(q) ? q.length : 0;
     } finally { d.close(); }
   } catch {}
   return out;
-}
-// The unsent work of these accounts as one JSON file the user keeps (sign-out "Tải về").
-// Plain JSON for now: encryption comes later with @reika-ds/data.
-export async function exportPending(keys) {
-  const accounts = []; for (const k of keys) accounts.push(await pendingData(k));
-  const blob = new Blob([JSON.stringify({ kind: 'giapha-unsynced', v: 1, at: new Date().toISOString(), accounts }, null, 2)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `giapha-chua-gui-${new Date().toISOString().slice(0, 10)}.json` });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}
-// Send what can be sent now (changes, queued suggestions, receipts to the account), then say what is still left.
-export async function syncNow(key = me.acct) {
-  await sync(); await flushQueue();
-  if (me.email) await within(accountSync(), 8000, 'account sync').catch(() => {});
-  return pendingFor(key);
-}
-
-// ---------- sign-out wipe (principles §4) ----------
-// An account that leaves this device takes its data with it: its database, the service worker's cached non-shell
-// responses, and its keys in localStorage and sessionStorage. A sign-out or an expiry with unsent work is held until
-// the user sends it, downloads it or cancels (SignOutPending; the app's sheet asks); a remote revoke wipes at once.
-const FED_KEY = FED_SENT_KEY;
-const GONE_KEY = 'gp_gone';   // an expired account whose unsent work the user chose to keep for now
-const LS_PREFIXES = ['calurl:', 'tin-draft:'];
-export class SignOutPending extends Error {
-  constructor(keys, pending) { super('Còn dữ liệu chưa gửi.'); this.keys = keys; this.pending = pending; }
-}
-const sumPending = (ps) => ps.reduce((t, p) => ({ outbox: t.outbox + p.outbox, queued: t.queued + p.queued, drafts: t.drafts + p.drafts, receipts: t.receipts + p.receipts }), { outbox: 0, queued: 0, drafts: 0, receipts: 0 });
-// The service worker drops every cache entry that is not an app file; without one, this page drops the other caches.
-async function clearDataCaches() {
-  const sw = navigator.serviceWorker?.controller;
-  if (sw) {
-    const ch = new MessageChannel();
-    const done = new Promise((ok) => { ch.port1.onmessage = ok; });
-    sw.postMessage({ type: 'wipe-data' }, [ch.port2]);
-    return within(done, 3000, 'cache wipe').catch((e) => console.warn(e.message));
-  }
-  try { for (const k of await caches.keys()) if (!k.startsWith('gp-')) await caches.delete(k); } catch {}
-}
-function dropKeys(key) {
-  try {
-    if (localStorage.getItem('gp_acct') === key) localStorage.removeItem('gp_acct');
-    if ((lsJson('gp_me') || {}).acct === key) localStorage.removeItem('gp_me');
-    for (const k of [FED_KEY, ...lsKeys('gp_dev_' + key + '_'), ...LS_PREFIXES.flatMap(lsKeys)]) localStorage.removeItem(k);
-    if (localStorage.getItem(GONE_KEY) === key) localStorage.removeItem(GONE_KEY);
-  } catch {}
-  try { sessionStorage.removeItem('gp_act_as'); sessionStorage.removeItem(REF_KEY); } catch {}
-}
-export async function wipeAccount(key) {
-  if (!key) return; // never the signed-out database
-  if (key === me.acct || db?.name === acctDb(key)) { try { db?.close(); } catch {} db = null; }
-  await within(new Promise((ok, bad) => {
-    const r = indexedDB.deleteDatabase(acctDb(key));
-    r.onsuccess = ok; r.onerror = () => bad(r.error);
-    r.onblocked = () => console.warn('account data: waiting for other tabs to close it'); // their onversionchange closes it
-  }), 5000, 'account wipe').catch((e) => console.warn('account data not deleted', e));
-  await clearDataCaches();
-  dropKeys(key);
-}
-// An account this device had open is not signed in here any more. Revoked (the server says so): wiped at once.
-// Expired or signed out elsewhere: wiped unless it holds unsent work; then hooks.accountGone asks the user, and the
-// key is kept (GONE_KEY) so the next start asks again. Returns true when the account is gone from this device.
-async function goneCheck(key) {
-  if (!key || key === me.acct) { try { if (localStorage.getItem(GONE_KEY) === key) localStorage.removeItem(GONE_KEY); } catch {} return false; }
-  const r = await fetch('/api/accounts', { cache: 'no-store' }).catch(() => null);
-  if (!r?.ok) return false; // not known now: nothing is deleted on a guess
-  accountList = await r.json();
-  if ((accountList.items || []).some((a) => a.key === key)) return false; // still signed in here (another tab switched)
-  if ((me.revoked || []).includes(key)) { await wipeAccount(key); return true; }
-  const p = await pendingFor(key);
-  if (!hasPending(p)) { await wipeAccount(key); return true; }
-  try { localStorage.setItem(GONE_KEY, key); } catch {}
-  hooks.accountGone?.({ key, pending: p });
-  return true;
-}
-// A 401 while sending: the session ended. The account is checked once (the user may have unsent work to keep).
-let expiring = null;
-function expired() {
-  const key = me.acct; me = { ...me, role: 'guest', editor: null };
-  if (!expiring) expiring = refreshMe().then(() => goneCheck(key)).catch(() => {}).finally(() => { expiring = null; });
 }
 const reqP = (r) => new Promise((ok, bad) => { r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
 function entries(d, store) {
@@ -920,9 +774,8 @@ async function doFlush() {
   if (out.sent || out.refused) hooks.queueFlushed?.(out);
   return out;
 }
-// App hooks: queueFlushed is told how many queued items were sent (for a toast); accountGone({key, pending}) asks the
-// user about the unsent work of an account whose session ended (goneCheck).
-export const hooks = { queueFlushed: null, evSynced: null, accountGone: null };
+// App hook: told how many queued items were sent (for a toast).
+export const hooks = { queueFlushed: null, evSynced: null };
 
 // Life events written offline: outbox ops with `ev` ({method, url, body} sent as is; body.op_id makes a retry safe)
 // and `show` ({kind, act, id, item}: what the timeline draws until the server has it). Mirrored in memory for drawing.
@@ -938,16 +791,15 @@ export async function queueEv(op) {
   if (!db) throw new Error('Không lưu được trên máy này.');
   await tx('outbox', 'readwrite', (s) => s.put({ ...op, ts: op.ts || Date.now() }));
   status.pending++; await refreshEvMirror(); emit();
-  pollReset(); sync();
+  sync();
 }
 // One queued life-event write: sent as is. Refusals drop it (with a message); network failures keep it for later.
 async function pushEv(o) {
   const r = await fetch(o.ev.url, { method: o.ev.method, headers: { 'content-type': 'application/json' }, cache: 'no-store', body: JSON.stringify(o.ev.body) });
-  if (r.status === 401) { expired(); throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các sự kiện đã lưu trên máy.'); }
+  if (r.status === 401) { me = { ...me, role: 'guest', editor: null }; throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các sự kiện đã lưu trên máy.'); }
   if (r.status >= 500 || r.status === 429) throw new Error('HTTP ' + r.status);
   if (!r.ok) { const j = await r.json().catch(() => ({})); rejectedMsg = `Một sự kiện đã lưu trên máy bị máy chủ từ chối (${j.error || r.status}).`; }
   await tx('outbox', 'readwrite', (s) => s.delete(o.op_id));
-  changeTick++;
   await refreshEvMirror(); emit();
   hooks.evSynced?.(o.family || DEFAULT_FAM, o.person_id);
 }

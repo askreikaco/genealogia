@@ -82,13 +82,17 @@ async function guardUrl(raw, { testMode = isTest(), resolve = dns.lookup } = {})
 }
 
 // GET with: guard, timeout, no redirects, a size cap on the body. Returns { status, headers, buf }.
-async function safeFetch(raw, { accept = 'application/json', maxBytes = MAX_PAGE_BYTES, extraHeaders = {} } = {}) {
+// returnRedirect: a 3xx is returned (empty buf) for the caller to decide, instead of thrown.
+async function safeFetch(raw, { accept = 'application/json', maxBytes = MAX_PAGE_BYTES, extraHeaders = {}, returnRedirect = false } = {}) {
   const u = await guardUrl(raw);
   let r;
   try {
     r = await fetch(u.href, { redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept, 'user-agent': 'giapha-federation', ...extraHeaders } });
   } catch { throw new FedError(502, 'Không kết nối được máy chủ đó.'); }
-  if (r.status >= 300 && r.status < 400) throw new FedError(502, 'Máy chủ đó chuyển hướng; không theo.');
+  if (r.status >= 300 && r.status < 400) {
+    if (returnRedirect) return { status: r.status, headers: r.headers, buf: Buffer.alloc(0) };
+    throw new FedError(502, 'Máy chủ đó chuyển hướng; không theo.');
+  }
   const len = Number(r.headers.get('content-length') || 0);
   if (len > maxBytes) throw new FedError(502, 'Dữ liệu quá lớn.');
   const reader = r.body?.getReader();
@@ -179,7 +183,10 @@ async function fetchPhotos(home, items) {
     .map((i) => PHOTO_PATH.exec(i.data.photo)?.[1]).filter(Boolean))].slice(0, MAX_PHOTOS_PER_PAGE);
   for (const id of ids) {
     try {
-      const r = await safeFetch(`${home}/api/photos/${id}`, { accept: 'image/*', maxBytes: MAX_PHOTO_BYTES });
+      let r = await safeFetch(`${home}/api/photos/${id}`, { accept: 'image/*', maxBytes: MAX_PHOTO_BYTES, returnRedirect: true });
+      // a home with a media store answers 302 to its public CDN URL: follow that one https hop (same guard and cap)
+      const loc = r.headers.get('location');
+      if ((r.status === 302 || r.status === 301) && loc && /^https:\/\//i.test(loc)) r = await safeFetch(loc, { accept: 'image/*', maxBytes: MAX_PHOTO_BYTES });
       const mime = String(r.headers.get('content-type') || '').split(';')[0].trim();
       if (r.status === 200 && /^image\//.test(mime) && r.buf.length > 0) out.set(id, { mime, bytes: r.buf });
     } catch { /* a missing photo is left out, the person is still copied */ }

@@ -136,29 +136,27 @@ export async function feedPage(main, { fam, hf, getPrefs, setPrefs, isMember }) 
     confirm: dangerLabel('Xóa tin'), onConfirm: () => act(() => api('POST', `/api/posts/${b.dataset.rdel}/delete?${q(fam)}`), 'Đã xóa tin.') }); });
 }
 
-// ---- personal calendar feed (server/news-cal.js). The link carries a token: it is kept in this page's memory only
-// (never in storage) and the server keeps just a hash of it, so a reload shows "Tạo link mới". Links an older version
-// stored (calurl:<fam>) are removed when this module loads. One block serves the Lịch card and the RSVP prompt.
+// ---- personal calendar feed (server/news-cal.js). The link is kept on this device only (localStorage, try/catch);
+// the server keeps just a hash of the token. One block serves the Lịch card and the RSVP prompt.
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
-const calLinks = new Map(); // family -> the feed link made in this page load
-try { for (const k of Object.keys(localStorage)) if (k.startsWith('calurl:')) localStorage.removeItem(k); } catch { /* private mode */ }
 const webcal = (u) => u.replace(/^https:/, 'webcal:');
 const gcal = (u) => `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(u))}`;
+const linkKey = (fam) => `calurl:${fam}`;
 const offKey = (fam) => `calprompt-off:${fam}`;
 const calState = (fam) => api('GET', `/api/cal-token?${q(fam)}`).catch(() => ({ exists: false, subscribed: false }));
 function calBody(fam, st, prompt) {
-  const u = calLinks.get(fam);
+  const u = LS.get(linkKey(fam));
   const note = '<p class="sub">Lịch tự cập nhật (Google có thể chậm vài giờ). Link này riêng của bạn, đừng chia sẻ.</p>';
   if (!u && prompt) return `<div class="row wrap"><button type="button" class="btn" data-cal-new>Google Calendar</button><button type="button" class="btn ter" data-cal-new>Apple / iPhone</button></div><p class="sub">Bấm để tạo link riêng của bạn. Sau đó bấm lại để thêm vào lịch.</p>`;
-  if (!u) return `<p class="sub">${st.exists ? 'Link đã tạo trước đây. Vì an toàn, link chỉ hiện lúc tạo: tạo link mới để thêm lại vào lịch.' : 'Tạo link để lịch tự cập nhật.'}</p><div class="row"><button type="button" class="btn sm" data-cal-new>Tạo link mới</button></div>`;
+  if (!u) return `<p class="sub">${st.exists ? 'Link đã tạo trên thiết bị khác. Tạo link mới để dùng trên máy này.' : 'Tạo link để lịch tự cập nhật.'}</p><div class="row"><button type="button" class="btn sm" data-cal-new>Tạo link mới</button></div>`;
   return `<div class="row wrap"><a class="btn" href="${esc(gcal(u))}" target="_blank" rel="noopener">Google Calendar</a><a class="btn ter" href="${esc(webcal(u))}">Apple / iPhone</a><button type="button" class="btn ter sm" data-cal-copy>Sao chép link</button></div>${note}<div class="row"><button type="button" class="btn ter sm" data-cal-new>Tạo link mới</button></div>`;
 }
 function wireCal(box, { fam, exists, follows, redraw }) {
   box.querySelector('[data-cal-copy]')?.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(calLinks.get(fam) || ''); toast('Đã sao chép link.'); } catch { toast('Không sao chép được. Hãy chọn link và sao chép.'); }
+    try { await navigator.clipboard.writeText(LS.get(linkKey(fam)) || ''); toast('Đã sao chép link.'); } catch { toast('Không sao chép được. Hãy chọn link và sao chép.'); }
   });
   const make = async () => {
-    try { const r = await api('POST', `/api/cal-token?${q(fam)}`, { follows: follows || [] }); calLinks.set(fam, r.url); redraw(); }
+    try { const r = await api('POST', `/api/cal-token?${q(fam)}`, { follows: follows || [] }); LS.set(linkKey(fam), r.url); redraw(); }
     catch (e) { toast(e.message); }
   };
   box.querySelectorAll('[data-cal-new]').forEach((b) => b.addEventListener('click', () => (exists

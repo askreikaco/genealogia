@@ -4,8 +4,8 @@
 import { esc } from './model.js';
 import { SOURCE_QUALITY } from './events.js';
 import { SRC_VI as V } from './sources-vi.js';
-import { tag, toast, iconButton, toolbar, addBtn, section, emptyState, popMenu, calmRow, calmAct, cic, sheet } from './ui.js';
-import { confirmDanger, dangerItem } from './danger.js';
+import { tag, card, toast, iconButton } from './ui.js';
+import { confirmDanger, dangerButton } from './danger.js';
 
 export const KIND_LABEL = { gia_pha: V.kind_gia_pha, bia_mo: V.kind_bia_mo, giay_to: V.kind_giay_to, loi_ke: V.kind_loi_ke, web: V.kind_web, khac: V.kind_khac };
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k]));
@@ -127,66 +127,54 @@ export function wireSources(root, { fam }) {
   });
 }
 
-// ---- the "Nguồn tài liệu" page: one toolbar (search, the one add icon), dense rows, the ⋯ menu, the form in a sheet ----
-const PAGE = { head: 'Nguồn', search: 'Tìm theo tên hoặc tác giả', more: 'Tùy chọn cho ', open: 'Mở liên kết', add: 'Thêm nguồn', nomatch: V.pick_nomatch };
+// ---- the "Nguồn tài liệu" page: the family's sources, with how many events use each one ----
 export async function sourcesPage(main, { fam, canEdit = false }) {
-  main.innerHTML = `<h1>${V.title}</h1><p class="sub">${V.intro}</p>`
-    + toolbar({ id: 'srcl-q', ph: PAGE.search, filter: false, add: canEdit ? addBtn('data-sp-new', PAGE.add) : '' })
-    + `<div data-sp-body><p class="sub">${V.loading}</p></div>`;
+  main.innerHTML = `<h1>${V.title}</h1><p class="sub">${V.intro}</p><div data-sp-body><p class="sub">${V.loading}</p></div>`;
   const body = main.querySelector('[data-sp-body]');
-  let items = []; let term = '';
-  const menuOf = (s) => {
-    const out = [];
-    if (s.url) out.push([PAGE.open, () => window.open(s.url, '_blank', 'noopener')]);
-    if (canEdit) {
-      out.push([V.edit, () => openForm(s)]);
-      out.push(dangerItem(V.delete, () => removeSource(s), { 'data-sp-del': s.id }));
-    }
-    return out;
-  };
-  const rowHtml = (s) => {
-    const menu = menuOf(s);
-    const kind = KIND_LABEL[s.kind] ? tag(esc(KIND_LABEL[s.kind]), { sm: true }) : '';
-    const parts = [s.author ? esc(s.author) : '', s.year ? String(s.year) : '', s.uses ? esc(fill(V.uses, { n: s.uses })) : esc(V.uses_none)].filter(Boolean);
-    const row = calmRow({ title: s.title, subtitle: [kind, ...parts].filter(Boolean).join(' · '), trailing: 'none', dense: true,
-      attrs: `data-sp-id="${esc(s.id)}"${menu.length ? ` data-sp-more="${esc(s.id)}"` : ''}` });
-    return `<div class="calm-row srcl-row">${row}${menu.length ? calmAct({ icon: cic('more', 20), label: PAGE.more + s.title, attrs: `data-sp-more="${esc(s.id)}"` }) : ''}</div>`;
-  };
+  let items = [];
   const paint = () => {
-    const shown = term ? items.filter((s) => norm(`${s.title} ${s.author}`).includes(term)) : items;
-    const list = !items.length ? emptyState(V.empty) : !shown.length ? emptyState(PAGE.nomatch)
-      : `<div class="mg-g srcl-list">${shown.map(rowHtml).join('')}</div>`;
-    body.innerHTML = section(`${PAGE.head} · ${items.length}`, list);
+    body.innerHTML = (canEdit ? `<div class="row end"><button type="button" class="btn sm" data-sp-new>${V.add}</button></div><div data-sp-form hidden>${sourceFormHtml()}</div>` : '')
+      + (items.length ? `<ul class="srcl">${items.map(itemHtml).join('')}</ul>` : `<p class="sub">${V.empty}</p>`);
   };
+  const itemHtml = (s) => card(`<div class="row btw"><b>${esc(s.title)}</b>${tag(esc(KIND_LABEL[s.kind] || ''), { sm: true })}</div>`
+    + ((s.author || s.year) ? `<span class="sub">${[esc(s.author), s.year ? String(s.year) : ''].filter(Boolean).join(' · ')}</span>` : '')
+    + (s.url ? `<a class="sub srcl-url" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)}</a>` : '')
+    + (s.note ? `<p class="sub">${esc(s.note)}</p>` : '')
+    + `<span class="sub">${s.uses ? fill(V.uses, { n: s.uses }) : V.uses_none}</span>`
+    + (canEdit ? `<span class="evrow-a srcl-acts"><button type="button" class="linkbtn" data-sp-edit="${esc(s.id)}">${V.edit}</button>${dangerButton(V.delete, `data-sp-del="${esc(s.id)}"`, { size: 'sm' })}</span>` : ''),
+  { tag: 'li', cls: 'srcl-i', attrs: `data-sp-id="${esc(s.id)}"` });
   const load = async () => {
     try { items = await loadSources(fam, { force: true }); paint(); }
     catch (e) { body.innerHTML = `<p class="err">${esc(e.status === 401 || e.status === 403 ? V.login : V.err_load)}</p>`; }
   };
-  const openForm = (s) => {
-    const d = sheet(`<h2>${esc(s ? V.form_edit : V.form_new)}</h2>${sourceFormHtml(s || {})}`, async () => {}, { cls: 'srcsheet' });
-    const err = d.querySelector('[data-sr-err]');
-    d.addEventListener('close', () => d.remove());
-    d.querySelector('[data-sr-cancel]').addEventListener('click', () => d.close());
-    d.querySelector('[data-sr-save]').addEventListener('click', async () => {
-      err.hidden = true;
+  const formFor = (s) => {
+    const f = body.querySelector('[data-sp-form]'); f.hidden = false; f.innerHTML = sourceFormHtml(s || {});
+    f.dataset.editId = s ? s.id : '';
+    f.querySelector('[data-sr="title"]').focus();
+    return f;
+  };
+  body.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-sp-new]')) return formFor(null);
+    const ed = e.target.closest('[data-sp-edit]');
+    if (ed) return formFor(items.find((x) => x.id === ed.dataset.spEdit));
+    const del = e.target.closest('[data-sp-del]');
+    if (del) {
+      const s = items.find((x) => x.id === del.dataset.spDel); if (!s) return;
+      if (s.uses) return toast(fill(V.block_del, { n: s.uses }));
+      confirmDanger({ title: V.del_title, lose: fill(V.del_lose, { t: s.title }), confirm: V.del_confirm, onConfirm: async () => {
+        try { await deleteSource(fam, s.id); toast(V.deleted); await load(); } catch (ex) { toast(ex.message); }
+      } });
+      return;
+    }
+    if (e.target.closest('[data-sr-cancel]')) { body.querySelector('[data-sp-form]').hidden = true; return; }
+    if (e.target.closest('[data-sr-save]')) {
+      const f = body.querySelector('[data-sp-form]'); const err = f.querySelector('[data-sr-err]'); err.hidden = true;
+      const editing = f.dataset.editId || '';
       try {
-        if (s) await updateSource(fam, s.id, readSourceForm(d)); else await createSource(fam, readSourceForm(d));
-        d.close(); toast(V.saved); await load();
+        if (editing) await updateSource(fam, editing, readSourceForm(f)); else await createSource(fam, readSourceForm(f));
+        toast(V.saved); await load();
       } catch (ex) { err.textContent = ex.message; err.hidden = false; }
-    });
-  };
-  const removeSource = (s) => {
-    if (s.uses) return toast(fill(V.block_del, { n: s.uses }));
-    confirmDanger({ title: V.del_title, lose: fill(V.del_lose, { t: s.title }), confirm: V.del_confirm, onConfirm: async () => {
-      try { await deleteSource(fam, s.id); toast(V.deleted); await load(); } catch (ex) { toast(ex.message); }
-    } });
-  };
-  // one handler on main (the toolbar and the list live there); the menu and the sheet are outside it
-  main.onclick = (e) => {
-    if (e.target.closest('[data-sp-new]')) return openForm(null);
-    const m = e.target.closest('[data-sp-more]');
-    if (m) { const s = items.find((x) => x.id === m.dataset.spMore); if (s) popMenu(m, menuOf(s), s.uses && canEdit ? `<span class="sub">${esc(fill(V.block_del, { n: s.uses }))}</span>` : ''); }
-  };
-  main.querySelector('#srcl-q').addEventListener('input', (e) => { term = norm(e.target.value.trim()); if (items.length) paint(); });
+    }
+  });
   await load();
 }
