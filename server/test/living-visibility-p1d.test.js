@@ -21,12 +21,12 @@ test('effective visibility for all six combinations: the person\'s setting wins 
   assert.deepEqual(core.SELF_VIS, ['inherit', 'private', 'names']);
 });
 
-test('publicView: placeholder by default; names keeps name, sex, generation and links only', () => {
+test('publicView: placeholder by default (no sex); names keeps name, sex, generation and links only', () => {
   const d = { name: 'Người Sống Thử', sex: 'f', gen: 4, born: '1980', birth_date: '1980-05-01', photo: 'p.jpg', place: 'Hà Nội',
     phone: '0900000000', contact_public: 'yes', alias: 'Bí danh', name_han: '測試', names: [{ surname: 'A' }], parent: 'P001', spouse_of: 'P002', spouse_n: 1, living: 'living', born_place: 'x' };
   const hidden = core.publicView(d);
   assert.equal(hidden.name, ''); assert.equal(hidden.hidden_living, true); assert.equal(hidden.parent, 'P001');
-  assert.equal(hidden.sex, 'f'); assert.equal(hidden.gen, 4);
+  assert.equal(hidden.sex, undefined, 'a hidden person has no sex for a guest'); assert.equal(hidden.gen, 4);
   const named = core.publicView(d, { living: 'names' });
   assert.equal(named.name, 'Người Sống Thử'); assert.equal(named.hidden_living, true, 'still a hidden-detail person (members-only notice)');
   assert.equal(named.sex, 'f'); assert.equal(named.gen, 4); assert.equal(named.parent, 'P001'); assert.equal(named.spouse_of, 'P002'); assert.equal(named.spouse_n, 1);

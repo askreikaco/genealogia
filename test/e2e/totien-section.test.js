@@ -41,7 +41,8 @@ const rowsOf = (page) => page.evaluate(() => [...document.querySelectorAll('sect
   if (li.classList.contains('lin-tag')) return { tag: true };
   if (li.classList.contains('lin-clan')) return { clan: true };
   const tn = li.querySelector(':scope > .tn');
-  return { name: tn.querySelector('b').textContent.trim(), d: +tn.style.getPropertyValue('--d'), href: tn.querySelector('a.tnm')?.getAttribute('href') || '' };
+  const rd = tn.querySelector('b .redact'); // a hidden person: the lock and bar, named by the notice
+  return { name: rd ? (rd.getAttribute('aria-label') || '').split(' — ')[0] : tn.querySelector('b').textContent.trim(), d: +tn.style.getPropertyValue('--d'), href: tn.querySelector('a.tnm')?.getAttribute('href') || '' };
 }));
 
 test('gen-4 person: Tổ tiên after Quan hệ, a lineage list from the person up to the root, links to each profile', { skip }, async () => {

@@ -120,7 +120,7 @@ test('tree and lists: the estimate shows on the tree card and in the list rows',
     // the tree chart card of the person without a birth year (data-sel) carries the estimate in its meta line
     await page.waitForFunction((id) => !!document.querySelector(`[data-sel="${id}"]`), ID.K1, { timeout: 20000 });
     const card = await page.evaluate((id) => document.querySelector(`[data-sel="${id}"]`).textContent, ID.K1);
-    assert.ok(card.includes('≈ 1865–1900'), `tree card: ${card}`);
+    assert.match(card, /≈ ?1865–1900/, `tree card: ${card}`); // the card is short: no space after ≈ (the list keeps it)
     const gp = await page.evaluate((id) => document.querySelector(`[data-sel="${id}"]`).textContent, ID.G1);
     assert.ok(!gp.includes('≈'), 'no estimate on a card with both years');
     await page.goto(`${base}/#/${FAM}/list`);

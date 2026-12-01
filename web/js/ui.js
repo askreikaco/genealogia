@@ -176,6 +176,8 @@ export const sexClass = (sex) => (SEX_LABEL[sex] ? sex : 'u');
 // Japan imperial line) shows the family's own crest (its emblem, else its han: 菊), not the first letter of the name.
 // Normal surnames are unchanged: the fallback needs the surname and the family's name both missing from SURNAME_HAN.
 export const noSurnameKey = (s, famName) => !!s && !SURNAME_HAN[s] && !SURNAME_HAN[famShort(famName)];
+// A neutral avatar (no letter): a hidden person's lock, or a visible record with no name's outline. inner: the CI icon paths.
+export const neutralTile = (inner) => `<span class="crest-sq crest-md ph-tile" aria-hidden="true"><svg class="ph-ic" viewBox="0 0 32 32" fill="currentColor">${inner}</svg></span>`;
 export function surnameTile(name) {
   const s = surnameOf(name); const fam = S.familyMeta(S.curFamily());
   if (fam && noSurnameKey(s, fam.name) && (fam.han || fam.has_emblem)) return familyCrest(fam, 'md');
@@ -242,10 +244,10 @@ export const ghostRow = ({ closed, openLabel = 'Thu gọn', tiles = [], lead = '
 //   trailing: 'chevron' (default), 'none', or HTML the caller built. badge: HTML (a count) placed after the title.
 //   dense: menu rows (10 px padding, no 56 px minimum). danger: red text. ghost: the add row (accent text, no divider).
 // action: optional HTML of ONE trailing button (calmAct) placed next to the row as a sibling, never inside it; then no chevron.
-export const calmRow = ({ href = '', attrs = '', icon = '', tile = '', title, subtitle = '', badge = '', trailing = 'chevron', dense = false, danger = false, ghost = false, action = '', sex = '' }) => {
+export const calmRow = ({ href = '', attrs = '', icon = '', tile = '', title, titleHtml = null, subtitle = '', badge = '', trailing = 'chevron', dense = false, danger = false, ghost = false, action = '', sex = '' }) => {
   if (action && trailing === 'chevron') trailing = 'none';
   const cls = `calm${dense ? ' dense' : ''}${danger ? ' danger' : ''}${ghost ? ' ghost' : ''}`;
-  const inner = `${icon || tile}<span class="calm-t"><b class="calm-n">${esc(title)}${sexMark(sex)}${badge}</b>${subtitle ? `<span class="calm-s">${subtitle}</span>` : ''}</span>${trailing === 'chevron' ? CHEV_SVG : trailing === 'none' ? '' : trailing}`;
+  const inner = `${icon || tile}<span class="calm-t"><b class="calm-n">${titleHtml ?? esc(title)}${sexMark(sex)}${badge}</b>${subtitle ? `<span class="calm-s">${subtitle}</span>` : ''}</span>${trailing === 'chevron' ? CHEV_SVG : trailing === 'none' ? '' : trailing}`;
   const row = href ? `<a class="${cls}" href="${esc(href)}" ${attrs}>${inner}</a>` : `<button class="${cls}" type="button" ${attrs}>${inner}</button>`;
   return action ? `<div class="calm-row">${row}${action}</div>` : row;
 };

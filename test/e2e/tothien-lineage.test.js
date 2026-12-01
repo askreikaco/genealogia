@@ -33,7 +33,9 @@ const plain = (s) => String(s || '').replace(/^(Ông|Bà)(\s\d+)?\s·\s/, '');
 // open, its rows with their shown state), the Cây này label, the clan cards (title, href).
 const items = (page) => page.evaluate(() => {
   const txt = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-  const row = (tn) => ({ name: txt(tn.querySelector('.tnm b')), d: +tn.style.getPropertyValue('--d'), sel: tn.classList.contains('sel'),
+  // a hidden person's name is a lock and a bar (person-item.js titleHtml), named by its aria-label
+  const nm = (b) => { const rd = b?.querySelector('.redact'); return rd ? (rd.getAttribute('aria-label') || '').split(' — ')[0] : txt(b); };
+  const row = (tn) => ({ name: nm(tn.querySelector('.tnm b')), d: +tn.style.getPropertyValue('--d'), sel: tn.classList.contains('sel'),
     href: tn.querySelector('a.tnm')?.getAttribute('href') || '', cls: tn.className, sub: txt(tn.querySelector('.tnm .sub')), bar: !!tn.querySelector('.tnm .lin-bar') });
   const spouses = (li) => [...li.querySelectorAll(':scope > .tsp')].map((x) => ({ label: txt(x.querySelector('.tsl')), name: txt(x.querySelector('b')) }));
   return [...document.querySelectorAll('section[aria-label="Tổ tiên"] > ul.lin > li')].map((li) => {
@@ -110,7 +112,7 @@ test('(c) a private cụ is redacted: the privacy label, no name, no gender stri
     assert.equal(cu.href !== '', true, 'still a link to his profile');
     const text = await s.page.locator('section[aria-label="Tổ tiên"]').innerText();
     assert.equal(text.includes('Dương Văn Bốn'), false, 'his name is not on the card');
-    assert.ok(text.includes('Riêng tư'), 'the label is there');
+    assert.ok(await s.page.locator('section[aria-label="Tổ tiên"] .redact[aria-label^="Riêng tư"]').count(), 'the label is there (the redacted slot\'s accessible name)');
     await s.ctx.close();
   } finally { await browser.close(); }
 });

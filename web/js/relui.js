@@ -6,7 +6,7 @@ import { index, siblingsOf, descendantLevels, ancestorLevels, paternalLine, coup
 import { kinPath, lineDesc, term as kinTerm, resolveRegion, KIN_REGION_KEY } from './kin/index.js';
 import { calmRow, calmAct, popMenu, cic, surnameTile, surnameOf, ghostRow, toolbar, ltags, fpanel, addBtn, setUntag, section, sheet as openDialog, KEEP } from './ui.js';
 import { personItem, spouseRow, spouseList } from './person-item.js';
-import { nameOf, isLabelOnly } from './hidden.js';
+import { nameOf, isLabelOnly, pRef } from './hidden.js';
 import { tx } from './booktext.js';
 import { relPrefill, nextOrder } from './prefill.js';
 import { gopYNote, joinHrefOf, isMemberRole } from './plus.js';
@@ -202,7 +202,7 @@ export function pedigreeHtml(M, id, ctx = {}) {
   const row = (x, depth, self = false) => {
     const d = dataOf(x); const hid = priv(x); const p = M.byId.get(x);
     const sub = hid ? `${esc('Đời ' + (d.gen || '?'))} <span class="lin-bar" aria-hidden="true"></span>` : (ctx.subOf ? ctx.subOf(p) : '');
-    const card = personItem({ rank: hid || isLabelOnly(d) ? '' : rank(d), name: d.name, sex: hid ? '' : d.sex, hidden_living: d.hidden_living }, { variant: 'tree', depth, href: self ? '' : ctx.personHref ? ctx.personHref(x) : '#', on: self, sub });
+    const card = personItem({ rank: hid || isLabelOnly(d) ? '' : rank(d), ...pRef(d), sex: hid ? '' : d.sex }, { variant: 'tree', depth, href: self ? '' : ctx.personHref ? ctx.personHref(x) : '#', on: self, sub });
     const sp = spouseList(M, p);
     const spouses = sp.list.map((s) => spouseRow({ name: s.name, note: s.note, n: s.n, multi: sp.multi, id: s.id, href: s.id && ctx.personHref ? ctx.personHref(s.id) : '#', sex: hid ? '' : d.sex, depth })).join('');
     return `<li>${card}${spouses}</li>`;

@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import { SLUG_COPY as SC } from './slug-vi.js'; // the custom URL copy (Thông tin, share sheet)
 import { checkSlugForm, slugUrlText } from './slug-core.js';
-import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly } from './hidden.js';
+import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly, pRef } from './hidden.js';
 import { EXPORT_VI } from './export-vi.js';
 import { PKG_VI } from './package-vi.js';
 import { downloadPackage, importPage as importPackagePage } from './package.js';
@@ -623,7 +623,7 @@ function treeRowsHtml({ show, hits, jump, inlawJump, chi, plain, isOpen, desk, s
     const d = p.data;
     const sub = [depth ? '' : 'Đời ' + (d.gen || '?'), yearsHtmlOf(p), d.gio_lunar || d.death_lunar ? 'Giỗ ' + esc(d.gio_lunar || d.death_lunar) + ' ÂL' : ''].filter(Boolean).join(' · ');
     const toggle = ks.length ? `<button class="tg ${open_ ? 'op' : ''}" data-tg="${p.id}" aria-expanded="${open_}" aria-label="${open_ ? 'Đóng' : 'Mở'} nhánh">${open_ ? '−' : '+' + ks.length}</button>` : '';
-    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
+    out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), ...pRef(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
     const sp = spouseList(M, p);
     for (const s of sp.list) out.push(spouseRow({ name: s.name, note: s.note, n: s.n, multi: sp.multi, id: s.id, href: s.id ? hf('person/' + s.id) : '', hit: !!s.id && s.id === inlawJump, sex: d.sex, depth }) + (plain ? spouseTree(s, depth) : ''));
     if (plain) out.push(lowerCards(p, depth));
@@ -716,7 +716,7 @@ function listView(arg) {
    <label>Đời<select id="fgen"><option value="">Mọi đời</option>${gens.map((g) => `<option ${String(g) === F.gen ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
    <div class="row wrap">${tag('Đang sống', { kind: 'chip', on: F.living, attrs: 'id="fliv"' })}${tag('Cần xác minh', { kind: 'chip', on: F.flag, attrs: 'id="fflag"' })}</div>`)}
    ${isWide() ? `<div class="kpis lk">${[['Tổng số', M.all.length, 'ia'], ['Nam / Nữ', M.all.filter((p) => p.data.sex !== 'f').length + ' / ' + M.all.filter((p) => p.data.sex === 'f').length, 'c2'], ['Có ngày giỗ', M.all.filter((p) => gioOf(p.data)).length, 'c3'], ['Cần xác minh', M.all.filter((p) => p.data.verify).length, 'warn']].map(([l, v, c]) => `<div class="kpi" style="border-top-color:var(--${c})"><span class="sub">${l}</span><b>${v}</b></div>`).join('')}</div>` : ''}
-   ${!isWide() ? `<div class="cards">${rows.slice(0, 400).map((p) => { const d = p.data; return personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'card', href: ph(p, `person/${p.id}`), flag: !!d.verify, badge: famChipIf(p), sub: `${sidHits.length && d.sid ? esc(formatSid(d.sid)) + ' · ' : cq && codeOf(M, p.id) ? esc(codeOf(M, p.id)) + ' · ' : ''}${gd ? `Giỗ ${esc(gioOf(d).label)} ÂL` : `${d.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsHtmlOf(p) ? ' · ' + yearsHtmlOf(p) : ''}${d.place ? ' · ' + esc(d.place) : ''}`}`, foot: d.verify ? `${tag(`${esc(d.verify)}`, { tone: 'yellow', sm: true })}` : '', action: iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` }) }); }).join('')}</div>` : `<div class="scroll"><table class="tb"><thead><tr><th></th><th>Đời</th><th>Họ tên</th><th>Cha/Mẹ</th><th>Sinh</th><th>Mất</th><th>Giỗ ÂL</th><th>Nơi sống</th><th>Cần xác minh</th><th>Thao tác</th></tr></thead><tbody>
+   ${!isWide() ? `<div class="cards">${rows.slice(0, 400).map((p) => { const d = p.data; return personItem({ rank: isLabelOnly(d) ? '' : rank(d), ...pRef(d), sex: d.sex }, { variant: 'card', href: ph(p, `person/${p.id}`), flag: !!d.verify, badge: famChipIf(p), sub: `${sidHits.length && d.sid ? esc(formatSid(d.sid)) + ' · ' : cq && codeOf(M, p.id) ? esc(codeOf(M, p.id)) + ' · ' : ''}${gd ? `Giỗ ${esc(gioOf(d).label)} ÂL` : `${d.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsHtmlOf(p) ? ' · ' + yearsHtmlOf(p) : ''}${d.place ? ' · ' + esc(d.place) : ''}`}`, foot: d.verify ? `${tag(`${esc(d.verify)}`, { tone: 'yellow', sm: true })}` : '', action: iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` }) }); }).join('')}</div>` : `<div class="scroll"><table class="tb"><thead><tr><th></th><th>Đời</th><th>Họ tên</th><th>Cha/Mẹ</th><th>Sinh</th><th>Mất</th><th>Giỗ ÂL</th><th>Nơi sống</th><th>Cần xác minh</th><th>Thao tác</th></tr></thead><tbody>
    ${rows.map((p) => { const d = p.data; const par = M.byId.get(d.parent); return `<tr class="${d.verify ? 'flag' : ''}"><td>${sexMark(d.sex)}</td><td class="num">${genOf(M, p) || ''}</td>
    <td><a href="${ph(p, `person/${p.id}`)}"><b>${isLabelOnly(d) ? esc(nameOf(d)) : `${esc(rank(d))} ${esc(d.name)}`}</b></a>${famChipIf(p)}</td><td>${esc(par?.data.name || '')}</td><td class="num">${esc(d.born || '')}${d.born ? '' : estCell(p, 'born')}</td><td class="num">${esc(d.died || '')}${d.died ? '' : estCell(p, 'died')}</td><td class="num">${esc(d.gio_lunar || d.death_lunar || '')}</td><td>${esc(d.place || '')}</td><td>${esc(d.verify || '')}</td>
    <td class="acts">${S.isEditor() ? `${iconButton({ icon: 'pencil', label: 'Sửa', attrs: `data-act="edit" data-id="${p.id}"` })}${iconButton({ icon: 'plus', label: 'Thêm con', attrs: `data-act="child" data-id="${p.id}"` })}` : ''}${iconButton({ icon: 'more', label: 'Thao tác', attrs: `data-menu="${p.id}" aria-haspopup="menu"` })}</td></tr>`; }).join('')}
@@ -1542,7 +1542,7 @@ function verify() {
   ${ltags([st.fam && ['fam', 'Dòng họ: ' + S.familyLabel(st.fam)], st.k && ['k', K.find((x) => x[0] === st.k)[1]]].filter(Boolean))}
   <p class="sub lcount">${show.length}${show.length !== rows.length ? ' / ' + rows.length : ''} chỗ còn thiếu</p>
   ${fpanel(`<fieldset class="fset"><legend>Loại</legend>${[['', 'Tất cả'], ...K].map(([k, l]) => `<label class="radio"><input type="radio" name="vk" value="${k}" ${st.k === k ? 'checked' : ''}> ${l} (${rows.filter((p) => !k || kind(p.data.verify) === k).length})</label>`).join('')}</fieldset>`)}
-  ${card(`${show.map((p) => personItem({ rank: rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: esc(p.data.verify) })).join('') || emptyState('Không có mục nào.')}`)}`;
+  ${card(`${show.map((p) => personItem({ rank: rank(p.data), ...pRef(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: esc(p.data.verify) })).join('') || emptyState('Không có mục nào.')}`)}`;
   $('#vq').oninput = (e) => { clearTimeout(verify.t); verify.t = setTimeout(() => { st.qRaw = e.target.value; st.q = fold(e.target.value).trim(); render(); const i = $('#vq'); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }, 200); };
   $('#vkq')?.addEventListener('change', (e) => setKind(e.target.value));
   $('#vfam')?.addEventListener('change', (e) => { st.fam = e.target.value; render(); });
@@ -1572,7 +1572,7 @@ const mapGroups = (people) => {
   return [...groups.values()];
 };
 const fcOf = (groups) => ({ type: 'FeatureCollection', features: groups.map((g, i) => ({ type: 'Feature', id: i, properties: { n: g.people.length, prec: g.precision, i, fi: groupFi(g) }, geometry: { type: 'Point', coordinates: [g.lon, g.lat] } })) });
-const mapRow = (p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: `${p.data.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsPlainOf(p) ? ' · ' + esc(yearsPlainOf(p)) : ''}${p.data.place ? ' · ' + esc(p.data.place) : ''}` });
+const mapRow = (p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: `${p.data.hidden_living && !genOf(M, p) ? '' : `Đời ${genOf(M, p) || '?'}`}${yearsPlainOf(p) ? ' · ' + esc(yearsPlainOf(p)) : ''}${p.data.place ? ' · ' + esc(p.data.place) : ''}` });
 // Filter bar (toolbar + fpanel + active tags). Rebuilt when a filter changes; the search box itself is kept.
 // Chi and Đời options from the people on the map's side (all of them, not only the filtered ones).
 function mapOpts() {
@@ -2192,7 +2192,7 @@ function join() {
     const ho = form.ho.value.trim(); const ten = form.ten.value.trim();
     const hits = ho && ten ? searchPeople(M.all, `${ho} ${ten}`, { limit: 5 }) : [];
     const hint = !(ho && ten) ? '<span class="sub pad">Nhập họ và tên để xem gợi ý.</span>' : !hits.length ? '<span class="sub pad">Chưa thấy tên nào giống. Chọn dòng dưới nếu bạn chưa có trong gia phả.</span>' : '';
-    $('#jsug').innerHTML = hint + hits.map((p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data) }, { variant: 'compact', on: pick === p.id, attrs: `role="option" aria-selected="${pick === p.id}" data-jpick="${p.id}"`, sub: esc(joinDesc(p)) })).join('')
+    $('#jsug').innerHTML = hint + hits.map((p) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data) }, { variant: 'compact', on: pick === p.id, attrs: `role="option" aria-selected="${pick === p.id}" data-jpick="${p.id}"`, sub: esc(joinDesc(p)) })).join('')
       + personItem({ name: 'Tôi chưa có trong gia phả' }, { variant: 'compact', sep: true, on: pick === 'none', attrs: `role="option" aria-selected="${pick === 'none'}" data-jpick="none"`, sub: esc('Thành viên dòng họ sẽ xem và thêm bạn vào cây') });
     $('#jrelw').hidden = !(pick && pick !== 'none');
   };
@@ -3663,7 +3663,7 @@ function acShow() {
   const r = inp.getBoundingClientRect();
   const w = Math.min(Math.max(r.width, 320), innerWidth - 32); const l = Math.max(16, Math.min(r.left, innerWidth - 16 - w));
   Object.assign(ac.box.style, { left: l + 'px', top: r.bottom + 'px', width: w + 'px' });
-  ac.box.innerHTML = ac.hits.map((p, i) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), name: nameOf(p.data) }, { variant: 'compact', tag: 'div', on: i === ac.i, attrs: `role="option" id="aco${i}" data-ac="${p.id}" aria-selected="${i === ac.i}"`, sub: esc(acDesc(p)) })).join('');
+  ac.box.innerHTML = ac.hits.map((p, i) => personItem({ rank: isLabelOnly(p.data) ? '' : rank(p.data), ...pRef(p.data) }, { variant: 'compact', tag: 'div', on: i === ac.i, attrs: `role="option" id="aco${i}" data-ac="${p.id}" aria-selected="${i === ac.i}"`, sub: esc(acDesc(p)) })).join('');
   inp.setAttribute('aria-controls', 'acbox'); inp.setAttribute('aria-expanded', 'true');
   ac.box.hidden = false;
 }

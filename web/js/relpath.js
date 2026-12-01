@@ -2,7 +2,7 @@
 // The walk is the kin engine's own (engine.js shortest), so the steps and the kin terms agree with the Quan he section.
 // Client-side only: the viewer's loaded tree (M) and relation rows (relsOf). Every visible string comes from relpath-vi.js (VI).
 import { esc } from './model.js';
-import { nameOf } from './hidden.js';
+import { nameOf, pRef } from './hidden.js';
 import { section, card, emptyState, toolbar } from './ui.js';
 import { personItem } from './person-item.js';
 import { searchPeople } from './fuzzy.js';
@@ -31,7 +31,7 @@ export function relpathPage(main, { hf, M, a = '', b = '' }) {
     return r.nodes.map((id, i) => {
       const sub = i === r.apexIndex ? VI.common_ancestor : '';
       const who = r.hidden[i]
-        ? personItem({ name: '', sex: '' }, { tile: false, sub, trailing: 'none' }) // hidden person: the row without the name
+        ? personItem({ name: '', private: true, sex: '' }, { tile: false, sub, trailing: 'none' }) // hidden person: the row without the name
         : personItem({ name: nameById(id), sex: sexOf(id) }, { href: hf(`person/${enc(id)}`), sub });
       const between = i < r.steps.length
         ? `<li class="sub">${esc(term(id, r.nodes[i + 1]))}${r.viaMarriage[i] ? ` \u00b7 ${esc(VI.via_marriage)}` : ''}</li>` : '';

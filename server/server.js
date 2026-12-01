@@ -11,7 +11,7 @@ const SR = require('./surname-rules');
 const PM = require('./person-managers'); // Người quản lý hồ sơ: active managers of a person (trial-aware)
 const REL = require('./relations');
 const BRN = require('./branch-routes'); // branch trees by reference (reads, ops and suggestions of a branch)
-const { RelError, readRel, withRel, applyRelOp, isTable, LEGACY } = REL;
+const { RelError, readRel, withRel, applyRelOp, isTable, LEGACY, hideLinkKinds } = REL;
 const succession = require('./succession');
 const mail = require('./mail');
 const INV = require('./invite-rules'); // per-person invite links (migration 065)
@@ -586,7 +586,10 @@ app.get('/api/persons', H(async (req, res) => {
   const next_since = items.length ? items[items.length - 1].v : since;
   res.set('Cache-Control', 'no-store');
   // rel: the family's relations as the viewer may see them; source 'legacy' = derived from the person fields (no backfill yet)
-  res.json({ items, next_since, role: w.role, family: f.id, branch: !!br, rel: { source: rel.source, parent_child: rel.pc, couple: rel.cp } });
+  // A hidden person's parent links: the link exists (and its order, unless private), never the kind (ruột, nuôi…).
+  const hiddenIds = new Set(items.filter((i) => i.data && i.data.private).map((i) => i.id));
+  const pcOut = full ? rel.pc : hideLinkKinds(rel.pc, hiddenIds);
+  res.json({ items, next_since, role: w.role, family: f.id, branch: !!br, rel: { source: rel.source, parent_child: pcOut, couple: rel.cp } });
 }));
 
 // ---- book outline: the page plan of the printed book (web/js/bookplan.js), cached per family and data version ----

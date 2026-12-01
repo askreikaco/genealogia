@@ -16,6 +16,8 @@
   /* the bottom of the fixed header stack: the top bar, plus the P1c stripe while it is shown (app.js sets --stack-top on <html>) */
   --stack-top:var(--topbar-h);--sticky-top:var(--stack-top);
   --z-page:2;--z-sticky:5;--z-nav:20;--z-fixed-bar:19;--z-side:25;--z-header:30;--z-pop:40;--z-menu:50;--z-toast:60;
+  --c-redact:light-dark(#8d8d8d,#5f5f5f); /* the redacted bar (hidden person): a strong neutral, darker in dark mode */
+  --radius-sm:4px;
   --ease:cubic-bezier(.2,0,.38,.9);--dur-fast:.15s;--dur-rail:110ms;--r-0:0;--r-round:50%;
   --sans:'IBM Plex Sans','Helvetica Neue',Arial,sans-serif;
   --c-bg:var(--cds-background);--c-layer:light-dark(#fff,#262626);--c-layer-2:light-dark(#e8e8e8,#333);--c-layer-sel:var(--cds-layer-selected-01);

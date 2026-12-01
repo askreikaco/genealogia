@@ -47,9 +47,12 @@ function effectiveLiving(familyVis, selfVis) {
 function publicView(d, opts = {}) {
   // A living person (not isDead) is a placeholder for non-members: the tree shape stays (sex, generation and the links,
   // which come from the relation rows), but no name, years, photo, places, events, stories or contacts.
-  if (!isDead(d)) { // name '' (not null): the book and labels read it as text; the client shows the label from hidden_living
+  if (!isDead(d)) { // name '' (not null): the book and labels read it as text. private: the name is hidden from this viewer
+    // (the client shows the privacy label); a name that is only empty (names shown, no name written) has private false.
     const named = opts.living === 'names';
-    const out = { name: named ? (d.name || '') : '', hidden_living: true, sex: d.sex || '', gen: d.gen ?? null };
+    // No sex for a hidden person (its colour, icon and the gendered kin words are the viewer's to infer from nothing).
+    const out = { name: named ? (d.name || '') : '', hidden_living: true, private: !named, gen: d.gen ?? null };
+    if (named) out.sex = d.sex || '';
     for (const k of ['parent', 'other_parent', 'spouse_of', 'spouse_n']) if (d[k] !== undefined) out[k] = d[k]; // the links stay (tree shape)
     return out;
   }

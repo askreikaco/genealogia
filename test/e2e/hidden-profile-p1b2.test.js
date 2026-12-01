@@ -80,7 +80,7 @@ test('guest list: every hidden row shows the label as its name, and no row shows
       if (p.startsWith('/api/suggestions')) return json([]);
       return json({});
     });
-    const readRows = () => page.evaluate(() => [...document.querySelectorAll('#main a[href*="person/"]')].map((a) => (a.querySelector('b')?.innerText || '').trim()));
+    const readRows = () => page.evaluate(() => [...document.querySelectorAll('#main a[href*="person/"]')].map((a) => { const r = a.querySelector('b .redact'); return r ? (r.getAttribute('aria-label') || '').split(' — ')[0] : (a.querySelector('b')?.innerText || '').trim(); })); // a hidden person: the lock and bar, named by the notice
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(base + '/#/duong/list', { waitUntil: 'networkidle' });

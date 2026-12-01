@@ -55,6 +55,21 @@ dialog.fpanel::backdrop{background:var(--c-scrim)}
 .crest-sq.crest-sm{width:var(--sz-crest-sm);height:var(--sz-crest-sm)}
 .crest-sq.crest-lg{width:var(--sz-crest-lg);height:var(--sz-crest-lg)}
 .crest-ch{font-family:'Noto Serif TC','Songti TC','PMingLiU',serif;font-size:60cqi;line-height:1}
+/* A person with no surname tile: a hidden person (lock) or a visible record with no name (outline). Neutral, never a letter. */
+.crest-sq.ph-tile{background:var(--c-layer-2);color:var(--c-text-2)}
+.ph-tile .ph-ic{width:60%;height:60%}
+/* Redacted slot (a hidden person): a lock and a grey bar of a fixed width, never the real text. Windows high contrast draws it in CanvasText. */
+.redact{display:inline-flex;align-items:center;gap:var(--sp-2);max-width:100%;vertical-align:middle;color:var(--c-text-2)}
+.redact-lock{width:1lh;height:1lh;flex:none;fill:currentColor}
+.redact-bar{display:inline-block;height:1lh;border-radius:var(--radius-sm);background:var(--c-redact)}
+.redact-name .redact-bar{width:9ch}
+.redact-detail .redact-bar{width:5ch}
+.redact-svg rect{fill:var(--c-redact)}
+.rdx-lock{fill:var(--c-text-2)}
+@media (forced-colors:active){
+  .redact-bar,.redact-svg rect{background:CanvasText;fill:CanvasText;opacity:.5}
+  .redact-lock,.rdx-lock{fill:CanvasText;forced-color-adjust:none}
+}
 /* Grey icon square (menu rows, switcher): not a crest */
 .ibox{display:grid;place-items:center;flex:none;width:var(--sz-crest-md);height:var(--sz-crest-md);border-radius:var(--r-icon);background:var(--c-layer-2);color:var(--c-text)}
 .ibox .ic{width:var(--sz-crest-sm);height:var(--sz-crest-sm)}

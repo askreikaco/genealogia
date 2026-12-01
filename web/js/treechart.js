@@ -2,9 +2,9 @@
 // Compact org-chart layout: a parent whose visible children are all leaves stacks them in a column.
 // Card text wraps to at most two lines per field (measured with canvas, the SVG text font); a field past two lines ends
 // with "…" and the full text is in a <title>. Every card of one generation row is as tall as the tallest one in that row.
-import { rank, years, esc, spousesOf } from './model.js';
+import { rank, years, esc, spousesOf, approxYear } from './model.js';
 import { estPlain } from './est-years.js';
-import { nameOf } from './hidden.js';
+import { displayName, isPrivatePerson, privateAria, LOCK_PATH } from './hidden.js';
 
 const BW = 168, BH = 70, HG = 18, VG = 34, IND = 20, SG = 8;
 const PADL = 12, PADR = 8, LAB = 20, FLD = 37, LH = 13, SPG = 16, NEED = 17; // card text: x, right pad, label y, first subtitle y, line step, gap before "Vợ", bottom pad
@@ -53,15 +53,25 @@ function spouseGroups(M, p, keep) {
   return gs;
 }
 
+// The years on a card, short like the list rows ("1915–2000"). A born year that is only estimated reads "≈1915–2000" with no
+// words ("sinh", "mất", "ước tính"): the full text (and its basis) is on the profile. Otherwise the stored years and the estimate.
+function cardYears(M, p) {
+  const d = p.data; const items = M.estOf ? M.estOf(p) : [];
+  const bornEst = items.find((i) => i.kind === 'born'); const diedEst = items.find((i) => i.kind === 'died');
+  if (d.born || !bornEst) return joinParts([years(d), M.estOf ? estPlain(items, !!(d.died || d.death_date)) : '']);
+  // the end: the stored death year, else the estimated death, else the estimated birth range's upper year (the same range the list shows)
+  const end = d.died ? approxYear(d.died) : diedEst ? diedEst.hi : bornEst.hi;
+  return `≈${bornEst.lo}${end && String(end) !== String(bornEst.lo) ? '–' + end : ''}`;
+}
 // The text of one card: the subtitle (rank, years, giỗ; a spouse's role and years) and the "Vợ/Chồng: …" line, wrapped.
 // The card's own height: the room its last line needs, never below BH.
 function cardText(M, n, size) {
   const d = n.p.data; const sx = d.sex === 'f' ? 'f' : d.sex === 'm' ? 'm' : 'u';
   // years: the stored ones, then the live estimate for a missing year (est-years.js; none for a hidden living person)
-  const yrs = joinParts([years(d), M.estOf ? estPlain(M.estOf(n.p), !!(d.died || d.death_date)) : '']);
+  const yrs = cardYears(M, n.p);
   const gio = d.gio_lunar || d.death_lunar ? 'Giỗ ' + (d.gio_lunar || d.death_lunar) : '';
   const sub = n.spouse ? joinParts([d.spouse_n ? 'Vợ thứ ' + d.spouse_n : (sx === 'f' ? 'Vợ' : sx === 'm' ? 'Chồng' : 'Vợ/chồng'), yrs])
-    : joinParts([rank(d), joinParts([yrs, gio]) || 'Đời ' + (d.gen || '?')]);
+    : joinParts([isPrivatePerson(d) ? '' : rank(d), joinParts([yrs, gio]) || 'Đời ' + (d.gen || '?')]);
   // the spouse line: the recorded spouses (the projection), else the spouse text; none on a spouse box or a grouped card
   const sps = (M.inlaws(n.p.id) || []).map((q) => q.data.name);
   const names = n.spouse || n.grouped ? [] : sps.length ? sps : spousesOf(d).map((x) => x.name);
@@ -128,13 +138,18 @@ export function chartSvg(M, L, selId, scale = 1, linked = new Set(), ctx = null)
     const d = n.p.data; const sx = n.t.sx; const t = n.t;
     const shape = sx === 'm' ? `<rect class="csx" x="${BW - 16}" y="${n.h - 16}" width="8" height="8"/>` : sx === 'f' ? `<circle class="csx" cx="${BW - 12}" cy="${n.h - 12}" r="4.5"/>` : '';
     const tg = n.kids ? `<g class="ctg ${n.open ? 'op' : ''}" data-tg="${n.p.id}" transform="translate(${BW / 2 - 16},${n.h - 9})"><rect width="32" height="18" rx="9"/><text x="16" y="13">${n.open ? '−' : '+' + n.kids}</text></g>` : '';
-    const label = n.spouse ? (sx === 'f' ? 'Vợ: ' : sx === 'm' ? 'Chồng: ' : 'Vợ/chồng: ') + nameOf(d) : nameOf(d);
+    // The title line: the name, or "Chưa rõ tên" for a visible record with no name; a hidden person's line is a lock and a grey bar.
+    const label = n.spouse ? (sx === 'f' ? 'Vợ: ' : sx === 'm' ? 'Chồng: ' : 'Vợ/chồng: ') + displayName(d) : displayName(d);
+    const priv = isPrivatePerson(d);
+    const titleEl = priv
+      ? `<g class="redact-svg" role="img" aria-label="${esc(privateAria())}"><path class="rdx-lock" transform="translate(${PADL},${LAB - 14}) scale(.5)" d="${LOCK_PATH}"/><rect class="rdx-name" x="${PADL + 18}" y="${LAB - 11}" width="63" height="12" rx="3"/></g>`
+      : `<text x="${PADL}" y="${LAB}" class="cn">${esc(label)}${d.name_han && !n.spouse ? `<tspan class="ch" lang="zh-Hant"> ${esc(d.name_han)}</tspan>` : ''}</text>`;
     const sel = n.p.id && n.p.id === selId;
     const fields = (lines, ys, cls, full, cut) => lines.map((ln, i) => `<text x="${PADL}" y="${ys[i]}" class="${cls}">${cut && i === 0 ? `<title>${esc(full)}</title>` : ''}${esc(ln)}</text>`).join('');
     const subTxt = fields(t.meta.lines, t.metaY, 'cm', t.meta.full, t.meta.cut);
     const spTxt = fields(t.sp.lines, t.spY, 'cm csp', t.sp.full, t.sp.cut);
-    return `<g class="cbx ${sx}${n.spouse ? ' sp' : ''}${sel ? ' sel' : ''}" ${n.p.id ? `data-sel="${n.p.id}"` : ''} transform="translate(${n.x},${n.y})" tabindex="0" role="button" aria-label="${esc(rank(d))} ${esc(d.name)}${sx === 'm' ? ', nam' : sx === 'f' ? ', nữ' : ''}${t.meta.full.includes('~') ? ', ' + t.meta.full.replace(/~/g, 'khoảng ') : ''}">${shape}<rect class="b" width="${BW}" height="${n.h}"/><rect class="s" width="4" height="${n.h}"/>
-      <text x="${PADL}" y="${LAB}" class="cn">${esc(label)}${d.name_han && !n.spouse ? `<tspan class="ch" lang="zh-Hant"> ${esc(d.name_han)}</tspan>` : ''}</text>${subTxt}${n.grouped || n.spouse ? '' : spTxt}${n.p.id && linked.has(n.p.id) ? `<text class="clk" x="${BW - 8}" y="18" text-anchor="end"><title>Cũng có trong cây khác</title>⇄</text>` : ''}${tg}</g>`;
+    return `<g class="cbx ${sx}${n.spouse ? ' sp' : ''}${sel ? ' sel' : ''}" ${n.p.id ? `data-sel="${n.p.id}"` : ''} transform="translate(${n.x},${n.y})" tabindex="0" role="button" aria-label="${priv ? esc(privateAria()) : `${esc(rank(d))} ${esc(displayName(d))}`}${sx === 'm' ? ', nam' : sx === 'f' ? ', nữ' : ''}${t.meta.full.includes('~') ? ', ' + t.meta.full.replace(/~/g, 'khoảng ') : ''}">${shape}<rect class="b" width="${BW}" height="${n.h}"/><rect class="s" width="4" height="${n.h}"/>
+      ${titleEl}${subTxt}${n.grouped || n.spouse ? '' : spTxt}${n.p.id && linked.has(n.p.id) ? `<text class="clk" x="${BW - 8}" y="18" text-anchor="end"><title>Cũng có trong cây khác</title>⇄</text>` : ''}${tg}</g>`;
   };
   // the trees above the root: one card per tree, a dashed line down to the next card and to the root (the list's wording)
   const cards = ctx?.cards || []; const off = cards.length * (CTX_H + CTX_G); const cx = L.w / 2;

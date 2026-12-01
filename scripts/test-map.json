@@ -427,13 +427,19 @@
     "privacy-notice": {
       "paths": [
         "web/js/hidden.js",
+        "web/js/private-hint-vi.js",
+        "web/js/person-item.js",
+        "web/js/treechart.js",
+        "web/js/clan.js",
         "web/js/privacy-copy-vi.js",
         "web/index.html",
         "web/app.css"
       ],
       "e2e": [
         "test/e2e/privacy-notice-*.test.js",
-        "test/e2e/hidden-profile-*.test.js"
+        "test/e2e/hidden-profile-*.test.js",
+        "test/e2e/privacy-label-*.test.js",
+        "test/e2e/tree-dead-unnamed.test.js"
       ]
     },
     "text-size": {
