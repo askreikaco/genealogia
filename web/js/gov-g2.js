@@ -2,9 +2,7 @@
 // "Góp ý của tôi" (the person's own number only), the managers' suggestion and thresholds on the members page, and the
 // curator vote page ("Người hiệu đính"). Server: server/gov-g2.js. Copy: gov-vi.js (G2 keys, from vi.json).
 import { GOV_VI as V } from './gov-vi.js';
-import { sheet, KEEP, toast, fmtDate, calmRow, tag } from './ui.js';
-import { choiceRow } from './choice.js';
-import { voteCardHtml, doneRowHtml } from './vote-card.js';
+import { sheet, KEEP, toast, fmtDate } from './ui.js';
 import { retryOn428 } from './pledge.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -76,51 +74,36 @@ export async function thresholdsInto(box, fam) {
   };
 }
 
-// ---- the curator vote page ("Người hiệu đính"): the curators (rows), the open motions (the shared vote card, vote-card.js),
-// the finished motions (dense rows, six at most), and one primary "Đề nghị" that opens the proposal sheet.
+// ---- the curator vote page ("Người hiệu đính"): the curators, the open votes (14 days), a proposal, the results
 const RULE_TXT = { vote_reject: 'cur_rule_vote_reject', vote_tie: 'cur_rule_vote_tie', vote_no_quorum: 'cur_rule_vote_no_quorum', target_changed: 'cur_rule_target_changed' };
 const motionTitle = (m) => fmt(m.kind === 'grant' ? V.cur_grant_for : V.cur_remove_for, { name: m.name || m.email });
-const passedWord = (m) => m.status === 'granted';
 function motionCard(m, mine) {
-  const voting = m.status === 'voting' && m.email !== mine;
-  const choices = voting ? choiceRow({ label: V.cur_open, cls: 'vc-row-2', items: [
-    { word: V.cur_yes, icon: 'check', tone: 'yes', on: m.my_vote === 'grant', attrs: `data-g2-vote="${m.id}" data-choice="grant"` },
-    { word: V.cur_no, icon: 'x', tone: 'no', on: m.my_vote === 'reject', attrs: `data-g2-vote="${m.id}" data-choice="reject"` }] }) : '';
-  const meta = [fmt(V.cur_count, { y: m.yes, n: m.no }), m.vote_until && m.status === 'voting' ? fmt(V.cur_ends, { date: fmtDate(m.vote_until) }) : ''];
-  const note = m.my_vote ? `<p class="sub">${esc(fmt(V.cur_mine, { c: m.my_vote === 'grant' ? V.cur_mine_yes : V.cur_mine_no }))}</p>` : '';
-  return voteCardHtml({ id: m.id, attr: 'data-motion', label: `Biểu quyết: ${motionTitle(m)}`, title: motionTitle(m), meta,
-    rule: `${fmt(V.cur_by, { name: m.proposed_by || '' })} · ${V.cur_rule_line}`, choices, note });
+  const votes = m.status === 'voting' && m.email !== mine ? `<div class="row end g2-vote"><button type="button" class="btn sm" data-g2-vote="${m.id}" data-choice="grant">${esc(V.cur_yes)}</button>`
+    + `<button type="button" class="btn ter sm" data-g2-vote="${m.id}" data-choice="reject">${esc(V.cur_no)}</button></div>` : '';
+  return `<article class="cd g2-motion" data-motion="${m.id}"><h3>${esc(motionTitle(m))}</h3>
+    <p class="sub">${esc(fmt(V.cur_by, { name: m.proposed_by || '' }))}</p>
+    <p class="sub">${esc(fmt(V.cur_count, { y: m.yes, n: m.no }))}${m.vote_until ? ' · ' + esc(fmt(V.cur_ends, { date: fmtDate(m.vote_until) })) : ''}</p>
+    ${m.my_vote ? `<p class="sub">${esc(fmt(V.cur_mine, { c: m.my_vote === 'grant' ? V.cur_mine_yes : V.cur_mine_no }))}</p>` : ''}${votes}</article>`;
 }
-function resultRow(m) {
-  const won = passedWord(m);
+function resultLine(m) {
+  const won = m.status === 'granted';
   const head = won ? (m.kind === 'grant' ? V.cur_granted : V.cur_removed) : V.cur_rejected;
-  const why = !won && RULE_TXT[m.rule] ? ` (${V[RULE_TXT[m.rule]]})` : "";
-  return doneRowHtml({ id: m.id, attr: "data-motion", title: motionTitle(m), when: m.decided_at ? fmtDate(m.decided_at) : "",
-    tagHtml: tag(won ? "Đã thông qua" : "Không thông qua", { tone: won ? "green" : "gray", sm: true }), body: `<p class="sub">${esc(head + why)}</p>` });
-}
-function proposeSheet(box, fam) {
-  const d = sheet(`<h2>${esc(V.cur_propose_h)}</h2>
-      <label class="fld">${esc(V.cur_propose_ph)}<input name="email" type="email" required maxlength="200"></label>
-      <label class="fld"><select name="kind"><option value="grant">${esc(V.cur_propose_grant)}</option><option value="remove">${esc(V.cur_propose_remove)}</option></select></label>
-      <div class="row end"><button type="button" class="btn ter" data-cancel>Hủy</button><button type="submit" class="btn">${esc(V.cur_send)}</button></div>`,
-  async (fd) => {
-    await api('POST', '/api/gov/motions', { email: String(fd.get('email') || '').trim(), kind: String(fd.get('kind') || 'grant') }, fam);
-    toast(V.cur_proposed);
-  }, { cls: 'g2prop', after: () => paintCurators(box, fam) });
-  d.id = 'g2prop';
-  return d;
+  const why = !won && RULE_TXT[m.rule] ? ` (${V[RULE_TXT[m.rule]]})` : '';
+  return `<li class="li"><span class="grow">${esc(motionTitle(m))}</span><span class="sub">${esc(head + why)}</span></li>`;
 }
 async function paintCurators(box, fam) {
   let j;
   try { j = await api('GET', '/api/gov/curators', null, fam); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const open = j.motions.filter((m) => m.status === 'voting');
   const done = j.motions.filter((m) => m.status !== 'voting').slice(0, 6);
-  const curRows = j.curators.length
-    ? `<div class="mg-g">${j.curators.map((c) => calmRow({ dense: true, trailing: 'none', title: c.name, subtitle: esc(c.email) })).join('')}</div>`
-    : `<p class="sub">${esc(V.cur_none)}</p>`;
-  box.innerHTML = `<div class="mg-row"><h2 class="mg-h">${esc(V.cur_curators)} · ${j.curators.length}</h2>${j.can_propose ? `<button type="button" class="btn" data-g2-propose>Đề nghị</button>` : ''}</div>${curRows}
-    <h2 class="mg-h">Đang biểu quyết · ${open.length}</h2>${open.map((m) => motionCard(m, j.my_email)).join('') || `<p class="sub">${esc(V.cur_none_open)}</p>`}
-    <h2 class="mg-h">Đã kết thúc · ${done.length}</h2>${done.length ? `<div class="vdone-list">${done.map(resultRow).join('')}</div>` : ''}`;
+  box.innerHTML = `<section><h2>${esc(V.cur_curators)} (${j.curators.length})</h2>
+      <ul class="g2-list">${j.curators.length ? j.curators.map((c) => `<li class="li">${esc(c.name)}</li>`).join('') : `<li class="sub">${esc(V.cur_none)}</li>`}</ul></section>
+    <section><h2>${esc(V.cur_open)}</h2>${open.map((m) => motionCard(m, j.my_email)).join('') || `<p class="sub">${esc(V.cur_none_open)}</p>`}</section>
+    ${j.can_propose ? `<details class="more-fold g2-prop"><summary>${esc(V.cur_propose_h)}</summary>
+      <form id="g2prop" class="form-stack"><label class="fld">${esc(V.cur_propose_ph)}<input name="email" type="email" required maxlength="200"></label>
+      <label class="fld"><select name="kind"><option value="grant">${esc(V.cur_propose_grant)}</option><option value="remove">${esc(V.cur_propose_remove)}</option></select></label>
+      <div class="row end"><button type="submit" class="btn">${esc(V.cur_send)}</button></div></form></details>` : ''}
+    ${done.length ? `<section><h2>${esc(V.cur_results)}</h2><ul class="g2-list">${done.map(resultLine).join('')}</ul></section>` : ''}`;
   return j;
 }
 export async function curatorPage(main, { fam }) {
@@ -129,9 +112,14 @@ export async function curatorPage(main, { fam }) {
   await paintCurators(box, fam).catch(() => {});
   if (!box.innerHTML) return;
   box.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-g2-propose]')) { proposeSheet(box, fam); return; }
     const b = e.target.closest('[data-g2-vote]'); if (!b) return;
     try { await api('POST', `/api/gov/motions/${enc(b.dataset.g2Vote)}/vote`, { choice: b.dataset.choice }, fam); toast(V.cur_voted); await paintCurators(box, fam); }
+    catch (err) { toast(err.message); }
+  });
+  box.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'g2prop') return; e.preventDefault();
+    const f = e.target;
+    try { await api('POST', '/api/gov/motions', { email: f.email.value.trim(), kind: f.kind.value }, fam); toast(V.cur_proposed); await paintCurators(box, fam); }
     catch (err) { toast(err.message); }
   });
 }

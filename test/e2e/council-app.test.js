@@ -124,12 +124,9 @@ async function flow(scheme, target) {
     await o.page.click(`[data-dec-yes="${id}"]`);
     await o.page.waitForFunction(() => document.body.textContent.includes('Đã ghi phiếu đồng ý'), null, { timeout: 15000 });
     // the open ballot: the owner's name moves into the Đồng ý group (the requester's YES is there already)
-    // the voters fold into one line (this card's); its groups are collapsed rows
-    await o.page.waitForFunction((cid) => (document.querySelector(`[data-decision="${cid}"] [data-group="voted"]`)?.textContent || '').includes('Chủ họ e2e'), id, { timeout: 15000 });
-    await o.page.click(`[data-decision="${id}"] .vc-who-s`);
-    await o.page.click(`[data-decision="${id}"] [data-group="voted"] summary`);
-    await o.page.waitForSelector(`[data-decision="${id}"] [data-group="voted"] .calm-n:has-text("Chủ họ e2e")`, { state: 'visible', timeout: 15000 });
-    assert.ok((await o.page.textContent(`[data-decision="${id}"] [data-group="voted"]`)).includes('Quản trị e2e'));
+    await o.page.click('[data-group="voted"] summary'); // the groups are collapsed rows
+    await o.page.waitForSelector('[data-group="voted"] .calm-n:has-text("Chủ họ e2e")', { timeout: 15000 });
+    assert.ok((await o.page.textContent('[data-group="voted"]')).includes('Quản trị e2e'));
     assert.equal(await o.page.locator(`[data-decision="${id}"] [data-group="yes"]`).count(), 0, 'while open no choice is shown');
     assert.equal(await o.page.locator('[data-group="pending"]').count(), 0, 'nobody is left to vote: the group is hidden');
     await shot(o.page, `vote-card-voted-${scheme}.png`);
@@ -271,10 +268,9 @@ test('the three choices: one row of three equal buttons, no wrap at 360 and 390 
       try {
         await o.page.goto(`${base}/#/${SH}/bieu-quyet`);
         await o.page.waitForFunction((cid) => document.querySelector(`[data-decision="${cid}"]`), ids[i], { timeout: 20000 });
-        await o.page.waitForFunction((cid) => (document.querySelector(`[data-decision="${cid}"]`)?.textContent || '').includes('Không thông qua'), ids[i], { timeout: 20000 });
+        await o.page.waitForFunction((cid) => (document.querySelector(`[data-decision="${cid}"]`)?.textContent || '').includes('Không đạt'), ids[i], { timeout: 20000 });
         await o.page.waitForTimeout(300);
-        // the finished row opens its result; the Không đồng ý group, expanded: the no-reason shows inside it
-        await o.page.click(`[data-decision="${ids[i]}"] > summary`);
+        // the Không đồng ý group, expanded: the no-reason shows inside it
         const grp = `[data-decision="${ids[i]}"] [data-group="no"]`;
         await o.page.waitForFunction((g) => !!document.querySelector(g), grp, { timeout: 20000 });
         await o.page.waitForTimeout(300); // let a late re-render settle before the toggle
