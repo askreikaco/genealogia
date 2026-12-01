@@ -90,18 +90,15 @@ test('old #tim-dong-ho redirects to the all-families tree; sections, search, pre
     assert.ok(await page.locator('#flist .cay-h', { hasText: 'Khám phá · công khai' }).count() === 1, await page.locator('#flist').innerText());
     assert.equal(await page.locator('#flist').getByText('Kín', { exact: false }).count(), 0, 'private family not listed to a guest');
     assert.equal(await rows(page, 'Khám phá').count(), 5);
-    // one clan link for the surname (shown once, under its first row); none for Phan
-    assert.equal(await page.locator('#flist a.cay-clan[href="#ho/kha"]').count(), 1);
-    assert.equal(await page.locator('#flist a.cay-clan[href="#ho/phan"]').count(), 0);
-    // Hoàng: the VN family is alone in its clan (no link); the JP family is never in it (no link)
-    assert.equal(await page.locator('#flist a.cay-clan[href="#ho/hoang"]').count(), 0);
-    assert.equal(await page.locator('#flist .cay-item', { hasText: 'Hoàng tộc' }).locator('a.cay-clan').count(), 0);
+    // no clan line under any row; a preview row has no ⋯ menu, so a guest gets no "Xem cả họ" item on this page
+    assert.equal(await page.locator('#flist .cay-clan').count(), 0, 'no clan line under a row');
+    assert.equal(await page.locator('#flist .cay-h:has-text("Khám phá") + .cay-list [data-fam-menu]').count(), 0, 'Khám phá rows have no ⋯ menu');
     assert.equal(await page.locator('#flist').getByRole('link', { name: 'Xem trước' }).count(), 0);
     assert.equal(await page.locator('#flist').getByRole('link', { name: 'Mở', exact: true }).count(), 0);
     // search filters both sections
     await page.fill('#fq', 'Gò');
     await page.waitForFunction(() => document.querySelectorAll('#flist .cay-item').length === 1, null, { timeout: 10000 });
-    assert.equal(await page.locator('#flist a.cay-clan').count(), 0);
+    assert.equal(await page.locator('#flist .cay-clan').count(), 0);
     await page.fill('#fq', 'Gò Trúc'); // quê quán
     await page.waitForFunction(() => document.querySelectorAll('#flist .cay-item').length === 1, null, { timeout: 10000 });
     // a preview row opens the family's page; the create card is there
@@ -121,6 +118,22 @@ test('old #tim-dong-ho redirects to the all-families tree; sections, search, pre
       await shot(c.page, name);
     } finally { await c.ctx.close(); }
   }
+});
+
+test('a member: the ⋯ menu of a row starts with "Xem cả họ" (two Kha families), and the item opens the clan page', { skip }, async () => {
+  const { ctx, page, errors } = await context(390, 'light', MEMBER);
+  try {
+    await page.goto(`${base}/#/tat-ca/tree`);
+    await settle(page, ['Dòng họ của bạn', 'Kha Bến']);
+    const row = page.locator('#flist .cay-item', { hasText: 'Kha Bến' });
+    assert.equal(await row.locator('.cay-clan').count(), 0, 'no clan line under the row');
+    await row.locator('[data-fam-menu]').click();
+    const items = await page.locator('[role="menu"] [role="menuitem"]').allInnerTexts();
+    assert.deepEqual(items.slice(0, 2), ['Xem cả họ Kha', 'Mở cây'], 'the clan item is the first menu item');
+    await page.getByRole('menuitem', { name: 'Xem cả họ Kha' }).click();
+    await page.waitForFunction(() => location.hash === '#ho/kha', null, { timeout: 10000 });
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
 });
 
 test('a member: "Dòng họ của bạn" row opens the tree; Theo dõi on a preview row moves the family up; dark 390 screenshot', { skip }, async () => {

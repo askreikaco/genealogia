@@ -378,8 +378,6 @@ main>:first-child{margin-top:0!important}
 .cay-h{margin:var(--sp-6) 0 var(--sp-3);font-size:var(--fs-2);line-height:var(--lh-2);font-weight:600;text-transform:uppercase;color:var(--c-text-2)}
 .cay-list{padding:0 var(--sp-4)}
 .cay-item{display:flex;flex-direction:column}
-.cay-clan{align-self:flex-start;min-height:var(--sz-touch);display:inline-flex;align-items:center;padding:0 var(--sp-1) 0 var(--sp-5);color:var(--c-accent);text-decoration:none;font-size:var(--fs-2)}
-.cay-clan:hover{text-decoration:underline}
 .cay-new{display:flex;align-items:center;gap:var(--sp-4);margin-top:var(--sp-6);padding:var(--sp-5);border:1px dashed var(--c-border-strong);color:var(--c-text);text-decoration:none}
 .cay-new b{color:var(--c-accent);font-weight:500}
 .cay-plus{font-size:var(--fs-5);line-height:1;color:var(--c-text-2)}

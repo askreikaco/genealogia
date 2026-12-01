@@ -42,6 +42,7 @@ test.before(async () => {
   await ins('KB2', FB, { name: 'Kha Thị Chung Thử', sex: 'f', gen: 3, born: '1860', died: '1930' });
   await ins('KC1', FC, { name: 'Kha Văn Gò Thử', sex: 'm', gen: 1, born: '1880', died: '1950' });
   await ins('KP1', FP, { name: 'Kha Văn Kín Thử', sex: 'm', gen: 1, born: '1700', died: '1770' });
+  await pool.query("insert into members (email, name, family_id, role, status) values ('clanview.member@example.test','Thành viên clan',$1,'member','active') on conflict (family_id, email) do nothing", [FA]);
   await pool.query("insert into person_links (a_family, a_person, b_family, b_person, status) values ($1,'KA2',$2,'KB2','accepted')", [FA, FB]);
   srv = app.listen(0, '127.0.0.1');
   await new Promise((r) => srv.on('listening', r));
@@ -100,16 +101,30 @@ test('the all-families tree (old Tìm dòng họ) links the clan page; dark 390 
     await page.fill('#fq', 'Kha Gò');
     const kgShort = String((await pool.query("select uid from families where id = 'kha-go-thu'")).rows[0].uid).replace(/-/g, '').slice(0, 12);
     await page.waitForSelector(`#flist a.calm[href="#/t/${kgShort}/tree"]`, { timeout: 15000 });
-    // the clan link counts the surname over every family, not only the search hits (Kha has three here)
-    assert.ok(await page.locator('#flist a.cay-clan[href="#ho/kha"]').count() >= 1);
+    // a guest's preview rows have no ⋯ menu, so the clan page is not offered on the list and no clan line is drawn
+    assert.equal(await page.locator('#flist .cay-clan').count(), 0);
+    assert.equal(await page.locator('#flist .cay-h:has-text("Khám phá") + .cay-list [data-fam-menu]').count(), 0, 'Khám phá rows have no ⋯ menu');
     // no "Mở" or "Xem trước" buttons anywhere on the page
     assert.equal(await page.locator('#flist').getByRole('link', { name: 'Xem trước' }).count(), 0);
     assert.equal(await page.locator('#flist').getByRole('link', { name: 'Mở', exact: true }).count(), 0);
-    await page.fill('#fq', 'Kha');
-    await page.waitForSelector('#flist a.cay-clan[href="#ho/kha"]', { timeout: 15000 });
-    assert.match(await page.locator('#flist a.cay-clan[href="#ho/kha"]').first().innerText(), /Xem cả họ Kha/);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
+  // a member: the ⋯ menu of the Kha row starts with "Xem cả họ Kha" (Kha has three families here) and opens the clan page
+  const m = await guestPage(390, 'light');
+  try {
+    const r = await fetch(`${base}/api/test/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'clanview.member@example.test', name: 'Thành viên clan' }) });
+    const [pair] = r.headers.get('set-cookie').split(';');
+    await m.ctx.addCookies([{ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: base }]);
+    await m.page.goto(`${base}/#/tat-ca/tree`);
+    await m.page.fill('#fq', 'Kha');
+    const row = m.page.locator('#flist .cay-item', { hasText: 'Kha Bến' });
+    await row.locator('[data-fam-menu]').waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await m.page.locator('#flist .cay-clan').count(), 0, 'no clan line under a row');
+    await row.locator('[data-fam-menu]').click();
+    await m.page.getByRole('menuitem', { name: 'Xem cả họ Kha' }).click();
+    await m.page.waitForFunction(() => location.hash === '#ho/kha', null, { timeout: 10000 });
+    assert.deepEqual(m.errors, []);
+  } finally { await m.ctx.close(); }
   for (const [w, scheme, name] of [[390, 'dark', 'clan-view-390-dark.png'], [1280, 'light', 'clan-view-1280-light.png']]) {
     const c = await guestPage(w, scheme);
     try {

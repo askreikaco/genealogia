@@ -3579,8 +3579,8 @@ document.addEventListener('input', (e) => {
 // ---------- Cây gia phả for all families: #/tat-ca/tree (the old find page is merged in) ----------
 // Search (name, Hán, quê quán) filters both sections. "Dòng họ của bạn": followed or member families, one row each,
 // opens the tree. "Khám phá · công khai": public families not followed, the row opens the read-only preview and
-// "Theo dõi" follows it. "Xem cả họ X ›" sits under a row only when that surname has more than one family.
-let cayQ = ''; let cayT = null;
+// "Theo dõi" follows it. "Xem cả họ X" is the first item of a row's ⋯ menu when that surname has more than one family.
+let cayQ = ''; let cayT = null; let cayCounts = new Map(); // families per surname (clan rule), set by each paint
 function cayPage() {
   // a same-route re-render keeps the page (render() leaves it in place): repaint the list when the new data is in
   if ($('#flist') && $('#fq')) return paintCay(cayQ);
@@ -3613,6 +3613,9 @@ function addFamSheet() {
 function cayMenu(btn, f) {
   const admin = ['owner', 'admin'].includes(f.my_role);
   const items = [['Mở cây', () => { location.hash = S.famHash(f.id, 'tree'); }]];
+  // the clan page first: only for a surname with more than one family (the same href the old inline link used)
+  const clan = CL.clanHref(f.name, f.country); const surname = CL.familySurname(f.name);
+  if (clan && (cayCounts.get(surname) || 0) > 1) items.unshift([`Xem cả họ ${surname}`, () => { location.hash = clan; }]);
   if (admin) {
     items.push(['Sửa thông tin', () => { location.hash = S.famHash(f.id, 'cai-dat-dong-ho?tab=thong-tin'); }]);
     items.push(['Quyền riêng tư', () => { location.hash = S.famHash(f.id, 'cai-dat-dong-ho?tab=rieng-tu'); }]);
@@ -3646,7 +3649,7 @@ const cayMineSub = (f) => {
   const people = f.people != null ? `${f.people} người` : '';
   return [tag(ROLE_LBL[f.my_role] || f.my_role, { sm: true, tone: 'purple' }), f.visibility ? tag(FAM_VIS_LBL[f.visibility] || '', { sm: true }) : '', people ? `<span>${esc(people)}</span>` : ''].filter(Boolean).join(' ');
 };
-const cayRow = (f, counts, mine, showClan) => {
+const cayRow = (f, mine) => {
   const facts = [f.people != null ? `${f.people} người` : '', f.place].filter(Boolean).join(' · ');
   const name = f.short_name || f.name;
   // a row of mine: the ⋯ button (its own hit area, outside the link) before the chevron; the row link still opens the tree
@@ -3654,9 +3657,7 @@ const cayRow = (f, counts, mine, showClan) => {
     : `<button type="button" class="btn sm cay-follow" data-fam-follow="${esc(f.id)}" aria-pressed="false">Theo dõi</button>`;
   const row = calmRow({ href: S.famHash(f.id, 'tree'), tile: familyCrest(f, 'md'), title: name, subtitle: mine ? cayMineSub(f) : esc(facts), dense: true,
     action, trailing: mine ? CHEV_SVG : 'chevron' });
-  const h = CL.clanHref(f.name, f.country); const n = counts.get(CL.familySurname(f.name)) || 1;
-  const clan = showClan && h && n > 1 ? `<a class="cay-clan" href="${esc(h)}">Xem cả họ ${esc(CL.familySurname(f.name))} ›</a>` : '';
-  return `<div class="cay-item">${row}${clan}</div>`;
+  return `<div class="cay-item">${row}</div>`;
 };
 async function paintCay(q) {
   const box = $('#flist'); if (!box) return;
@@ -3665,13 +3666,12 @@ async function paintCay(q) {
     if (!$('#flist')) return;
     const counts = new Map();
     for (const f of all || items) { if (!CL.inClan(f.name, f.country)) continue; const k = CL.familySurname(f.name); counts.set(k, (counts.get(k) || 0) + 1); }
+    cayCounts = counts; // the ⋯ menu reads the clan rule from the same counts
     const mine = items.filter((f) => f.my_role || S.isFollowing(f.id));
     const disc = items.filter((f) => !mine.includes(f) && f.visibility === 'public');
-    // "Xem cả họ X ›" once per surname: under the first row of that surname, top to bottom
-    const seen = new Set(); const once = (f) => { const k = CL.familySurname(f.name); if (seen.has(k)) return false; seen.add(k); return true; };
     let html = '';
-    if (mine.length) html += `<h2 class="cay-h">Dòng họ của bạn · ${mine.length}</h2>${card(`${mine.map((f) => cayRow(f, counts, true, once(f))).join('')}`, { cls: 'cay-list' })}`;
-    if (disc.length) html += `<h2 class="cay-h">Khám phá · công khai</h2>${card(`${disc.map((f) => cayRow(f, counts, false, once(f))).join('')}`, { cls: 'cay-list' })}`;
+    if (mine.length) html += `<h2 class="cay-h">Dòng họ của bạn · ${mine.length}</h2>${card(`${mine.map((f) => cayRow(f, true)).join('')}`, { cls: 'cay-list' })}`;
+    if (disc.length) html += `<h2 class="cay-h">Khám phá · công khai</h2>${card(`${disc.map((f) => cayRow(f, false)).join('')}`, { cls: 'cay-list' })}`;
     if (!mine.length && !disc.length) html += `<p class="sub">Không thấy dòng họ nào${q ? ' khớp "' + esc(q) + '"' : ''}.</p>`;
     html += SUC.createCardHtml();
     html += '<p class="sub cay-help">Chạm một dòng để mở cây. Dòng họ chưa theo dõi mở ở chế độ xem trước.</p>';
