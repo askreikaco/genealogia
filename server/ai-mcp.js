@@ -52,7 +52,7 @@ async function confirmWith(server, message) {
 function buildServer({ deps, tok, base }) {
   const server = new McpServer({ name: 'giapha', version: '1.0.0' }, { instructions:
     'Gia phả: tra cứu người và quan hệ, xem sách, đề xuất thay đổi. Mọi việc làm bằng quyền của người đã cho phép, ' +
-    'không hơn. Sửa dữ liệu: propose_changes (xem trước) rồi apply_changes với batch_id. Quyền người quản lý chỉ tạo yêu cầu để người quản lý duyệt.' });
+    'không hơn. Sửa dữ liệu: propose_changes (xem trước) rồi apply_changes với batch_id. Mời / đổi vai trò / gỡ thành viên chỉ tạo yêu cầu để người quản lý duyệt; Thùng rác chạy ngay với quyền người quản lý.' });
   const ctx = { tok, deps, base };
   const allowed = new Set(P.toolsForScopes(tok.scopes));
   // Each call: the tool must be allowed for the scopes and for the account's role here, else a plain refusal.
@@ -102,6 +102,20 @@ function buildServer({ deps, tok, base }) {
   adminAction('invite_member', 'Mời thành viên', 'Mời thành viên qua email', { email: z.email().max(200), role: ROLE_ASSIGN.optional() });
   adminAction('change_role', 'Đổi vai trò', 'Đổi vai trò thành viên', { member_id: z.number().int().positive(), role: ROLE_ASSIGN });
   adminAction('remove_member', 'Gỡ thành viên', 'Gỡ thành viên khỏi dòng họ', { member_id: z.number().int().positive() });
+
+  // Thùng rác (trash.js services): list for editors; restore / approve / reject / archive for admins, run directly with
+  // the app's history and trash_audit rows.
+  const TRASH_ID = z.number().int().positive().describe('Mã mục trong Thùng rác (list_trash)');
+  reg('list_trash', 'Thùng rác', 'Các mục trong Thùng rác (và lưu trữ, với người quản lý): mã, loại, lý do, trạng thái.', {},
+    () => T.trashTool(ctx, 'list'));
+  reg('restore_trash_item', 'Khôi phục', 'Khôi phục một mục từ Thùng rác hoặc lưu trữ (ghi lịch sử).', { trash_id: TRASH_ID },
+    (a) => T.trashTool(ctx, 'restore', a));
+  reg('approve_trash_request', 'Duyệt xóa', 'Duyệt một đề nghị xóa người đang chờ (không duyệt được đề nghị của chính mình).', { trash_id: TRASH_ID },
+    (a) => T.trashTool(ctx, 'approve', a));
+  reg('reject_trash_request', 'Từ chối xóa', 'Từ chối một đề nghị xóa người đang chờ.', { trash_id: TRASH_ID },
+    (a) => T.trashTool(ctx, 'reject', a));
+  reg('archive_trash_items', 'Dọn vào lưu trữ', 'Chuyển một mục (hoặc "all": mọi mục) từ Thùng rác vào lưu trữ.',
+    { trash_id: z.union([TRASH_ID, z.literal('all')]) }, (a) => T.trashTool(ctx, 'archive', a));
   return server;
 }
 

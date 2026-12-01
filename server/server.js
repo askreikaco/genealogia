@@ -60,6 +60,7 @@ pool.on('error', (e) => console.error('pg pool: idle connection lost:', e.messag
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+require('./v1').mount(app); // /v1: versioned alias of stable /api routes (v1/routes.js), first so every later layer sees /api
 // Anonymous suggestions get a 20 KB body limit; everything else keeps 1 MB.
 const jsonBig = express.json({ limit: '1mb' }); const jsonSmall = express.json({ limit: '20kb' }); const jsonImport = express.json({ limit: '10mb' });
 const rawInbox = express.raw({ type: () => true, limit: '64kb' }); // F2: /fed/inbox is signed over its exact bytes

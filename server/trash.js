@@ -280,31 +280,99 @@ const out = (t, w) => ({
     : t.state === 'archive' && t.archived_at && t.living ? Math.max(0, ARCHIVE_LIVING_DAYS - Math.floor((Date.now() - new Date(t.archived_at)) / 864e5)) : null,
 });
 
+// ---- services: the web routes below and the AI tools (ai-tools.js) run the same code. f = family row, w = the acting
+// account ({ role, email, ... }); `by` = the author written to history (default actorName(w); the AI adds its tag).
+function need(w, min) {
+  if (D.ROLE_RANK[w.role] >= D.ROLE_RANK[min]) return;
+  throw new D.HttpError(w.email || w.code ? 403 : 401, w.email || w.code ? 'Tài khoản này chưa có quyền cho việc này.' : 'Cần đăng nhập.');
+}
+const top = (w) => D.ROLE_RANK[w.role] >= D.ROLE_RANK.admin;
+async function tx(fn) {
+  const c = await D.pool.connect();
+  try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+}
+async function row(q, f, id, lock = true) {
+  const t = (await q.query(`select * from trash where id=$1 and family_id=$2${lock ? ' for update' : ''}`, [Number(id) || 0, f.id])).rows[0];
+  if (!t) throw new D.HttpError(404, 'Không tìm thấy mục này trong Thùng rác.');
+  return t;
+}
+async function listTrash(f, w) {
+  need(w, 'editor');
+  await runDue().catch(() => {});
+  const { rows } = await D.pool.query(`select t.*, ${LIVING_SQL} as living from trash t where t.family_id=$1 and state in (${top(w) ? "'pending','trash','archive'" : "'pending','trash'"})
+    order by coalesce(deleted_at, requested_at) desc limit 500`, [f.id]);
+  return { items: rows.map((t) => out(t, w)), can_archive: top(w), can_purge: w.role === 'owner', days: { trash: TRASH_DAYS } };
+}
+async function approveItem(f, w, id, by = D.actorName(w)) {
+  need(w, 'admin');
+  const t = await tx(async (c) => {
+    const t = await row(c, f, id);
+    if (t.state !== 'pending') throw new D.HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
+    if (t.requested_key === actorKey(w)) throw new D.HttpError(403, 'Người đề nghị không tự duyệt được. Cần một Chủ họ hoặc Người quản lý khác.');
+    await deletePerson(c, f, t.item_id, { w: { email: t.requested_key }, by: t.requested_by, reason: t.reason, trashId: t.id });
+    await c.query('update trash set decided_by=$2, decided_at=now() where id=$1', [t.id, by]);
+    await hist(c, t.person_id, 'approve', { kind: t.kind, label: t.label }, by);
+    return t;
+  });
+  notify(f, { kind: 'person_deleted', personId: t.item_id, exceptEmail: w.email, title: `${t.label} đã được chuyển vào Thùng rác`, paras: [`Đề nghị: ${t.requested_by}. Duyệt: ${by}.`, `Lý do: ${t.reason}`] }).catch(() => {});
+  return { ok: true, trash_id: Number(t.id) };
+}
+async function rejectItem(f, w, id, by = D.actorName(w)) {
+  need(w, 'admin');
+  await tx(async (c) => {
+    const t = await row(c, f, id);
+    if (t.state !== 'pending') throw new D.HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
+    await c.query("update trash set state='rejected', decided_by=$2, decided_at=now() where id=$1", [t.id, by]);
+    await hist(c, t.person_id, 'reject', { kind: t.kind, label: t.label }, by);
+  });
+  return { ok: true };
+}
+async function restoreItem(f, w, id, by = D.actorName(w)) {
+  need(w, 'editor');
+  const t = await tx(async (c) => {
+    const t = await row(c, f, id);
+    if (t.payload?.council && !top(w)) throw new D.HttpError(403, 'Người này được Biểu quyết gỡ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
+    if (t.state === 'archive' && !top(w)) throw new D.HttpError(403, 'Mục trong lưu trữ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
+    if (!['trash', 'archive'].includes(t.state)) throw new D.HttpError(409, t.state === 'restored' ? 'Mục này đã được khôi phục.' : 'Mục này không còn khôi phục được.');
+    if (D.ROLE_RANK[w.role] < D.ROLE_RANK[RESTORE_ROLE[t.kind]]) throw new D.HttpError(403, 'Tài khoản này chưa có quyền khôi phục mục này.');
+    t.restored_by = by;
+    await restoreRows(c, t);
+    await c.query("update trash set state='restored', restored_by=$2, restored_at=now() where id=$1", [t.id, by]);
+    await hist(c, t.person_id, 'restore', { kind: t.kind, label: t.label }, by);
+    return t;
+  });
+  if (t.kind === 'person') notify(f, { kind: 'person_restored', personId: t.item_id, exceptEmail: w.email, path: `person/${t.item_id}`, title: `${t.label} đã được khôi phục`, paras: [`Người khôi phục: ${by}`] }).catch(() => {});
+  D.onWrite?.();
+  return { ok: true, kind: t.kind, item_id: t.item_id, person_id: t.person_id };
+}
+// Dọn: trash -> archive (one item, or all with id "all")
+async function archiveItems(f, w, id, by = D.actorName(w)) {
+  need(w, 'admin');
+  const ids = await tx(async (c) => {
+    const list = id === 'all' ? (await c.query("select * from trash where family_id=$1 and state='trash' for update", [f.id])).rows : [await row(c, f, id)];
+    for (const t of list) {
+      if (t.state !== 'trash') throw new D.HttpError(409, 'Mục này không còn trong Thùng rác.');
+      await c.query("update trash set state='archive', archived_by=$2, archived_at=now() where id=$1", [t.id, by]);
+      await hist(c, t.person_id, 'archive', { kind: t.kind, label: t.label }, by);
+    }
+    return list.map((t) => Number(t.id));
+  });
+  await audit(f.id, w, 'archive', { ids });
+  return { ok: true, archived: ids.length };
+}
+
 function mount(app, d) {
   init({ ...D, ...d });
   const { pool, who, famOf, H, HttpError, ROLE_RANK, actorName } = d;
   const role = async (req, min) => {
     const f = await famOf(req); const w = await who(req, f.id);
-    if (ROLE_RANK[w.role] >= ROLE_RANK[min]) return { f, w };
-    throw new HttpError(w.email || w.code ? 403 : 401, w.email || w.code ? 'Tài khoản này chưa có quyền cho việc này.' : 'Cần đăng nhập.');
-  };
-  const tx = async (fn) => {
-    const c = await pool.connect();
-    try { await c.query('begin'); const r = await fn(c); await c.query('commit'); return r; } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
-  };
-  const row = async (q, f, id, lock = true) => {
-    const t = (await q.query(`select * from trash where id=$1 and family_id=$2${lock ? ' for update' : ''}`, [Number(id) || 0, f.id])).rows[0];
-    if (!t) throw new HttpError(404, 'Không tìm thấy mục này trong Thùng rác.');
-    return t;
+    need(w, min);
+    return { f, w };
   };
 
   app.get('/api/trash', H(async (req, res) => {
     const { f, w } = await role(req, 'editor');
-    await runDue().catch(() => {});
-    const top = ROLE_RANK[w.role] >= ROLE_RANK.admin;
-    const { rows } = await pool.query(`select t.*, ${LIVING_SQL} as living from trash t where t.family_id=$1 and state in (${top ? "'pending','trash','archive'" : "'pending','trash'"})
-      order by coalesce(deleted_at, requested_at) desc limit 500`, [f.id]);
-    res.json({ items: rows.map((t) => out(t, w)), can_archive: top, can_purge: w.role === 'owner', days: { trash: TRASH_DAYS } });
+    res.json(await listTrash(f, w));
   }));
   app.get('/api/trash/count', H(async (req, res) => {
     const f = await famOf(req); const w = await who(req, f.id);
@@ -364,30 +432,13 @@ function mount(app, d) {
     res.json({ ok: true, pending: false, trash_id: r.id });
   }));
 
-  const top = (w) => ROLE_RANK[w.role] >= ROLE_RANK.admin;
   app.post('/api/trash/:id/approve', H(async (req, res) => {
     const { f, w } = await role(req, 'admin');
-    const t = await tx(async (c) => {
-      const t = await row(c, f, req.params.id);
-      if (t.state !== 'pending') throw new HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
-      if (t.requested_key === actorKey(w)) throw new HttpError(403, 'Người đề nghị không tự duyệt được. Cần một Chủ họ hoặc Người quản lý khác.');
-      await deletePerson(c, f, t.item_id, { w: { email: t.requested_key }, by: t.requested_by, reason: t.reason, trashId: t.id });
-      await c.query('update trash set decided_by=$2, decided_at=now() where id=$1', [t.id, actorName(w)]);
-      await hist(c, t.person_id, 'approve', { kind: t.kind, label: t.label }, actorName(w));
-      return t;
-    });
-    notify(f, { kind: 'person_deleted', personId: t.item_id, exceptEmail: w.email, title: `${t.label} đã được chuyển vào Thùng rác`, paras: [`Đề nghị: ${t.requested_by}. Duyệt: ${actorName(w)}.`, `Lý do: ${t.reason}`] }).catch(() => {});
-    res.json({ ok: true, trash_id: Number(t.id) });
+    res.json(await approveItem(f, w, req.params.id));
   }));
   app.post('/api/trash/:id/reject', H(async (req, res) => {
     const { f, w } = await role(req, 'admin');
-    await tx(async (c) => {
-      const t = await row(c, f, req.params.id);
-      if (t.state !== 'pending') throw new HttpError(409, 'Yêu cầu này không còn chờ duyệt.');
-      await c.query("update trash set state='rejected', decided_by=$2, decided_at=now() where id=$1", [t.id, actorName(w)]);
-      await hist(c, t.person_id, 'reject', { kind: t.kind, label: t.label }, actorName(w));
-    });
-    res.json({ ok: true });
+    res.json(await rejectItem(f, w, req.params.id));
   }));
   app.post('/api/trash/:id/cancel', H(async (req, res) => {
     const { f, w } = await role(req, 'editor');
@@ -403,36 +454,11 @@ function mount(app, d) {
 
   app.post('/api/trash/:id/restore', H(async (req, res) => {
     const { f, w } = await role(req, 'editor');
-    const t = await tx(async (c) => {
-      const t = await row(c, f, req.params.id);
-      if (t.payload?.council && !top(w)) throw new HttpError(403, 'Người này được Biểu quyết gỡ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
-      if (t.state === 'archive' && !top(w)) throw new HttpError(403, 'Mục trong lưu trữ: chỉ Chủ họ hoặc Người quản lý khôi phục được.');
-      if (!['trash', 'archive'].includes(t.state)) throw new HttpError(409, t.state === 'restored' ? 'Mục này đã được khôi phục.' : 'Mục này không còn khôi phục được.');
-      if (ROLE_RANK[w.role] < ROLE_RANK[RESTORE_ROLE[t.kind]]) throw new HttpError(403, 'Tài khoản này chưa có quyền khôi phục mục này.');
-      t.restored_by = actorName(w);
-      await restoreRows(c, t);
-      await c.query("update trash set state='restored', restored_by=$2, restored_at=now() where id=$1", [t.id, actorName(w)]);
-      await hist(c, t.person_id, 'restore', { kind: t.kind, label: t.label }, actorName(w));
-      return t;
-    });
-    if (t.kind === 'person') notify(f, { kind: 'person_restored', personId: t.item_id, exceptEmail: w.email, path: `person/${t.item_id}`, title: `${t.label} đã được khôi phục`, paras: [`Người khôi phục: ${actorName(w)}`] }).catch(() => {});
-    d.onWrite?.();
-    res.json({ ok: true, kind: t.kind, item_id: t.item_id, person_id: t.person_id });
+    res.json(await restoreItem(f, w, req.params.id));
   }));
-  // Dọn: trash -> archive (one item, or all with id "all")
   app.post('/api/trash/:id/archive', H(async (req, res) => {
     const { f, w } = await role(req, 'admin');
-    const ids = await tx(async (c) => {
-      const list = req.params.id === 'all' ? (await c.query("select * from trash where family_id=$1 and state='trash' for update", [f.id])).rows : [await row(c, f, req.params.id)];
-      for (const t of list) {
-        if (t.state !== 'trash') throw new HttpError(409, 'Mục này không còn trong Thùng rác.');
-        await c.query("update trash set state='archive', archived_by=$2, archived_at=now() where id=$1", [t.id, actorName(w)]);
-        await hist(c, t.person_id, 'archive', { kind: t.kind, label: t.label }, actorName(w));
-      }
-      return list.map((t) => Number(t.id));
-    });
-    await audit(f.id, w, 'archive', { ids });
-    res.json({ ok: true, archived: ids.length });
+    res.json(await archiveItems(f, w, req.params.id));
   }));
   // Xóa vĩnh viễn ngay: owner only, typed name (re-auth when the account step is live).
   app.post('/api/trash/:id/purge', H(async (req, res) => {
@@ -451,4 +477,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { init, mount, put, brake, impact, deletePerson, restoreRows, sweep, warnDue, runDue, actorKey, KIND_VI, TRASH_DAYS, ARCHIVE_LIVING_DAYS, limitHour };
+module.exports = { init, mount, listTrash, approveItem, rejectItem, restoreItem, archiveItems, put, brake, impact, deletePerson, restoreRows, sweep, warnDue, runDue, actorKey, KIND_VI, TRASH_DAYS, ARCHIVE_LIVING_DAYS, limitHour };

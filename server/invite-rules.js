@@ -65,5 +65,5 @@ const redeemLimiter = () => makeLimiter(REDEEM_LIMIT.max, REDEEM_LIMIT.windowMs)
 
 module.exports = {
   ROLES, DAYS, DEFAULT_DAYS, MAX_USES, DEFAULT_USES, LABEL_MAX, GONE_MSG, STATUS_LABEL, PEEK_LIMIT, REDEEM_LIMIT,
-  QR_OPTS, makeToken, hashToken, tokenOk, linkFor, parseCreate, statusOf, expiryFrom, redactUrl, peekLimiter, redeemLimiter,
+  CreateSchema, QR_OPTS, makeToken, hashToken, tokenOk, linkFor, parseCreate, statusOf, expiryFrom, redactUrl, peekLimiter, redeemLimiter,
 };
