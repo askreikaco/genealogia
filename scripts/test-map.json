@@ -857,7 +857,8 @@
         "test/e2e/stories-full.test.js"
       ],
       "e2e": [
-        "test/e2e/stories-*.test.js"
+        "test/e2e/stories-*.test.js",
+        "test/e2e/timeline-story-fix.test.js"
       ]
     },
     "events": {

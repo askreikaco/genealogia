@@ -628,7 +628,8 @@ a.ptab{display:inline-flex;align-items:center;text-decoration:none} /* route tab
 .tl2 li .card{text-align:left;background:var(--c-layer);border:1px solid var(--c-border);padding:var(--sp-4) var(--sp-5);display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);min-width:0;margin-top:var(--sp-3)}
 .tl2 .card h3{margin:0;font-size:var(--fs-3);line-height:var(--lh-3);font-weight:400;overflow-wrap:anywhere}
 .tl2 .card .pl{display:flex;gap:var(--sp-3);align-items:center;font-size:var(--fs-2);line-height:var(--lh-2);color:var(--c-text-2)}
-.tl2 .card p{margin:0;font-size:var(--fs-2);line-height:var(--lh-2);color:var(--c-text-2)}
+.tl2 .card p{margin:0;font-size:var(--fs-2);line-height:var(--lh-2);color:var(--c-text-2);overflow-wrap:anywhere}
+.tl2 .card .tl-desc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tl2 .kind{display:flex;align-items:center;gap:var(--sp-3);font-size:var(--fs-1);line-height:var(--lh-1);color:var(--c-text-2)}
 .tl2 .ft{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:var(--sp-2);font-size:var(--fs-1);line-height:var(--lh-1);color:var(--c-text-3)}
 .tl2 .cnt{display:inline-flex;gap:var(--sp-3);color:var(--c-text-3)}
@@ -676,13 +677,14 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .chkg{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4)}
 .chk{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:36px}
 .lifestory{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-5)}
-.lifestory p{margin:0;font-size:calc(15px * var(--text-scale));line-height:var(--lh-3);white-space:pre-line}
+.lifestory p{margin:0;font-size:calc(15px * var(--text-scale));line-height:var(--lh-3);white-space:pre-line;overflow-wrap:anywhere}
 .lshead{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3)}
 .lsh{margin:0;font-size:var(--fs-2);font-weight:600;color:var(--c-text);display:flex;align-items:center;gap:var(--sp-3);min-width:0}
-.stories{display:flex;flex-direction:column;gap:var(--sp-4);margin-top:var(--sp-5)}
-.stry{display:flex;flex-direction:column;gap:var(--sp-3)}
-.stry h3{margin:0;font-size:var(--fs-3);font-weight:600}
-.stry p{margin:0;font-size:var(--fs-2);line-height:var(--lh-3);white-space:pre-line}
+.stories{display:flex;flex-direction:column;gap:var(--sp-5);margin-top:var(--sp-5)}
+.stry{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.stry h3{margin:0;font-size:var(--fs-3);font-weight:600;overflow-wrap:anywhere}
+.stry p{margin:0;font-size:var(--fs-2);line-height:var(--lh-3);white-space:pre-line;overflow-wrap:anywhere}
+.stry .stry-by{overflow-wrap:anywhere}
 .stry-ph{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .stry-ph img,.ev-ph img,.evx-ph1 img{width:96px;height:96px;object-fit:cover;border-radius:var(--r-md,6px)}
 /* event photos: thumbnails on the timeline card and in the editor (same size as a story photo); the editor's list has remove buttons */
@@ -693,7 +695,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 /* Câu chuyện đời on top of Dòng đời: flush to the tab's top, the timeline follows below */
 .lifeblock{margin:0 0 var(--sp-5)}
 .lifeblock .lifestory{margin-top:0}
-.stry-more{display:flex;flex-direction:column;gap:var(--sp-4)}
+.stry-more{display:flex;flex-direction:column;gap:var(--sp-5)}
 .stry-more[hidden]{display:none}
 /* Thông tin facts: one card, four labelled groups (the .tgen label is the app's small uppercase section label) */
 .factcard{padding:var(--sp-5);display:grid;grid-template-columns:max-content minmax(0,1fr)}

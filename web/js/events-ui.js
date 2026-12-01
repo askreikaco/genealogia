@@ -52,6 +52,11 @@ const HEAD = {
   khac: (e) => eventTitle(e) || (e.description ? e.description.split('\n')[0].slice(0, 80) : 'Sự kiện'),
 };
 export const headline = (e) => (e.derived ? e.label : (HEAD[e.type] ? HEAD[e.type](e) : typeLabel(e.type)));
+// Card heading (Dòng đời): the event's own title when it has one ("Cấp bậc: Đại tướng"), else the headline above.
+export const cardTitle = (e) => (!e.derived && typeof e.title === 'string' && e.title.trim() ? e.title.trim() : headline(e));
+// Who a story is credited to: system actors get a human label, never the internal id.
+export const SYSTEM_ACTORS = { 'seed-reference': 'Trích từ Wikipedia' };
+export const actorLabel = (name) => SYSTEM_ACTORS[name] || name;
 const firstLine = (s) => String(s || '').split('\n')[0];
 
 // ---- timeline: filters (per device), rows, markup ----
@@ -211,7 +216,8 @@ function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, 
   const citeLine = !d && cites.length ? `<span class="sub src-line">${esc(cites[0].title)}${cites[0].page ? ` · ${esc(cites[0].page)}` : ''}${cites.length > 1 ? ` · ${esc(SRC_VI.cite_more.replace('{n}', cites.length - 1))}` : ''}</span>` : '';
   const peopleHtml = (e.people || []).filter((pid) => nameOf(pid)).map((pid) => (personHref ? `<a class="tl-pp" href="${esc(personHref(pid))}">${esc(nameOf(pid))}</a>` : esc(nameOf(pid)))).join(' · ');
   const meta = e.place_new ? `Nay: ${e.place_new}` : '';
-  const title = d && e.person_id && e.person_id !== selfId ? linkName(headline(e), e.person_id, nameOf(e.person_id), personHref) : esc(headline(e));
+  const heading = cardTitle(e);
+  const title = d && e.person_id && e.person_id !== selfId ? linkName(headline(e), e.person_id, nameOf(e.person_id), personHref) : esc(heading);
   const edit = canEdit && !d && !e.pending ? `<button type="button" class="ib tl-edit" data-ev-edit="${esc(row.id)}" aria-label="${esc(editLbl)}" title="${esc(editLbl)}">${cic('pencil', 16)}</button>` : '';
   // reign bands and every other history row share one quiet style (grey strip), below personal and family cards
   if (e.band || e.group === 'hist') return `<li class="band${e.group === 'hist' && !e.band ? ' hist' : ''}"><div class="dt"><b>${yrCell}</b>${e.band ? '' : age}</div><div class="rail"></div>`
@@ -220,8 +226,9 @@ function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, 
   return `<li class="${d ? (e.group === 'hist' ? 'rel hist' : 'rel') : ''}"><div class="dt"><b>${yrCell}</b>${age}</div>`
     + `<div class="rail"><span class="dot"></span></div>`
     + `<div class="card">${kind}${pend}<h3>${title}</h3>`
-    + (e.description && !d ? `<p>${esc(firstLine(e.description))}${e.description.includes('\n') || e.description.length > 90 ? '…' : ''}</p>` : '')
-    + whenLine + citeLine + (meta || peopleHtml ? `<span class="pl">${[meta ? esc(meta) : '', peopleHtml].filter(Boolean).join(' · ')}</span>` : '')
+    + whenLine
+    + (e.description && !d ? `<p class="tl-desc">${esc(firstLine(e.description))}${e.description.includes('\n') || e.description.length > 90 ? '…' : ''}</p>` : '')
+    + citeLine + (meta || peopleHtml ? `<span class="pl">${[meta ? esc(meta) : '', peopleHtml].filter(Boolean).join(' · ')}</span>` : '')
     + (e.grouped && e.names && e.names.length ? `<details class="tl-why"><summary>Xem tên ›</summary><p class="sub tl-why-body">${esc(e.names.join(', '))}</p></details>` : '')
     + (!d && (e.photos || []).length ? `<div class="ev-ph">${e.photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : '')
     + `<div class="ft">${cnt}${src}${edit}</div></div></li>`;
@@ -307,7 +314,7 @@ export function storiesBodyHtml({ name, events, summary, stories, canEdit, selfI
     + `${storyTextHtml(body, { full })}`, { tag: 'section', cls: 'lifestory', attrs: `aria-label="Câu chuyện đời"` })}` : '';
   const storyCard = (s) => {
     const photos = (s.photos || []).length ? `<div class="stry-ph">${s.photos.map((u) => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : '';
-    const teller = s.created_by_hidden ? nameOf({ hidden_living: true }) : (s.created_by || '');
+    const teller = s.created_by_hidden ? nameOf({ hidden_living: true }) : actorLabel(s.created_by || '');
     const others = [s.person_id, ...(s.people || [])].filter((x, i, a) => x && x !== selfId && a.indexOf(x) === i);
     const withLine = others.length ? others.map((x) => `<a href="${esc(personHref(x))}">${esc(personName(x) || '')}</a>`).join(', ') : '';
     const by = teller || withLine ? `<p class="sub stry-by">${teller ? `${esc(STORIES_VI.told_by)} ${esc(teller)}` : ''}${teller && withLine ? ' · ' : ''}${withLine ? `${esc(STORIES_VI.with)} ${withLine}` : ''}</p>` : '';
