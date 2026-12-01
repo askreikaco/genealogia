@@ -1,55 +1,82 @@
-// Governance G1: the Honor Code pledge ("Cam kết đóng góp"). Shown before the first save of an edit or góp ý: the save
-// waits for "Tôi đồng ý". A signed-in account keeps the time on the account (POST /api/me/pledge, /api/me: pledged);
-// everyone else keeps a flag on this device, and the góp ý they send carry pledged: true (store.js suggest).
+// Governance G1: the Honor Code ("Cam kết đóng góp"). It is given when an account is created (sign-up, invite, system):
+// the server records it (accounts.pledged_at, pledge_audit), and the sign-in and invite-accept screens show consentLine(),
+// a clickwrap that links to the public commitment page (#tai-khoan/cam-ket). An older account that never agreed
+// (/api/me pledge_required) is asked once at its next sign-in (askOnce), in one sheet; "Để sau" leaves it read-only: the
+// server answers its writes with 428 { error: 'pledge_required' } (gov-routes.js pledgeGate). installGate() shows the same
+// sheet on a 428 and retries the write once when the account agrees; pledgeBanner() is the quiet row to agree later.
 import { GOV_VI as G } from './gov-vi.js';
 
-const KEY = 'gp-pledge-v1';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// The device flag (guests, editor codes, and a device that already agreed). Storage can be blocked: then the dialog returns.
-export function pledgedFlag() {
-  try { return localStorage.getItem(KEY) === '1'; } catch { return false; }
+export function consentLine() {
+  return `<p class="pledge-note sub">${esc(G.pledge_note_a)}<a class="link" href="#tai-khoan/cam-ket">${esc(G.pledge_title)}</a>${esc(G.pledge_note_b)}</p>`;
 }
 
-function askPledge() {
-  return new Promise((resolve) => {
-    const d = document.createElement('dialog'); d.className = 'dlg pledge';
-    d.innerHTML = `<div class="form-stack"><h2>${esc(G.pledge_title)}</h2>`
-      + `<ol class="pledge-list">${[1, 2, 3, 4, 5].map((i) => `<li>${esc(G[`pledge_l${i}`])}</li>`).join('')}</ol>`
-      + `<div class="row end"><button type="button" class="btn gh" data-pl-later>${esc(G.pledge_later)}</button><button type="button" class="btn" data-pl-ok>${esc(G.pledge_ok)}</button></div></div>`;
-    document.body.append(d);
-    const done = (v) => { if (d.open) d.close(); resolve(v); };
-    d.querySelector('[data-pl-ok]').onclick = () => done(true);
-    d.querySelector('[data-pl-later]').onclick = () => done(false);
-    d.addEventListener('close', () => { d.remove(); resolve(false); }); // Escape or Để sau: the save does not go on
-    d.showModal();
+// The quiet row while the account has not agreed (empty otherwise); its button opens the sheet ([data-pledge], installGate).
+export const pledgeBanner = (me) => (me?.pledge_required
+  ? `<p class="ntc" role="status" data-pledge-row>${esc(G.pledge_pending)} · <button type="button" class="linkbtn" data-pledge>${esc(G.pledge_agree)}</button></p>` : '');
+
+const native = window.fetch.bind(window);
+let asking = null; // one sheet at a time: concurrent 428s wait for the same answer
+
+// The sheet (the app's form dialog, .dlg): the consent line, "Để sau" and the primary "Đồng ý". Resolves true once the
+// server has recorded the agreement, false when the account leaves it for later (Esc or "Để sau").
+export function askPledge() {
+  if (asking) return asking;
+  asking = new Promise((resolve) => {
+    const d = document.createElement('dialog'); d.className = 'dlg';
+    d.setAttribute('aria-labelledby', 'pledge-h');
+    d.innerHTML = `<form method="dialog" class="form-stack"><h2 id="pledge-h">${esc(G.pledge_title)}</h2>${consentLine()}
+      <p class="sub">${esc(G.pledge_later_note)}</p><p class="err" hidden></p>
+      <div class="row end"><button type="button" class="btn gh" data-later>${esc(G.pledge_later)}</button><button class="btn" data-pledge-agree autofocus>${esc(G.pledge_agree)}</button></div></form>`;
+    let ok = false;
+    const done = () => { d.remove(); asking = null; resolve(ok); };
+    d.addEventListener('close', done, { once: true });
+    d.querySelector('[data-later]').addEventListener('click', () => d.close());
+    d.querySelector('.pledge-note a').addEventListener('click', () => d.close()); // reading the page: ask again later
+    d.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = d.querySelector('[data-pledge-agree]'); btn.disabled = true;
+      try {
+        const r = await native('/api/me/pledge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || G.pledge_failed);
+        ok = true; d.close();
+      } catch (err) { const m = d.querySelector('.err'); m.textContent = err.message || G.pledge_failed; m.hidden = false; btn.disabled = false; }
+    });
+    document.body.append(d); d.showModal();
+  });
+  return asking;
+}
+
+const isWrite = (input, init) => !/^(GET|HEAD)$/i.test(init?.method || (input instanceof Request ? input.method : 'GET'));
+const apiPath = (input) => { try { const u = new URL(input instanceof Request ? input.url : String(input), location.href); return u.origin === location.origin ? u.pathname : ''; } catch { return ''; } };
+
+// Installs the gate once: a write answered 428 'pledge_required' shows the sheet; agreed, the write is sent again (once) and
+// onAgreed runs; left for later, the caller gets a 428 whose error is the read-only message. [data-pledge] opens the sheet.
+export function installGate({ onAgreed = () => {} } = {}) {
+  window.fetch = async (input, init) => {
+    const write = isWrite(input, init) && apiPath(input).startsWith('/api/');
+    const again = write && input instanceof Request ? input.clone() : input;
+    const r = await native(input, init);
+    if (!write || r.status !== 428) return r;
+    const j = await r.clone().json().catch(() => ({}));
+    if (j.error !== 'pledge_required') return r;
+    if (await askPledge()) { onAgreed(); return native(again, init); }
+    return new Response(JSON.stringify({ error: G.pledge_readonly, code: 'pledge_required' }), { status: 428, headers: { 'content-type': 'application/json' } });
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-pledge]')) return;
+    askPledge().then((ok) => ok && onAgreed());
   });
 }
 
-// The server holds a write until the pledge is agreed (428, "Cần đồng ý cam kết đóng góp trước."). The person is asked once
-// (the same dialog), and the same request goes again. Returns the last response; a 428 stays when the person says no.
-export async function retryOn428(send) {
-  const r = await send();
-  if (r.status !== 428) return r;
-  if (!(await askAgain())) return r;
-  return send();
-}
-// Asks again after a 428: the device flag is set, and a signed-in account keeps the time on the server (POST /api/me/pledge).
-export async function askAgain() {
-  if (!(await askPledge())) return false;
-  try { localStorage.setItem(KEY, '1'); } catch {}
-  fetch('/api/me/pledge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
-  return true;
-}
-
-// Resolves true when the person has agreed (now or before). The caller stops its save on false.
-export async function ensurePledge() {
-  if (pledgedFlag()) return true;
-  let me = null; // the account's pledge: true / false, or null when this device has no account
-  try { me = (await (await fetch('/api/me', { cache: 'no-store' })).json()).pledged; } catch { me = null; }
-  if (me === true) { try { localStorage.setItem(KEY, '1'); } catch {} return true; }
-  if (!(await askPledge())) return false;
-  try { localStorage.setItem(KEY, '1'); } catch {}
-  if (me === false) fetch('/api/me/pledge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
-  return true;
+// At sign-in (app start with an account that has not agreed): the sheet once per account per browser session.
+const asked = new Set();
+export function askOnce(me, onAgreed = () => {}) {
+  if (!me?.pledge_required) return;
+  const key = 'gp_pledge_asked_' + (me.acct || '');
+  if (asked.has(key)) return; asked.add(key);
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch {}
+  askPledge().then((ok) => ok && onAgreed());
 }

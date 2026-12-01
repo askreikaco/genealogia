@@ -72,3 +72,6 @@ dialog.fpanel::backdrop{background:var(--c-scrim)}
 .lbar[data-stuck],.stk[data-stuck],.ptabs[data-stuck]{box-shadow:0 1px 0 var(--c-border)}
 .ptabs{position:sticky;top:var(--stack-top);z-index:var(--z-sticky);background:var(--c-bg)}
 .ptabs~*{--sticky-top:calc(var(--stack-top) + var(--tabs-h))}
+/* G1 consent notice (pledge.js): one line above a form's buttons; its link is a text button (tokens only) */
+.pledge-note{margin:var(--sp-4) 0 0}
+.pledge-note .link{background:none;border:0;padding:0;color:var(--c-accent);font:inherit;text-decoration:underline;cursor:pointer}

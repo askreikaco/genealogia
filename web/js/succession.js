@@ -8,6 +8,7 @@ import { toast, surnameTileOf, famShort, moreFold, discWire } from './ui.js';
 import { FORMS_VI } from './forms-vi.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger } from './danger.js';
 import { openClaimSheet } from './claim.js';
+import { consentLine } from './pledge.js';
 
 const deps = { render: () => {}, S: null, dialog: null, confirm: null, googleUrl: () => '/api/auth/google', hashNext: () => '', visOpts: [] };
 const mainEl = () => document.querySelector('#main');
@@ -190,6 +191,7 @@ export async function offerView(token) {
     <p>Nếu nhận, bạn là Chủ họ. Chủ họ trước thành Người quản lý và có 90 ngày để lấy lại quyền Chủ họ.</p>
     <p class="sub">Lời mời hết hạn lúc ${esc(DAYS_VN(info.expires_at))} (giờ Việt Nam).</p>
     ${signed ? '' : `<p class="succ-note">Để làm việc với tư cách Chủ họ, hãy đăng nhập bằng Google với email ${esc(info.email)}.</p><p><a class="btn ter" href="${esc(deps.googleUrl(deps.hashNext()))}">Đăng nhập bằng Google</a></p>`}
+    ${consentLine()}
     <div class="succ-step"><button type="button" class="btn" id="off-send">Gửi mã đến ${esc(info.email)}</button></div>
     <form id="off-form" class="form-stack" novalidate>
       <label class="fld">Mã gồm 6 số trong email<input name="code" class="succ-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>

@@ -36,24 +36,63 @@ async function stampReason(client, byUser, reason) {
   await client.query('update history set reason=$2 where at = now() and reason is null and by_user=$1', [byUser, r]);
 }
 
-// The signed-in account's pledge time (null when none): /api/me reports pledged true or false, or null for no account.
-async function pledgedOf(pool, all) {
-  const aid = all && all.accs && all.accs[all.a] && all.accs[all.a].aid;
-  if (!aid) return null;
-  const { rows } = await pool.query('select pledged_at from accounts where id=$1', [aid]);
-  return !!(rows[0] && rows[0].pledged_at);
+// The Honor Code (G1) is given when the account is created, or at a sign-in for an account that has none (POST /api/me/pledge,
+// note AT_SIGNIN). /api/me reports it: { pledged_at, pledged_how (from the latest audit row: signup, invite, system, backfill,
+// at sign-in), pledge_required }; pledge_required is true only for a signed-in account (with an account id) that has not agreed.
+const HOW = { signup: 'khi tạo tài khoản', invite: 'qua lời mời', system: 'do hệ thống tạo', backfill: 'trước khi có mục này' };
+const AT_SIGNIN = 'đồng ý khi đăng nhập';
+const activeAid = (all) => { const acc = all && all.accs && all.accs[all.a]; return acc && acc.k === 'g' && acc.aid ? acc.aid : null; };
+async function agreementOf(pool, all) {
+  const aid = activeAid(all);
+  if (!aid) return { pledged_at: null, pledged_how: null, pledge_required: false };
+  const { rows } = await pool.query("select a.pledged_at, (select note from pledge_audit where account_id = a.id order by at desc, id desc limit 1) as note from accounts a where a.id = $1", [aid]);
+  const r = rows[0];
+  if (!r) return { pledged_at: null, pledged_how: null, pledge_required: false };
+  if (!r.pledged_at) return { pledged_at: null, pledged_how: null, pledge_required: true };
+  const via = String(r.note || '').replace('đồng ý cam kết qua ', '');
+  return { pledged_at: new Date(r.pledged_at).toISOString(), pledged_how: r.note === AT_SIGNIN ? 'khi đăng nhập' : HOW[via] || HOW.system, pledge_required: false };
+}
+
+// The write gate (MASTER 2026-12-01): an account that has not agreed (pledged_at null) reads but does not write until it
+// agrees. Every non-GET /api/ request from such an active account gets 428 { error: 'pledge_required' }, except the routes
+// that manage the account and its sign-in (PLEDGE_FREE). Editor-code, device and guest sessions have no account: not gated.
+const PLEDGE_FREE = /^\/api\/((login|logout)$|me\/(pledge|prefs|digest)$|accounts?(\/|$)|auth\/|passkey\/|device\/(start|poll)$|notices\/read$|cal-token|ai\/connections\/[^/]+\/revoke$|invites\/peek$|test\/)/;
+function pledgeGate(pool, readSessionAll) {
+  return async (req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || !req.path.startsWith('/api/') || PLEDGE_FREE.test(req.path)) return next();
+    let aid = null;
+    try { aid = activeAid(readSessionAll(req)); } catch { aid = null; }
+    if (!aid) return next();
+    try {
+      const { rows } = await pool.query('select pledged_at from accounts where id = $1', [aid]);
+      if (rows[0] && !rows[0].pledged_at) return res.status(428).json({ error: 'pledge_required' });
+    } catch (e) { return next(e); }
+    next();
+  };
 }
 
 function mount(app, d) {
   const { pool, who, famOf, canRead, H, HttpError, readSessionAll, sameSite } = d;
   const signed = (w) => !!w.email && !w.code;
 
+  // The signed-in account agrees to the Honor Code (the sheet at sign-in, or after a 428). One transaction: pledged_at and
+  // one pledge_audit row. Already agreed: 200, nothing written.
   app.post('/api/me/pledge', sameSite, H(async (req, res) => {
-    const s = readSessionAll(req);
-    const aid = s && s.accs[s.a] && s.accs[s.a].aid;
-    if (!aid) throw new HttpError(401, 'Đăng nhập để ghi nhận cam kết.');
-    await pool.query('update accounts set pledged_at = coalesce(pledged_at, now()) where id=$1', [aid]);
-    res.json({ ok: true, pledged: true });
+    const all = readSessionAll(req); const aid = activeAid(all);
+    if (!aid) throw new HttpError(401, 'Đăng nhập để đồng ý cam kết.');
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      const { rows } = await c.query('select pledged_at from accounts where id = $1 for update', [aid]);
+      if (!rows.length) throw new HttpError(401, 'Đăng nhập để đồng ý cam kết.');
+      if (!rows[0].pledged_at) {
+        await c.query('update accounts set pledged_at = now() where id = $1', [aid]);
+        await c.query('insert into pledge_audit (account_id, note) values ($1, $2)', [aid, AT_SIGNIN]);
+      }
+      await c.query('commit');
+    } catch (e) { await c.query('rollback').catch(() => {}); throw e; } finally { c.release(); }
+    res.set('Cache-Control', 'no-store');
+    res.json({ ok: true, ...(await agreementOf(pool, all)) });
   }));
 
   // The person ids the signed-in viewer watches in this family (the profile ⋯ menu reads them).
@@ -80,4 +119,4 @@ function mount(app, d) {
   }));
 }
 
-module.exports = { mount, notifyWatchers, stampReason, pledgedOf, relationPersons };
+module.exports = { mount, notifyWatchers, stampReason, agreementOf, pledgeGate, relationPersons };

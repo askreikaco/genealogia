@@ -47,21 +47,6 @@ test.after(async () => { if (skip) return; if (close) await close(); if (pool) a
 const q = (sql, args) => pool.query(sql, args).then((r) => r.rows);
 const q1 = `?family=${FAM}`;
 
-test('pledge: kept on the account, reported by /api/me; a guest has no account (null)', { skip }, async () => {
-  const guest = await call('GET', '/api/me');
-  assert.equal(guest.json.pledged, null, 'no account on this device');
-  const before = await call('GET', '/api/me', undefined, ck[EDITOR]);
-  assert.equal(before.json.pledged, false, 'signed in, not agreed yet');
-  const r = await call('POST', '/api/me/pledge', {}, ck[EDITOR]);
-  assert.equal(r.status, 200); assert.equal(r.json.pledged, true);
-  const after = await call('GET', '/api/me', undefined, ck[EDITOR]);
-  assert.equal(after.json.pledged, true, 'the server keeps the pledge');
-  const again = await call('POST', '/api/me/pledge', {}, ck[EDITOR]);
-  assert.equal(again.status, 200, 'a second pledge keeps the first time');
-  const noAcc = await call('POST', '/api/me/pledge', {});
-  assert.equal(noAcc.status, 401, 'a guest cannot pledge on the server');
-});
-
 test('reason: an editor change keeps it in history; the history of a person shows it', { skip }, async () => {
   const r = await call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-op-' + TAG, id: LIVING, fields: { note: 'Ghi chú thử' }, reason: '  Theo sổ gia phả năm 1960  ' }] }, ck[EDITOR]);
   assert.equal(r.status, 200); assert.deepEqual(r.json.applied, ['g1-op-' + TAG]);
@@ -69,6 +54,66 @@ test('reason: an editor change keeps it in history; the history of a person show
   const row = h.json.find((x) => x.field === 'note');
   assert.ok(row, 'history row for the field');
   assert.equal(row.reason, 'Theo sổ gia phả năm 1960');
+});
+
+
+test('agreement: given with the account (signup), /api/me reports the date and how; a guest has none', { skip }, async () => {
+  const guest = await call('GET', '/api/me');
+  assert.equal(guest.json.pledged_at, null, 'no account on this device');
+  const me = await call('GET', '/api/me', undefined, ck[EDITOR]);
+  assert.ok(me.json.pledged_at, 'the account has its date');
+  assert.equal(me.json.pledged_how, 'khi tạo tài khoản', 'created by sign-up');
+});
+
+test('write gate: an account without the pledge reads but gets 428 on a write; POST /api/me/pledge records it once', { skip }, async () => {
+  const NEWCOMER = `g1.new.${TAG}@example.test`;
+  await pool.query("insert into members (email, name, role, status, family_id) values ($1,'newcomer','editor','active',$2)", [NEWCOMER, FAM]);
+  const cookie = await session(NEWCOMER);
+  const sub = 'test-' + crypto.createHash('sha256').update(NEWCOMER).digest('hex').slice(0, 20);
+  const [{ account_id: aid }] = await q("select account_id from identities where type = 'google' and provider_sub = $1", [sub]);
+  await pool.query('update accounts set pledged_at = null where id = $1', [aid]); // an account from before the pledge (no backfill)
+  const me = await call('GET', '/api/me', undefined, cookie);
+  assert.equal(me.json.pledge_required, true, '/api/me asks for it'); assert.equal(me.json.pledged_at, null);
+  const op = () => call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-gate-' + TAG, id: LIVING, fields: { job: 'Sau khi đồng ý' } }] }, cookie);
+  const blocked = await op();
+  assert.equal(blocked.status, 428, 'a write is refused'); assert.deepEqual(blocked.json, { error: 'pledge_required' });
+  assert.equal((await call('POST', `/api/persons/${DECEASED}/watch${q1}`, { on: true }, cookie)).status, 428, 'every write, not only /api/ops');
+  assert.equal((await call('GET', `/api/history/${LIVING}`, undefined, cookie)).status, 200, 'reads still work');
+  const atSignin = async () => (await q("select 1 from pledge_audit where account_id=$1 and note='đồng ý khi đăng nhập'", [aid])).length;
+  const agreed = await call('POST', '/api/me/pledge', {}, cookie);
+  assert.equal(agreed.status, 200); assert.equal(agreed.json.pledge_required, false); assert.equal(agreed.json.pledged_how, 'khi đăng nhập');
+  assert.ok((await q('select pledged_at from accounts where id=$1', [aid]))[0].pledged_at, 'pledged_at is set');
+  assert.equal(await atSignin(), 1, 'one audit row');
+  assert.equal((await call('POST', '/api/me/pledge', {}, cookie)).status, 200, 'idempotent');
+  assert.equal(await atSignin(), 1, 'a second agree adds no row');
+  const edited = await op();
+  assert.equal(edited.status, 200, 'the write goes through once agreed'); assert.deepEqual(edited.json.applied, ['g1-gate-' + TAG]);
+  const guest = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Khách không cần cờ' }, by_name: 'Khách', reason: 'Nghe kể' });
+  assert.equal(guest.status, 200, 'a guest góp ý is not gated: ' + JSON.stringify(guest.json));
+  assert.equal((await call('POST', '/api/me/pledge', {})).status, 401, 'no account, nothing to agree');
+});
+
+test('the Honor Code is recorded once at creation: the audit names how; a second sign-in does not add one', { skip }, async () => {
+  const EMAIL = `g1.audit.${TAG}@example.test`;
+  await session(EMAIL, false);
+  const sub = 'test-' + crypto.createHash('sha256').update(EMAIL).digest('hex').slice(0, 20);
+  const [{ account_id: aid }] = await q("select account_id from identities where type = 'google' and provider_sub = $1", [sub]);
+  assert.deepEqual((await q('select note from pledge_audit where account_id=$1', [aid])).map((x) => x.note), ['đồng ý cam kết qua signup']);
+  await session(EMAIL, false);
+  assert.equal((await q('select note from pledge_audit where account_id=$1', [aid])).length, 1, 'recorded once');
+});
+
+test('migration 061 records no consent for existing accounts (MASTER 2026-12-01): pledged_at stays NULL, no audit row; new accounts default to now(); a re-run changes nothing', { skip }, async () => {
+  const OLD = `g1.old.${TAG}@example.test`;
+  const { rows: [acc] } = await pool.query("insert into accounts (name, created_at, pledged_at) values ('cũ', now() - interval '400 days', null) returning id, created_at");
+  await pool.query("insert into identities (account_id, type, value_norm, verified_at, is_primary) values ($1, 'email', $2, now(), true)", [acc.id, OLD]);
+  const file = fs.readFileSync(path.join(__dirname, '..', 'migrations', '061_pledge_at_creation.sql'), 'utf8');
+  await pool.query(file); await pool.query(file);
+  const [a] = await q('select pledged_at from accounts where id=$1', [acc.id]);
+  assert.equal(a.pledged_at, null, 'no backfilled consent: the account pledges itself at its next sign-in');
+  assert.equal((await q('select 1 from pledge_audit where account_id=$1', [acc.id])).length, 0, 'no audit row written for it');
+  const { rows: [fresh] } = await pool.query("insert into accounts (name) values ('mới') returning pledged_at");
+  assert.ok(fresh.pledged_at, 'a new account gets pledged_at by default');
 });
 
 test('reason and pledge on a góp ý: stored, shown to the editors in the queue, kept when the editor approves', { skip }, async () => {
@@ -127,25 +172,6 @@ test('reason on a life event (an editor writes it at once): kept on its history 
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const rows = await q("select reason from history where person_id=$1 and by_user=$2 and reason is not null order by at desc limit 1", [DECEASED, 'editor']);
   assert.equal(rows[0] && rows[0].reason, 'Ông cháu kể lại');
-});
-
-test('pledge gate: a signed-in account writes after the pledge (428 before); a guest góp ý needs pledged: true', { skip }, async () => {
-  const NEWCOMER = `g1.new.${TAG}@example.test`;
-  await pool.query("insert into members (email, name, role, status, family_id) values ($1,'newcomer','editor','active',$2)", [NEWCOMER, FAM]);
-  const cookie = await session(NEWCOMER, false);
-  const held = await call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-428-' + TAG, id: LIVING, fields: { job: 'Thử 428' } }] }, cookie);
-  assert.equal(held.status, 428, 'an editor who has not agreed is held'); assert.equal(held.json.error, 'Cần đồng ý cam kết đóng góp trước.');
-  const guest = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Khách chưa cam kết' }, by_name: 'Khách', reason: 'Nghe kể' });
-  assert.equal(guest.status, 428); assert.equal(guest.json.error, 'Cần đồng ý cam kết đóng góp trước.');
-  const agreed = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Khách đồng ý' }, by_name: 'Khách', reason: 'Nghe kể', pledged: true });
-  assert.equal(agreed.status, 200, JSON.stringify(agreed.json));
-  const acct = await call('POST', '/api/suggest', { family: FAM, person_id: DECEASED, changes: { note: 'Tài khoản' }, by_name: 'Tài khoản', reason: 'Nghe kể', pledged: true }, cookie);
-  assert.equal(acct.status, 428, 'a signed-in sender needs pledged_at: a flag in the body does not count');
-  assert.equal((await call('POST', '/api/me/pledge', {}, cookie)).status, 200);
-  const edited = await call('POST', `/api/ops${q1}`, { family: FAM, ops: [{ op_id: 'g1-428b-' + TAG, id: LIVING, fields: { job: 'Thử sau cam kết' } }] }, cookie);
-  assert.equal(edited.status, 200, 'after the pledge the same edit goes through');
-  const after = await call('POST', '/api/suggest', { pledged: true, family: FAM, person_id: DECEASED, changes: { note: 'Tài khoản sau cam kết' }, by_name: 'Tài khoản', reason: 'Nghe kể' }, cookie);
-  assert.equal(after.status, 200, JSON.stringify(after.json));
 });
 
 test('watch notice on a relation change and on an event delete (one per person per day, the same privacy)', { skip }, async () => {

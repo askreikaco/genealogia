@@ -3,16 +3,6 @@
 'use strict';
 
 const REASON_MAX = 200;
-// The server's answer (428) to a write before the Honor Code is agreed to. The client asks, then retries.
-const PLEDGE_MSG = 'Cần đồng ý cam kết đóng góp trước.';
-
-// Why a write waits for the pledge, or null. A signed-in account keeps pledged_at (POST /api/me/pledge); a guest's góp ý
-// carries pledged: true (the device flag). accountPledged: the account's pledged_at is set.
-function pledgeBlock({ signedIn, accountPledged, guestPledged }) {
-  if (signedIn) return accountPledged ? null : PLEDGE_MSG;
-  return guestPledged === true ? null : PLEDGE_MSG;
-}
-
 // The contributor's "Lý do / nguồn": one line, trimmed, at most 200 characters; anything else is no reason.
 function reasonOf(v) {
   return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, REASON_MAX) : '';
@@ -35,4 +25,4 @@ function relationPersons(b, row) {
   return ids.filter((x) => typeof x === 'string' && x);
 }
 
-module.exports = { REASON_MAX, PLEDGE_MSG, pledgeBlock, reasonOf, watchNoticeBody, relationPersons };
+module.exports = { REASON_MAX, reasonOf, watchNoticeBody, relationPersons };

@@ -93,10 +93,12 @@ async function byEmail(db, email) {
   const { rows } = await db.query("select account_id from identities where type = 'email' and value_norm = $1 and verified_at is not null", [normEmail(email)]);
   return rows[0]?.account_id || null;
 }
-// A new account with one verified, primary email.
-async function createWithEmail(db, email, name) {
+// A new account with one verified, primary email. The Honor Code (G1) is given with the account: pledged_at has its default
+// (now()), and the audit says how: 'signup', 'invite' (a pending membership for the email) or 'system'.
+async function createWithEmail(db, email, name, via = 'signup') {
   const { rows } = await db.query('insert into accounts (name) values ($1) returning id', [String(name || '').slice(0, 120)]);
   const id = rows[0].id;
+  await db.query('insert into pledge_audit (account_id, note) values ($1, $2)', [id, 'đồng ý cam kết qua ' + via]);
   await db.query("insert into identities (account_id, type, value_norm, verified_at, is_primary) values ($1, 'email', $2, now(), true)", [id, normEmail(email)]);
   return id;
 }
@@ -113,7 +115,10 @@ async function resolveGoogle(pool, { sub, email, name }) {
     if (accountId) await c.query("update identities set value_norm = $2, last_used_at = now() where type = 'google' and provider_sub = $1", [String(sub), em]);
     else {
       accountId = await byEmail(c, em);
-      if (!accountId) { accountId = await createWithEmail(c, em, name); created = true; }
+      if (!accountId) {
+        const invited = (await c.query("select 1 from members where lower(email) = $1 and status = 'pending' limit 1", [em])).rows.length > 0;
+        accountId = await createWithEmail(c, em, name, invited ? 'invite' : 'signup'); created = true;
+      }
       await c.query("insert into identities (account_id, type, value_norm, provider_sub, verified_at, last_used_at) values ($1, 'google', $2, $3, now(), now())", [accountId, em, String(sub)]);
       linked = true;
     }

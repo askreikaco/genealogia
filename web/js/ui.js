@@ -41,7 +41,8 @@ export const setUntag = (fn) => { untag = fn; };
 // filter: false drops the Bộ lọc button (a page with no filter sheet, e.g. Tìm họ on Cây).
 export const toolbar = ({ id, ph, val = '', active = 0, quick = '', add = '', extra = '', filter = true }) => `<div class="lbar"><div class="srch"><input id="${id}" type="search" placeholder="${ph}" value="${esc(val || '')}" aria-label="${ph}" autocomplete="off"></div>${quick && isWide() ? `<div class="lq">${quick}</div>` : ''}${filter ? `<button type="button" class="fbtn" data-fp aria-label="Bộ lọc${active ? ' (' + active + ' đang bật)' : ''}" title="Bộ lọc">${cic('filter', 20)}${active ? `<span class="fbadge">${active}</span>` : ''}</button>` : ''}${add}${extra}</div>`;
 // The toolbar's "+": one icon button (DS add icon); attrs carry the page's data-* hook, label is read aloud and shown on hover.
-export const addBtn = (attrs, label) => `<button type="button" class="fbtn" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${cic('plus', 20)}</button>`;
+// None while the account is read-only (S.readOnly: not agreed to the Honor Code), as every add would be refused.
+export const addBtn = (attrs, label) => S.readOnly() ? '' : `<button type="button" class="fbtn" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${cic('plus', 20)}</button>`;
 // Tag: the one label-like element (.tag). kind 'tag' (default): a status or category label; tone gray | blue | green | purple | yellow | red, none = plain; sm = 18 px.
 // kind 'chip': a filter toggle, a button with aria-pressed (on = selected), or a link with aria-current when href is given.
 // kind 'remove': a removable filter; attrs carry its data-untag key. kind 'person': an editor's person chip; x = true adds its × (data-pchip-x).

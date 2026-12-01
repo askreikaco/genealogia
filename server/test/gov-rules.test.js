@@ -23,16 +23,7 @@ test('watch notice: the name and the details only when the watcher may see them'
   assert.ok(!hidden.includes('Lê Thị Sống'));
 });
 
-const { PLEDGE_MSG, pledgeBlock, relationPersons } = require('../gov-rules');
-
-test('pledge: a signed-in account needs its pledged_at (a flag in the body does not count); a guest needs pledged: true', () => {
-  assert.equal(PLEDGE_MSG, 'Cần đồng ý cam kết đóng góp trước.');
-  assert.equal(pledgeBlock({ signedIn: true, accountPledged: false, guestPledged: true }), PLEDGE_MSG);
-  assert.equal(pledgeBlock({ signedIn: true, accountPledged: true, guestPledged: false }), null);
-  assert.equal(pledgeBlock({ signedIn: false, accountPledged: false, guestPledged: true }), null);
-  assert.equal(pledgeBlock({ signedIn: false, accountPledged: false, guestPledged: false }), PLEDGE_MSG);
-  assert.equal(pledgeBlock({ signedIn: false, accountPledged: false, guestPledged: 'yes' }), PLEDGE_MSG, 'only a true flag');
-});
+const { relationPersons } = require('../gov-rules');
 
 test('relation watch: the people a relation joins (the stored row before an edit or remove, the request for an add)', () => {
   assert.deepEqual(relationPersons({ kind: 'parent_child', parent_id: 'P1', child_id: 'P2' }), ['P1', 'P2'], 'an add names the request people');

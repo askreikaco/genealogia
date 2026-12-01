@@ -90,7 +90,7 @@ import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
 import { GOV_VI as GOVV } from './gov-vi.js';
 import * as GG3 from './gov-g3.js'; // G3: Đã xác minh (vote sheet, badge), field locks, Thảo luận tab, mediators on Cài đặt
 import * as GG2 from './gov-g2.js'; // G2: người tin cậy, Góp ý của tôi (đóng góp được nhận), ngưỡng, Người hiệu đính // G1: Lý do / nguồn, theo dõi hồ sơ, cam kết
-import { ensurePledge } from './pledge.js';
+import { consentLine, installGate, askOnce, pledgeBanner } from './pledge.js';
 import * as WT from './watch.js';
 import { FOLLOW_VI } from './follow-vi.js';
 import { mirrorCardHtml, wireMirror } from './mirror-settings.js';
@@ -607,7 +607,7 @@ const saveOpen = () => sessionSet('gp_open', JSON.stringify([...open]));
 function treeHead({ arg = '', jump = '', chi, desk = false, mode = 'chart' }) {
   const seg = desk ? `<span class="seg"><button type="button" id="mchart" class="${mode === 'chart' ? 'on' : ''}" aria-pressed="${mode === 'chart'}">Sơ đồ</button><button type="button" id="mlist" class="${mode === 'list' ? 'on' : ''}" aria-pressed="${mode === 'list'}">Danh sách</button><button type="button" id="mfan" title="${esc(FANV.tree_option_title)}">${esc(FANV.tree_option)}</button></span>` : '';
   const branches = branchesOf(M);
-  return `${isCopy(S.curFamily()) ? '' : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}${soonBanner()}
+  return `${pledgeBanner(S.myAccount())}${isCopy(S.curFamily()) ? '' : BT.bannerHtml(S.curFamily())}${movedBannerHtml(S.familyMeta(S.curFamily()))}${followBannerHtml(S.familyMeta(S.curFamily()), { signedIn: !!S.myAccount()?.email })}${soonBanner()}
     ${toolbar({ id: 'q', ph: 'Tìm trong cây', val: jump ? '' : arg, active: chi ? 1 : 0, add: isCopy(S.curFamily()) ? '' : addBtn('data-add="list"', 'Thêm người'), extra: `${seg}${iconButton({ icon: 'more', label: 'Tùy chọn cây', attrs: 'id="tmore" aria-haspopup="menu"' })}` })}
     ${ltags(chi && M.byId.get(chi) ? [['chi', 'Chi ' + rank(M.byId.get(chi).data) + ' ' + M.byId.get(chi).data.name]] : [])}
     ${fpanel(`<label>Chi<select id="chi"><option value="">Cả họ</option>${branches.map((b) => `<option value="${b.id}" ${b.id === chi ? 'selected' : ''}>Chi ${esc(rank(b.data))} ${esc(chiName(b.data.name))}</option>`).join('')}</select></label>`)}`;
@@ -1164,7 +1164,6 @@ function evDialog({ kind, p, id = null, item = {}, title }) {
   const fail = (m) => { const e = d.querySelector('[data-evx-err]'); e.hidden = false; e.textContent = m; discOpenErr(d); };
   const save = async (changes, reason = '') => {
     try {
-      if (!(await ensurePledge())) return; // G1: the Honor Code before the first save
       const j = await evApiSave({ fam, p, kind, id, item: changes, direct, reason });
       close(); toast(j.queued ? 'Chưa gửi: sẽ lưu lên máy chủ khi có mạng' : direct ? 'Đã lưu' : member ? 'Đã gửi góp ý. Thành viên dòng họ sẽ xem và duyệt.' : PLUS_VI.toast_sent); if (direct) evInvalidate(fam, p.id); if (direct) await evLoad(fam, p.id, true).catch(() => {}); render(); return j;
     } catch (e) { fail(e.message); }
@@ -2568,7 +2567,7 @@ function loginDialog() {
    <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn">Đăng nhập</button></div>
    <div class="pk-login" hidden><button type="button" class="btn" data-pk-login>Đăng nhập bằng passkey</button><p class="sub">Đăng nhập bằng vân tay / khuôn mặt trên điện thoại, không cần mật khẩu.</p><p class="err" role="alert"></p></div>
    <p><button type="button" class="btn ter" data-elder>Cách khác</button></p>
-   <p class="gsep" hidden><a class="btn ter" href="${googleUrl(hashNext())}">Đăng nhập bằng Google</a></p>`, async (f) => { await S.login(f.get('code')); });
+   <p class="gsep" hidden><a class="btn ter" href="${googleUrl(hashNext())}">Đăng nhập bằng Google</a></p>${consentLine()}`, async (f) => { await S.login(f.get('code')); });
   elder.wireLogin(dl);
   fetch('/api/me').then((r) => r.json()).then((j) => { if (j.google) document.querySelectorAll('.gsep').forEach((e) => { e.hidden = false; }); }).catch(() => {});
 }
@@ -3439,7 +3438,6 @@ function formPage(arg) {
     fpShowErrs(form, errs);
     const bad = Object.keys(errs)[0];
     if (bad) { (form.querySelector(`[name="${bad}"]`) || form.querySelector(`[data-ov="${bad}"]`))?.focus(); return; }
-    if (!(await ensurePledge())) return; // G1: the Honor Code, once per person (pledge.js)
     const why = (f.get('reason') || '').trim();
     const vals = r.vals;
     try {
@@ -3667,8 +3665,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').the
 else UPD.check('open');
 document.addEventListener('click', (e) => { if (e.target.closest('#chkupd')) UPD.check('manual').then((r) => { if (r.ok && !r.newer) toast('Đã là bản mới nhất'); else if (!r.ok) toast('Chưa kiểm tra được. Thử lại khi có mạng.'); }); });
 // A person page on a cold device fetches that person and their relatives first (store.init focus).
+// G1: an account that has not agreed to the Honor Code is asked once at sign-in; a write answered 428 asks again (pledge.js).
+const pledgeAgreed = async () => { await S.refreshMe(); render(); };
+installGate({ onAgreed: pledgeAgreed });
 S.init({ focus: () => { const r = route(); return (r.view === 'person' || r.view === 'sua') && r.arg && r.fam !== S.ALL_FAMS ? { fam: r.fam, id: r.arg } : null; } })
   .then(() => { const r = S.lastAccountSync(); if (r?.first && r.matched) toast(`Đã đồng bộ ${r.matched} góp ý`); });
+S.subscribe(() => askOnce(S.myAccount(), pledgeAgreed)); // each store update: once /api/me says so
 
 // shell: switcher + nav toggle (W12)
 document.addEventListener('click', (e) => {

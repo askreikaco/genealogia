@@ -2,7 +2,6 @@ import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
 import { saveFedReceipt, FED_SENT_KEY } from './fed-suggest.js';
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
-import { pledgedFlag, retryOn428 } from './pledge.js'; // G1: a góp ý says whether this device has agreed to the pledge; a 428 asks once and retries
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
 // Multi-family: every person is tagged with its family (p.fam). The current family (curFam) decides what the
 // app shows; sync pulls every family the device follows (plus the ones this account belongs to), each with its own cursor.
@@ -100,7 +99,9 @@ const ADMIN = ['owner', 'admin'];
 // edit: may change people directly; admin: invites and admin-only views; review: the suggestions inbox; members: members and join requests
 const PERM = { edit: ['owner', 'admin', 'curator', 'editor'], admin: ADMIN, review: ADMIN, members: ADMIN };
 export const can = (role, action) => (PERM[action] || []).includes(role);
-export const isEditor = () => can(roleIn(curFam), 'edit');
+// G1: an account that has not agreed to the Honor Code is read-only until it does (pledge.js): no edit, no "+" (ui.addBtn).
+export const readOnly = () => !!me.pledge_required;
+export const isEditor = () => !readOnly() && can(roleIn(curFam), 'edit');
 export const isAdmin = () => can(roleIn(curFam), 'admin');
 export const isMember = () => ['owner', 'admin', 'curator', 'editor', 'member'].includes(roleIn(curFam)); // sees private fields
 export const isOwner = () => roleIn(curFam) === 'owner';
@@ -511,9 +512,10 @@ async function run() {
       const byFam = new Map();
       for (const o of ops) { const f = o.family || DEFAULT_FAM; if (!byFam.has(f)) byFam.set(f, []); byFam.get(f).push(o); }
       for (const [fam, batch] of byFam) {
-        const r = await retryOn428(() => fetch('/api/ops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: fam, ops: batch }) }));
+        const r = await fetch('/api/ops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: fam, ops: batch }) });
         if (r.status === 401) { expired(); throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các chỗ đã sửa.'); }
         if (r.status === 403) { throw new Error('Tài khoản này không còn quyền sửa. Các chỗ đã sửa chưa được gửi.'); }
+        if (r.status === 428) { throw new Error((await r.json().catch(() => ({}))).error || 'HTTP 428'); } // G1: not agreed yet (pledge.js)
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const res = await r.json();
         const done = new Set([...res.applied, ...res.rejected.map((x) => x.op_id)]);
@@ -816,7 +818,7 @@ export const redeemInvite = (token) => jfetch('/api/invites/redeem', 'POST', { t
 export async function suggest(body) {
   const fam = body.family || curFam;
   const copy = !!familyMeta(fam)?.read_only;
-  const r = await retryOn428(() => fetch(copy ? '/api/fed/suggest' : '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body, pledged: pledgedFlag() }) }));
+  const r = await fetch(copy ? '/api/fed/suggest' : '/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: curFam, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không gửi được. Thử lại sau.');
   if (!copy) return j;
@@ -901,7 +903,7 @@ async function doFlush() {
   for (const it of [...queueCache]) {
     try {
       if (it.type === 'suggest') {
-        const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: it.fam, ...it.body, pledged: pledgedFlag() }) });
+        const r = await fetch('/api/suggest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ family: it.fam, ...it.body }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'refused');
         addReceipt(j.id, j.receipt);

@@ -3,7 +3,6 @@
 // curator vote page ("Người hiệu đính"). Server: server/gov-g2.js. Copy: gov-vi.js (G2 keys, from vi.json).
 import { GOV_VI as V } from './gov-vi.js';
 import { sheet, KEEP, toast, fmtDate } from './ui.js';
-import { retryOn428 } from './pledge.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = encodeURIComponent;
@@ -11,8 +10,8 @@ const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 
 // One JSON call to this family's API; throws with the server's message.
 async function api(method, path, body, fam) {
-  const r = await retryOn428(() => fetch(`${path}${path.includes('?') ? '&' : '?'}family=${enc(fam)}`, { method, cache: 'no-store',
-    headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }));
+  const r = await fetch(`${path}${path.includes('?') ? '&' : '?'}family=${enc(fam)}`, { method, cache: 'no-store',
+    headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Không thực hiện được.');
   return j;
