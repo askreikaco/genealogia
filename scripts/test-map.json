@@ -436,6 +436,17 @@
         "test/e2e/hidden-profile-*.test.js"
       ]
     },
+    "touch-targets": {
+      "paths": [
+        "web/app.css",
+        "web/listui.css",
+        "web/tokens.css",
+        "test/e2e/touch-targets.test.js"
+      ],
+      "e2e": [
+        "test/e2e/touch-targets.test.js"
+      ]
+    },
     "text-size": {
       "paths": [
         "web/tokens.css",

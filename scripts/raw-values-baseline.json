@@ -1,10 +1,10 @@
 {
  "web/app.css": {
-  "size": 175,
+  "size": 152,
   "other": 31,
   "space": 74,
   "type": 43,
-  "radius": 9,
+  "radius": 8,
   "colour": 28,
   "shadow": 8,
   "motion": 1,
@@ -33,7 +33,7 @@
   "js-style": 1
  },
  "web/listui.css": {
-  "size": 25,
+  "size": 19,
   "space": 4,
   "other": 9,
   "radius": 2,
