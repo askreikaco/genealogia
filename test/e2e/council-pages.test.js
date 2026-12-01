@@ -87,7 +87,7 @@ test('banner on a person page while the removal is being voted on, with a link t
     });
     await h.page.waitForSelector('.council-banner');
     assert.ok((await h.page.textContent('.council-banner')).includes('Đang biểu quyết · 1/3 đã bỏ phiếu · còn 5 ngày'));
-    assert.strictEqual(await h.page.getAttribute('.council-banner a', 'href'), '#/duong/bieu-quyet');
+    assert.strictEqual(await h.page.getAttribute('.council-banner a', 'href'), '#/duong/members?tab=bieu-quyet');
     await h.shot('vote-banner-person');
   }
 });

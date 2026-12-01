@@ -433,7 +433,6 @@ select:focus,.fld select:focus{outline:2px solid var(--c-accent);outline-offset:
 :where(html:not([data-layout=phone])) .fp-death .wide{grid-column:1/-1}
 /* ---- Thêm page: grouped lists,account card,sign-out row ---- */
 .mg{margin-bottom:var(--sp-6)}
-.mg-h{font-size:var(--fs-1);font-weight:600;color:var(--c-text-2);margin:0 0 var(--sp-3)}
 .mg-acct{margin-top:var(--sp-7);display:flex;flex-direction:column;gap:var(--sp-3)}
 .acct{display:flex;align-items:center;gap:var(--sp-4)}
 .av{width:40px;height:40px;border-radius:var(--r-round);background:var(--c-accent);color:var(--c-on-color);display:flex;align-items:center;justify-content:center;font-weight:600;flex:none}
@@ -702,7 +701,6 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .factcard .fgrp>.tgen,.factcard .fgrp>.relhead{grid-column:1/-1}
 .factcard .fgrp>.relhead{margin-bottom:var(--sp-2)}
 .factcard .facts{display:grid;grid-template-columns:subgrid;grid-column:1/-1;padding:0;gap:var(--sp-3) var(--sp-6)}
-.srcl{margin:0;padding-left:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-2);font-size:var(--fs-2)}
 .evx{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-4);border:1px solid var(--c-border);border-left:3px solid var(--c-accent);background:var(--c-layer);min-width:0}
 .evx-people,.evx-src{display:flex;flex-direction:column;gap:var(--sp-2)}
 .chips{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}
@@ -716,7 +714,7 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .srow-t{margin:0;overflow-wrap:anywhere}
 .srcf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--sz-field-min)),1fr));gap:var(--sp-3)}
 .srcpick{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--c-border);border-radius:var(--r-0)}
-.srcl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3)}
+.srcl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-2)}
 .srcl-url{display:block;overflow-wrap:anywhere}
 .srcl-acts{margin-top:var(--sp-2)}
 .evx-acts{flex-wrap:wrap}

@@ -499,6 +499,20 @@
         "test/e2e/council-app.test.js"
       ]
     },
+    "admin-hub": {
+      "paths": [
+        "web/js/app.js",
+        "web/js/council.js",
+        "web/js/gov-g2.js",
+        "web/js/claim.js",
+        "web/app.css",
+        "server/decisions.js",
+        "test/e2e/admin-hub.test.js"
+      ],
+      "e2e": [
+        "test/e2e/admin-hub.test.js"
+      ]
+    },
     "danger": {
       "paths": [
         "web/js/danger.js",

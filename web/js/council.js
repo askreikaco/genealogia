@@ -94,7 +94,7 @@ export function voteCard(d, { hf } = {}) {
   let acts = '';
   if (open && d.is_voter) acts = choices;
   else if (open) acts = '<p class="sub">Bạn không nằm trong nhóm được biểu quyết.</p>';
-  const link = hf ? `<p class="vc-l"><a href="${hf('bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
+  const link = hf ? `<p class="vc-l"><a href="${hf('members?tab=bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
   return `<article class="vcard${open ? '' : ' vcard-done'}" data-decision="${d.id}" aria-label="Biểu quyết: đề nghị gỡ ${esc(d.subject_name)}">
     <h3 class="vc-h">Đề nghị gỡ ${esc(d.subject_name)} khỏi gia phả</h3>${meta}${barHtml(d)}${groupsHtml(d)}${acts}${rule}${link}</article>`;
 }
@@ -108,7 +108,7 @@ export async function openRemoval({ p, fam, onDone }) {
   const d = document.createElement('dialog');
   d.className = 'dlg dcs'; d.setAttribute('aria-labelledby', 'dcs-h');
   const pending = o.decision
-    ? `<p class="dcs-off">Đang có đề nghị gỡ người này. <a href="${famHash(fam, 'bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
+    ? `<p class="dcs-off">Đang có đề nghị gỡ người này. <a href="${famHash(fam, 'members?tab=bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
   const quickOpt = o.quick.ok ? `<section class="dcs-opt"><h3>Nhập nhầm</h3><p class="sub">Hồ sơ bạn vừa tạo trong 24 giờ, chưa có quan hệ, sự kiện hay câu chuyện. Vào Thùng rác, hoàn tác được.</p>
         <button type="button" class="btn ter" data-dcs-quick>Nhập nhầm: gỡ ngay</button></section>` : '';
   const voteOpt = `<section class="dcs-opt"><h3>Đề nghị gỡ</h3>${o.quick.ok ? `<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày. Cần 2/3 đồng ý và ít nhất ${Math.min(2, o.voters - 1)} phiếu khác ngoài bạn.</p>` : '<p class="sub">Chủ họ và Người quản lý biểu quyết trong 7 ngày: cần 2/3 đồng ý.</p>'}${pending}
@@ -146,9 +146,9 @@ export async function decisionsPage(main, { fam }) {
   const paint = async () => {
     let j;
     try { j = await api('GET', `/api/decisions?${q(fam)}`); }
-    catch (e) { main.innerHTML = `<h1>Biểu quyết</h1><p class="sub">${esc(e.message)}</p>`; return; }
+    catch (e) { main.innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
     const open = (j?.decisions || []).filter((x) => x.state === 'open'); const done = (j?.decisions || []).filter((x) => x.state !== 'open');
-    main.innerHTML = `<h1>Biểu quyết</h1>
+    main.innerHTML = `
       <p class="sub">Việc của dòng họ, do Chủ họ và Người quản lý quyết định. Mỗi đề nghị có thời hạn 7 ngày.</p>
       <h2 class="mg-h">Đang biểu quyết</h2>${open.length ? open.map((x) => voteCard(x)).join('') : '<p class="sub">Không có đề nghị nào đang mở.</p>'}
       <h2 class="mg-h">Đã kết thúc</h2>${done.length ? done.map((x) => voteCard(x)).join('') : '<p class="sub">Chưa có biểu quyết nào kết thúc.</p>'}`;
@@ -192,10 +192,10 @@ export async function decorate(view, main, { fam, hf, personId }) {
     const d = open.find((x) => x.subject_ref === personId);
     if (d && !main.querySelector('.council-banner')) main.insertAdjacentHTML('afterbegin', `<div class="ntc council-banner" role="status">
       <p class="cb-line"><b>Đang biểu quyết</b> · ${d.voted}/${d.voters} đã bỏ phiếu · còn ${days(d.days_left)}</p>
-      <p class="cb-act"><a class="cb-link" href="${hf('bieu-quyet')}">Mở Biểu quyết</a></p></div>`);
+      <p class="cb-act"><a class="cb-link" href="${hf('members?tab=bieu-quyet')}">Mở Biểu quyết</a></p></div>`);
   } else if (open.length && !main.querySelector('.tr-council')) {
     main.insertAdjacentHTML('afterbegin', `<div class="ntc tr-council" role="note"><b>${open.length} đề nghị gỡ đang biểu quyết</b>
-      <a class="btn ter sm" href="${hf('bieu-quyet')}">Mở Biểu quyết</a></div>`);
+      <a class="btn ter sm" href="${hf('members?tab=bieu-quyet')}">Mở Biểu quyết</a></div>`);
   }
 }
 

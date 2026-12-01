@@ -112,7 +112,7 @@ async function paintCurators(box, fam) {
   return j;
 }
 export async function curatorPage(main, { fam }) {
-  main.innerHTML = `<h1>${esc(V.cur_title)}</h1><p class="sub">${esc(V.cur_lead)}</p><div id="g2cur"><p class="sub pad">Đang tải…</p></div>`;
+  main.innerHTML = `<p class="sub">${esc(V.cur_lead)}</p><div id="g2cur"><p class="sub pad">Đang tải…</p></div>`;
   const box = main.querySelector('#g2cur');
   await paintCurators(box, fam).catch(() => {});
   if (!box.innerHTML) return;

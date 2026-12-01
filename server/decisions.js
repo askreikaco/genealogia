@@ -22,7 +22,7 @@ async function hist(q, personId, action, detail, by) {
 // In-app notice and mail to every active member (followers are covered by the trash notices).
 async function notifyMembers(fam, { exceptEmail = null, title, paras = [] }) {
   const { rows } = await D.pool.query(`select email from members where family_id=$1 and status='active' and email is not null and not ${SYSTEM_MEMBER_SQL}`, [fam.id]); // system accounts (.invalid) are not people: no notice, no mail
-  const url = famPath(D.publicUrl(), fam, 'bieu-quyet');
+  const url = famPath(D.publicUrl(), fam, 'members?tab=bieu-quyet');
   const to = [...new Set(rows.map((r) => String(r.email).toLowerCase()))].filter((e) => e && e !== String(exceptEmail || '').toLowerCase());
   for (const email of to) {
     await D.pool.query('insert into notices (email, family_id, kind, body) values ($1,$2,$3,$4)', [email, fam.id, 'decision', title]);

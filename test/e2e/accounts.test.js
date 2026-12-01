@@ -86,7 +86,7 @@ async function reloadedAfter(page, action) {
 }
 const headings = (page) => page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim()));
 
-test('switching account changes the role and the menu (owner sees Thành viên & quyền, member does not)', { skip }, async () => {
+test('switching account changes the role and the menu (owner sees the Thành viên & quản trị hub with the Thành viên tab, member sees it without that tab)', { skip }, async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
   try {
     const ctx = await contextWith(browser, [MEMBER, OWNER]); // owner is active
@@ -94,13 +94,18 @@ test('switching account changes the role and the menu (owner sees Thành viên &
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(base + '/#more');
     await waitForCard(page, /Chủ họ/);
-    await page.locator('main .calm', { hasText: 'Thành viên & quyền' }).waitFor();
+    await page.locator('main .calm', { hasText: 'Thành viên & quản trị' }).waitFor();
     assert.match(await page.textContent('.acct-card'), /Chủ họ/);
     await openSheet(page);
     assert.equal(await page.locator('dialog.acct-sh [data-switch]').count(), 2, 'both accounts are listed');
     await Promise.all([page.waitForEvent('load'), page.click(`dialog.acct-sh [data-switch][data-email="${MEMBER}"]`)]);
     await waitForCard(page, /Thành viên/);
-    assert.equal(await page.locator('main .calm', { hasText: 'Thành viên & quyền' }).count(), 0, 'member does not see Thành viên & quyền');
+    assert.equal(await page.locator('main .calm', { hasText: 'Thành viên & quản trị' }).count(), 1, 'member sees the hub (Biểu quyết, Hiệu đính, Nhận quản lý)');
+    await page.goto(base + '/#/duong/members?tab=thanh-vien');
+    await page.waitForSelector('nav.ptabs');
+    assert.equal(await page.locator('nav.ptabs a.ptab', { hasText: 'Thành viên' }).count(), 0, 'member has no Thành viên tab');
+    await page.goto(base + '/#more');
+    await waitForCard(page, /Thành viên/);
     assert.match(await page.textContent('.acct-card'), /Thành viên/);
     assert.deepEqual(errors, []);
     await ctx.close();

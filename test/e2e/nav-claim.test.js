@@ -55,29 +55,31 @@ async function open(browser, { width = 390, role = 'member', signedIn = true, ha
   return { page, ctx, errors };
 }
 
-test('Thêm: the Nhận quản lý cây row is in the Dòng họ group for a signed-in user and opens the claim page', { skip }, async (t) => {
+test('Thêm: the Thành viên & quản trị row (hub) is in the Dòng họ group for a signed-in user; its Nhận quản lý tab opens the claim page', { skip }, async (t) => {
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const { page, ctx, errors } = await open(browser, { hash: '/duong/more' });
   t.after(() => ctx.close());
-  const row = page.locator('a[href="#nhan-quan-ly"]');
-  assert.strictEqual(await row.count(), 1, 'one entry on Thêm');
+  const row = page.locator('#main a.calm', { hasText: 'Thành viên & quản trị' });
+  assert.strictEqual(await row.count(), 1, 'one hub row on Thêm (no separate claim row)');
+  assert.strictEqual(await page.locator('#main a.calm', { hasText: 'Nhận quản lý cây' }).count(), 0, 'no Nhận quản lý cây row');
   const group = await row.evaluate((a) => a.closest('section.mg')?.querySelector('.mg-h')?.textContent);
   assert.strictEqual(group, 'Dòng họ', 'in the Dòng họ group');
   await row.scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'nav-claim.png') });
   await row.click();
+  await page.locator('nav.ptabs a.ptab', { hasText: 'Nhận quản lý' }).click();
   await page.waitForFunction(() => /Chỉ gỡ đơn vi phạm pháp luật/.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 8000 });
-  assert.match(page.url(), /#nhan-quan-ly$/, 'opens the claim page');
+  assert.match(page.url(), /members\?tab=nhan-quan-ly$/, 'opens the claim tab of the hub');
   assert.deepStrictEqual(errors, [], 'no page errors');
 });
 
-test('signed out: no Nhận quản lý cây row on Thêm', { skip }, async (t) => {
+test('signed out: no Thành viên & quản trị row on Thêm', { skip }, async (t) => {
   const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const { page, ctx } = await open(browser, { signedIn: false, hash: '/duong/more' });
   t.after(() => ctx.close());
-  assert.strictEqual(await page.locator('a[href="#nhan-quan-ly"]').count(), 0);
+  assert.strictEqual(await page.locator('#main a.calm', { hasText: 'Thành viên & quản trị' }).count(), 0);
 });
 
 test('side nav (wide): the entry sits in the second group for signed-in users', { skip }, async (t) => {
@@ -85,6 +87,6 @@ test('side nav (wide): the entry sits in the second group for signed-in users', 
   t.after(() => browser.close());
   const { page, ctx } = await open(browser, { width: 1024, hash: '/duong/tree' });
   t.after(() => ctx.close());
-  const link = page.locator('#nav a.sn-link[href="#nhan-quan-ly"]');
+  const link = page.locator('#nav a.sn-link[href*="members?tab=nhan-quan-ly"]');
   assert.strictEqual(await link.count(), 1, 'side nav entry');
 });

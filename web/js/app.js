@@ -238,7 +238,7 @@ const BASE_TITLE = document.title; // the document title on every page but a sin
 const NAV = [
   ['list', 'Tìm / Danh sách', 'Tìm', 'search', 'Xem'], ['tree', 'Cây gia phả', 'Cây', 'tree', 'Xem'], ['lich', 'Lịch', 'Lịch', 'gio', 'Xem'],
   ['book', 'Sách gia phả', 'Sách', 'book', 'Xem'], ['map', 'Bản đồ', 'Bản đồ', 'map', 'Xem'], ['stats', 'Thống kê', 'Thống kê', 'chart', 'Xem'],
-  ['gop-y', 'Góp ý', 'Góp ý', 'note', 'Dữ liệu'], ['members', 'Thành viên & quyền', 'Thành viên', 'user', 'Dữ liệu'], ['nhan-quan-ly', 'Nhận quản lý cây', 'Nhận cây', 'tree', 'Dữ liệu'], ['verify', 'Cần bổ sung', 'Bổ sung', 'flag', 'Dữ liệu'], ['export', 'Tải về', 'Tải về', 'dl', 'Dữ liệu'], ['settings', 'Cài đặt', 'Cài đặt', 'gear', 'Dữ liệu'],
+  ['gop-y', 'Góp ý', 'Góp ý', 'note', 'Dữ liệu'], ['members', 'Thành viên & quản trị', 'Thành viên', 'user', 'Dữ liệu'], ['nhan-quan-ly', 'Nhận quản lý cây', 'Nhận cây', 'tree', 'Dữ liệu'], ['verify', 'Cần bổ sung', 'Bổ sung', 'flag', 'Dữ liệu'], ['export', 'Tải về', 'Tải về', 'dl', 'Dữ liệu'], ['settings', 'Cài đặt', 'Cài đặt', 'gear', 'Dữ liệu'],
 ];
 const MOBILE_TABS = ['list', 'tree', 'lich', 'book', 'more'];
 // Suggestions waiting for an editor (badge on Duyệt đóng góp). Refreshed by render(), throttled.
@@ -290,7 +290,7 @@ function chrome() {
   const tl = railPref() ? 'Mở rộng menu' : 'Thu gọn menu';
   const nav = $('#nav'); nav.className = isWide() ? 'side' : 'tabs';
   nav.innerHTML = isWide() ? `<div class="sn-items">${NAV_GROUPS.map((grp) => grp.filter((k) => (k !== 'members' || canAdminHere()) && (k !== 'nhan-quan-ly' || S.signedIn())).map((k) => { const n = NAV.find((x) => x[0] === k);
-      return `<a href="${hf(`${k}`)}" class="sn-link${cur === k ? ' on' : ''}" ${cur === k ? 'aria-current="page"' : ''} title="${n[1]}">${cic(NAV_CI[k])}<span class="sn-tx">${n[1]}</span>${(k === 'review' || k === 'gop-y') && sugCount ? ` <b class="badge">${sugCount}</b>` : ''}${k === 'lich' && lichN ? ` <b class="badge">${lichN}</b>` : ''}${k === 'members' && joinCount ? ` <b class="badge">${joinCount}</b>` : ''}</a>`; }).join('')).join('<hr class="sn-div">')}</div>
+      return `<a href="${k === 'nhan-quan-ly' && !S.isAll() ? hf('members?tab=nhan-quan-ly') : hf(`${k}`)}" class="sn-link${cur === k ? ' on' : ''}" ${cur === k ? 'aria-current="page"' : ''} title="${n[1]}">${cic(NAV_CI[k])}<span class="sn-tx">${n[1]}</span>${(k === 'review' || k === 'gop-y') && sugCount ? ` <b class="badge">${sugCount}</b>` : ''}${k === 'lich' && lichN ? ` <b class="badge">${lichN}</b>` : ''}${k === 'members' && joinCount ? ` <b class="badge">${joinCount}</b>` : ''}</a>`; }).join('')).join('<hr class="sn-div">')}</div>
     <div class="sn-foot"><button type="button" class="sn-toggle" data-acct="${S.signedIn() ? 'sheet' : 'in'}" title="${S.signedIn() ? 'Tài khoản' : 'Đăng nhập'}">${cic('user')}<span class="sn-tx">${S.signedIn() ? esc(accName()) + ' · Tài khoản' : 'Đăng nhập'}</span></button><button type="button" class="sn-toggle" id="sntoggle" aria-controls="nav" aria-label="${tl}" aria-expanded="${!railPref()}">${cic(railPref() ? 'chevR' : 'chevL')}<span class="sn-tx">${tl}</span></button></div>` : MOBILE_TABS.map((k) => { if (k === 'more') { const on = ['map', 'stats', 'gop-y', 'mine', 'review', 'members', 'join', 'verify', 'export', 'more'].includes(navLevel().tab); return `<a href="${hf(`more`)}" class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${cic('more', 20)}<span>Thêm</span></a>`; }
     const n = NAV.find((x) => x[0] === k); return `<a href="${hf(`${k}`)}" class="${navLevel().tab === k ? 'on' : ''}" ${navLevel().tab === k ? 'aria-current="page"' : ''}>${cic(NAV_CI[k], 20)}<span>${n[2]}</span>${k === 'lich' && lichN ? ` <b class="badge">${lichN}</b>` : ''}</a>`; }).join('');
   const root = navLevel(route()).root;
@@ -346,7 +346,7 @@ function navLevel(r = route()) {
   if (view === 'them') { const pid = formSt?.prefill?.parent; return { root: false, parent: pid ? hf(`person/${pid}`) : hf('list'), tab: 'list' }; }
   if (view === 'cai-dat-dong-ho' || view === 'cach-goi') return { root: false, parent: hf('settings'), tab: 'more' };
   if (view === 'nguoi-ke-nhiem') return { root: false, parent: hf('cai-dat-dong-ho'), tab: 'more' };
-  if (view === 'vai-tro') return { root: false, parent: hf('members'), tab: 'more' };
+  if (view === 'vai-tro') return { root: false, parent: hf('members?tab=thanh-vien'), tab: 'more' };
   if (view === 'doi-chi') return { root: false, parent: hf('stats'), tab: 'more' };
   if (view === 'tai-khoan' && arg) return { root: false, parent: '#tai-khoan', tab: 'more' }; // Tài khoản subpages back to the page
   if (view === 'dang-nhap-2fa') return { root: false, parent: '#tree', tab: 'tree' }; // sign-in step 2 (twostep.js)
@@ -447,10 +447,13 @@ function render() {
   mounted = null;
   if (view === 'tim-dong-ho') { location.replace('#/' + S.ALL_FAMS + '/tree'); return; } // old find-page link: the all-families tree
   if (view === 'mine' || view === 'review') { location.replace(gopyHref(view === 'review' && canAdminHere() ? 'review' : 'mine', route().qs.get('r') || '')); return; } // old Góp ý addresses: the tab
+  // Old addresses of the hub's tabs: forwarded (no history entry), like the old Góp ý addresses above.
+  if (view === 'bieu-quyet' || view === 'nguoi-hieu-dinh') { location.replace(S.famHash(fam, `members?tab=${view === 'bieu-quyet' ? 'bieu-quyet' : 'hieu-dinh'}`)); return; }
+  if (view === 'nhan-quan-ly' && !S.isAll()) { location.replace(S.famHash(fam, 'members?tab=nhan-quan-ly')); return; } // with a family on screen: its tab; "Tất cả" keeps the page
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -1920,10 +1923,28 @@ function claimText(m) {
   if (m.relation && m.rel_person_id) return `${{ spouse_of: 'Vợ-chồng của', child_of: 'Con của', grandchild_of: 'Cháu của' }[m.relation]} <a class="plink" href="${rowHref(m.fam, `person/${esc(m.rel_person_id)}`)}">${esc(m.rel_name || '')}</a>`;
   return 'Chưa có trong gia phả';
 }
-function members() {
-  if (!canAdminHere()) { main.innerHTML = `<h1>Thành viên &amp; quyền</h1><p class="sub">${S.isAll() ? 'Bạn chưa có quyền quản lý dòng họ nào.' : 'Chỉ Chủ họ và Người quản lý xem được trang này.'}</p>`; return; }
+// Thành viên & quản trị: one hub (#/<fam>/members?tab=…). Each tab draws its page into the hub body; the top bar carries the title.
+function hubTabs() {
+  return [
+    ['thanh-vien', 'Thành viên', canAdminHere(), (b) => members(b)],
+    ['bieu-quyet', 'Biểu quyết', S.isMember() && !S.isAll(), (b) => CN.decisionsPage(b, { fam: S.curFamily() })],
+    ['hieu-dinh', 'Hiệu đính', S.isMember() && !S.isAll(), (b) => GG2.curatorPage(b, { fam: S.curFamily() })],
+    ['nhan-quan-ly', 'Nhận quản lý', S.signedIn(), (b) => CLM.reviewPage(b)],
+  ].filter((t) => t[2]);
+}
+function membersHub() {
+  const shown = hubTabs();
+  if (!shown.length) { main.innerHTML = '<p class="sub">Chỉ Chủ họ và Người quản lý xem được trang này.</p>'; return; }
+  const want = route().qs.get('tab');
+  const tab = shown.find((t) => t[0] === want) || shown[0];
+  if (want !== tab[0]) { location.replace(hf(`members?tab=${tab[0]}`)); return; } // no tab, or one this viewer may not see: the first visible one
+  main.innerHTML = `<nav class="ptabs" role="tablist" aria-label="Thành viên & quản trị">${shown.map(([k, l]) => `<a class="ptab${k === tab[0] ? ' on' : ''}" role="tab" aria-selected="${k === tab[0]}" href="${hf(`members?tab=${k}`)}">${l}</a>`).join('')}</nav><div id="hubbody"></div>`;
+  tab[3](main.querySelector('#hubbody'));
+}
+function members(host = main) {
+  if (!canAdminHere()) { host.innerHTML = `<p class="sub">${S.isAll() ? 'Bạn chưa có quyền quản lý dòng họ nào.' : 'Chỉ Chủ họ và Người quản lý xem được trang này.'}</p>`; return; }
   const n = ROLE_DESC.length;
-  main.innerHTML = `<h1>Thành viên &amp; quyền</h1>
+  host.innerHTML = `
     ${toolbar({ id: 'mq2', ph: 'Tìm theo tên hoặc email', val: mst.q, active: (mst.role ? 1 : 0) + (mst.fam ? 1 : 0), extra: `<button type="button" class="fbtn" id="minv" aria-label="Mời thành viên" title="Mời thành viên">${icon('invite')}</button>` })}
     ${fpanel(`${multiHere() ? `<label>Dòng họ${famSelect('mfamp2', mst.fam, famsHere())}</label>` : ''}<fieldset class="fset"><legend>Vai trò</legend>${[['', 'Tất cả'], ...ROLE_DESC.slice(0, n - 1)].map(([v, l]) => `<label class="radio"><input type="radio" name="mrole" value="${v}" ${mst.role === v ? 'checked' : ''}> ${ROLE_LBL[v] || l}</label>`).join('')}</fieldset>`)}
     ${mst.fam && multiHere() ? ltags([['fam', 'Dòng họ: ' + S.familyLabel(mst.fam)]]) : ''}
@@ -2284,7 +2305,9 @@ function more() {
   const grp = (title, rows) => (rows.filter(Boolean).length ? section(title, `<div class="mg-g">${rows.filter(Boolean).join('')}</div>`) : '');
   const view = grp('Xem', [row('map', 'Bản đồ'), row('stats', 'Thống kê'), row('verify', 'Cần bổ sung'), calmRow({ href: hf('consistency'), icon: tile(icon('info')), title: CSV.more_link, subtitle: CSV.more_sub, dense: true }), S.isMember() && !S.isAll() ? calmRow({ href: hf('consistency') + '?v=bo-sung', icon: tile(icon('flag')), title: NEEDS_VI.menu_needs, subtitle: NEEDS_VI.menu_needs_sub, dense: true }) : '', row('export', 'Tải về')]);
   const joinRow = signed && !S.isMember() ? calmRow({ href: hf('join'), icon: tile(icon('user')), title: acct.status === 'pending' ? 'Yêu cầu tham gia đang chờ duyệt' : 'Tham gia dòng họ', dense: true }) : '';
-  const fam = grp('Dòng họ', [calmRow({ href: `#/${S.ALL_FAMS}/tree`, icon: tile(icon('search')), title: 'Tìm / lập dòng họ', dense: true }), S.isEditor() && !S.isAll() ? calmRow({ attrs: 'data-contact-import-fam', icon: tile(icon('user')), title: 'Nhập danh bạ', subtitle: 'vCard (.vcf) hoặc CSV, khớp với người trong họ', dense: true }) : '', row('gop-y', 'Góp ý', canAdminHere() ? bdg(sugCount) : ''), canAdminHere() ? row('members', 'Thành viên & quyền', bdg(joinCount)) : '', joinRow, signed ? row('nhan-quan-ly', 'Nhận quản lý cây', '', 'tree') : '', S.isMember() && !S.isAll() ? row('bieu-quyet', 'Biểu quyết', '', 'user') : '', S.isMember() && !S.isAll() ? row('nguoi-hieu-dinh', GOVV.cur_nav, '', 'user') : '', S.isMember() && !S.isAll() ? row('nguon-tai-lieu', 'Nguồn tài liệu', '', 'note') : '', S.isEditor() && !S.isAll() ? row('thung-rac', 'Thùng rác', '<span data-trash-badge></span>', 'trash') : '']);
+  const hub = hubTabs().length ? calmRow({ href: hf('members'), icon: tile(icon('user')), title: 'Thành viên & quản trị', subtitle: 'Thành viên, biểu quyết, hiệu đính, nhận quản lý', badge: canAdminHere() ? bdg(joinCount) : '', dense: true }) : '';
+  const fam = grp('Dòng họ', [calmRow({ href: `#/${S.ALL_FAMS}/tree`, icon: tile(icon('search')), title: 'Tìm / lập dòng họ', dense: true }), hub, joinRow]);
+  const data = grp('Dữ liệu', [row('gop-y', 'Góp ý', canAdminHere() ? bdg(sugCount) : ''), S.isMember() && !S.isAll() ? row('nguon-tai-lieu', 'Nguồn tài liệu', '', 'book') : '', S.isEditor() && !S.isAll() ? calmRow({ attrs: 'data-contact-import-fam', icon: tile(icon('user')), title: 'Nhập danh bạ', subtitle: 'vCard (.vcf) hoặc CSV, khớp với người trong họ', dense: true }) : '', S.isEditor() && !S.isAll() ? row('thung-rac', 'Thùng rác', '<span data-trash-badge></span>', 'trash') : '']);
   // Ứng dụng: settings and the build in use; the check asks the server now (same unsaved-changes guard as the notice)
   const verRow = calmRow({ attrs: 'id="chkupd"', icon: tile(icon('info')), title: 'Phiên bản', subtitle: buildLabel(BUILD), trailing: '<span class="mo-act">Kiểm tra cập nhật</span>', dense: true });
   const app = grp('Ứng dụng', [row('settings', 'Cài đặt'), verRow]);
@@ -2302,7 +2325,7 @@ function more() {
   const manage = signed && act?.kind === 'google' ? `<div class="mg-g acct-manage">${calmRow({ href: hf('tai-khoan'), icon: tile(icon('user')), title: 'Quản lý tài khoản', subtitle: 'Email, cách đăng nhập, thiết bị', dense: true })}</div>` : '';
   // Signed out: Đăng nhập is the first row (the account card at the bottom keeps its own button)
   const signInRow = signed ? '' : section('', `<div class="mg-g">${calmRow({ attrs: 'data-acct="in"', icon: tile(icon('user')), title: 'Đăng nhập', subtitle: 'Để sửa và xem thông tin riêng tư', dense: true })}</div>`);
-  main.innerHTML = `<h1>Thêm</h1>${signInRow}${view}${fam}${app}<section class="mg mg-who">${acctBlock}${manage}</section>${out}`;
+  main.innerHTML = `<h1>Thêm</h1>${signInRow}${view}${fam}${data}${app}<section class="mg mg-who">${acctBlock}${manage}</section>${out}`;
 }
 // Book inside the app shell (header, side nav, bottom nav); print/PDF from its own toolbar prints only the book.
 // The version of the family's data the book was loaded with: when a sync brings changes after that, a bar at the top offers a
@@ -3911,7 +3934,7 @@ function famSettings() {
     ${LV.livingFamilyCard(f, admin)}
     ${admin ? section('Sao lưu', mirrorCardHtml(f, admin), { variant: 'card' }) : ''}`,
     'thanh-vien': `${admin
-      ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.id) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: S.famHash(f.id, 'members'), title: 'Thành viên & quyền', dense: true })}`, { variant: 'card' })
+      ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.id) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: S.famHash(f.id, 'members'), title: 'Thành viên & quản trị', dense: true })}`, { variant: 'card' })
       : section('Thành viên', '<p class="sub">Chỉ Chủ họ và Người quản lý xem được danh sách thành viên.</p>', { variant: 'card' })}
     ${NW.postersCard(S.isOwner())}
     ${section('Theo dõi', `

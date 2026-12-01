@@ -117,8 +117,9 @@ async function flow(scheme, target) {
     await shot(o.page, `vote-banner-person-${scheme}.png`);
     // 3. Thêm › Dòng họ › Biểu quyết: the owner votes Đồng ý
     await o.page.goto(`${base}/#/${SLUG}/more`);
-    await o.page.waitForSelector('[href$="/bieu-quyet"]', { timeout: 20000 });
-    await o.page.click('[href$="/bieu-quyet"]');
+    await o.page.waitForSelector('a.calm:has-text("Thành viên & quản trị")', { timeout: 20000 });
+    await o.page.click('a.calm:has-text("Thành viên & quản trị")');
+    await o.page.click('nav.ptabs a.ptab:has-text("Biểu quyết")');
     await o.page.waitForSelector(`[data-dec-yes="${id}"]`, { timeout: 15000 });
     await o.page.click(`[data-dec-yes="${id}"]`);
     await o.page.waitForFunction(() => document.body.textContent.includes('Đã ghi phiếu đồng ý'), null, { timeout: 15000 });
@@ -143,12 +144,15 @@ test('Gỡ khỏi gia phả → Đề nghị gỡ → the banner → Biểu quy�
   await flow('dark', T2);
 });
 
-test('Thêm › Dòng họ shows Biểu quyết to a member', { skip }, async () => {
+test('Thêm › Dòng họ shows the hub, and its Biểu quyết tab, to a member', { skip }, async () => {
   const o = await pageAs(OWNER, 'light');
   try {
     await o.page.goto(`${base}/#/${SLUG}/more`);
-    await o.page.waitForSelector('[href$="/bieu-quyet"]', { timeout: 20000 });
-    assert.ok((await o.page.textContent('body')).includes('Dòng họ'));
+    await o.page.waitForSelector('a.calm:has-text("Thành viên & quản trị")', { timeout: 20000 });
+    await o.page.click('a.calm:has-text("Thành viên & quản trị")');
+    await o.page.click('nav.ptabs a.ptab:has-text("Biểu quyết")');
+    await o.page.waitForFunction(() => /Biểu quyết/.test(document.querySelector('nav.ptabs a.ptab.on')?.textContent || ''), null, { timeout: 20000 });
+    assert.match(await o.page.locator('nav.ptabs a.ptab.on').textContent(), /Biểu quyết/, 'the Biểu quyết tab is open');
   } finally { await o.ctx.close(); }
 });
 

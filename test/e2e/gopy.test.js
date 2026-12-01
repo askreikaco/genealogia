@@ -102,10 +102,12 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
       await shot(page, `gopy-mine-390-${scheme}.png`);
       await page.goto(base + '/#/duong/more');
       await page.waitForSelector('.mg-g');
-      assert.deepStrictEqual(await page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim())), ['Xem', 'Dòng họ', 'Ứng dụng'], 'groups by intent');
+      assert.deepStrictEqual(await page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim())), ['Xem', 'Dòng họ', 'Dữ liệu', 'Ứng dụng'], 'groups by intent');
       const fr = await famRows(page);
-      // Dòng họ order for an admin (editor): Tìm / lập, Nhập danh bạ (contacts import, editors only), Góp ý with count, Thành viên, ...
-      assert.ok(/Tìm \/ lập dòng họ/.test(fr[0]) && /Nhập danh bạ/.test(fr[1]) && /Góp ý/.test(fr[2]) && /4/.test(fr[2]) && fr.some((t) => /Thành viên & quyền/.test(t)), 'Dòng họ: Tìm / lập dòng họ first, Nhập danh bạ for editors, then Góp ý with count, Thành viên for admins');
+      // Dòng họ for an admin: Tìm / lập dòng họ, then the one hub row. Dữ liệu: Góp ý with count, Nguồn tài liệu, Nhập danh bạ, Thùng rác.
+      assert.ok(/Tìm \/ lập dòng họ/.test(fr[0]) && /Thành viên & quản trị/.test(fr[1]), 'Dòng họ: Tìm / lập dòng họ, then the Thành viên & quản trị hub');
+      const dt = await page.locator('#main section.mg', { has: page.locator('.mg-h', { hasText: 'Dữ liệu' }) }).locator('.calm').allTextContents();
+      assert.ok(/Góp ý/.test(dt[0]) && /4/.test(dt[0]) && /Nguồn tài liệu/.test(dt[1]) && /Nhập danh bạ/.test(dt[2]) && /Thùng rác/.test(dt[3]), 'Dữ liệu: Góp ý with count, Nguồn tài liệu, Nhập danh bạ, Thùng rác');
       assert.ok(!(await page.locator('main .calm').allTextContents()).some((t) => /Duyệt đóng góp|Góp ý của tôi/.test(t)), 'old rows gone');
       await shot(page, `gopy-more-390-${scheme}.png`);
       assert.deepStrictEqual(errors, []);
@@ -169,7 +171,8 @@ test('member: only Của tôi, no tabs; old #review link goes to #mine; Thêm D�
       if (hash === 'mine') {
         await page.goto(base + '/#/duong/more'); await page.waitForSelector('.mg-g');
         const fr = await famRows(page);
-        assert.ok(/Tìm \/ lập dòng họ/.test(fr[0]) && /Góp ý/.test(fr[1]) && !fr.some((t) => /Thành viên & quyền/.test(t)), 'member: Tìm / lập dòng họ, then Góp ý, no Thành viên');
+        assert.ok(/Tìm \/ lập dòng họ/.test(fr[0]) && /Thành viên & quản trị/.test(fr[1]), 'member: Tìm / lập dòng họ, then the hub (no Thành viên tab for a member)');
+        assert.ok(/Góp ý/.test((await page.locator('#main section.mg', { has: page.locator('.mg-h', { hasText: 'Dữ liệu' }) }).locator('.calm').allTextContents())[0]), 'member: Góp ý is first in Dữ liệu');
         await shot(page, 'gopy-more-member-390-light.png');
       }
       assert.deepStrictEqual(errors, []);

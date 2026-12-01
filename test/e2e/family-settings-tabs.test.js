@@ -156,7 +156,7 @@ test('admin: the members tab counts active members by role; pending is shown apa
     assert.match(t, /Chủ họ\s*1/);
     assert.match(t, /Người quản lý\s*1/);
     assert.match(t, /Thành viên\s*1/);
-    assert.equal(await s.page.locator('a.calm[href="#/t/0123abcd1234/members"]').count(), 1, 'one link to Thành viên & quyền');
+    assert.equal(await s.page.locator('a.calm[href="#/t/0123abcd1234/members"]').count(), 1, 'one link to Thành viên & quản trị');
     assert.deepStrictEqual(s.errors, []);
     await s.ctx.close();
   } finally { await b.close(); }

@@ -457,9 +457,9 @@ const linkCard = (l) => `<article class="cl-card" data-link="${l.id}">
 export async function reviewPage(main) {
   let j;
   try { j = await api('GET', '/api/app/claims'); }
-  catch (e) { main.innerHTML = `<h1>${esc(V.mod_title)}</h1><p class="sub">${esc(e.message)}</p>`; return; }
+  catch (e) { main.innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
   const open = j.claims.filter((c) => c.status !== 'removed' && c.status !== 'withdrawn' && c.status !== 'rejected'); const done = j.claims.filter((c) => !open.includes(c));
-  main.innerHTML = `<h1>${esc(V.mod_title)}</h1>
+  main.innerHTML = `
     <p class="sub">${esc(V.mod_intro)}</p>
     <h2 class="mg-h">${esc(V.mod_open)}</h2>${open.length ? open.map(claimCard).join('') : `<p class="sub">${esc(V.mod_none)}</p>`}
     <h2 class="mg-h">${esc(V.mod_links)}</h2>${j.links.length ? j.links.map(linkCard).join('') : `<p class="sub">${esc(V.mod_links_none)}</p>`}

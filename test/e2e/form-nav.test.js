@@ -36,12 +36,12 @@ test('Thêm: groups, account card at the bottom, Đăng xuất is its own row wi
   try {
     const s = await open(browser, { role: 'editor', path: '#more' });
     const heads = await s.page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim()));
-    assert.deepEqual(heads, ['Xem', 'Dòng họ', 'Ứng dụng'], 'editor: Xem, Dòng họ, Ứng dụng');
-    assert.equal(await s.page.locator('main .calm', { hasText: 'Thành viên & quyền' }).count(), 0, 'editor sees no Thành viên');
+    assert.deepEqual(heads, ['Xem', 'Dòng họ', 'Dữ liệu', 'Ứng dụng'], 'editor: Xem, Dòng họ, Dữ liệu, Ứng dụng');
+    assert.equal(await s.page.locator('main .calm', { hasText: 'Thành viên & quản trị' }).count(), 1, 'editor sees the hub (its Nhận quản lý tab only)');
     assert.ok(await s.page.locator('main #logout svg path').count() > 0);
     const adm = await open(browser, { role: 'admin', path: '#more' });
-    assert.deepEqual(await adm.page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim())), ['Xem', 'Dòng họ', 'Ứng dụng'], 'admin: same groups');
-    assert.equal(await adm.page.locator('main .calm', { hasText: 'Thành viên & quyền' }).count(), 1, 'admin sees Thành viên in Dòng họ');
+    assert.deepEqual(await adm.page.$$eval('.mg-h', (els) => els.map((e) => e.textContent.trim())), ['Xem', 'Dòng họ', 'Dữ liệu', 'Ứng dụng'], 'admin: same groups');
+    assert.equal(await adm.page.locator('main .calm', { hasText: 'Thành viên & quản trị' }).count(), 1, 'admin sees the hub in Dòng họ');
     await adm.ctx.close();
     await s.ctx.close();
     const g = await open(browser, { role: 'guest', path: '#more' });
