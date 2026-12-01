@@ -10,8 +10,9 @@ const rules = () => rulesMod || (rulesMod = import(pathToFileURL(path.join(__dir
 let copyMod = null; // the Vietnamese copy (web/js/gallery-vi.js), the GAL_VI object
 const copy = () => copyMod || (copyMod = import(pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'gallery-vi.js')).href).then((m) => m.GAL_VI));
 
-const COLS = 'id, family_id, person_id, url, caption, year, is_profile, position, created_by, created_at, updated_at';
-const out = (r) => ({ id: r.id, url: r.url, caption: r.caption || '', year: r.year == null ? null : Number(r.year), is_profile: !!r.is_profile });
+const COLS = 'id, family_id, person_id, url, caption, year, is_profile, position, source_url, created_by, created_at, updated_at';
+// source_url is the photo's credit link (set by the reference seed, read-only here): the editor never changes it.
+const out = (r) => ({ id: r.id, url: r.url, caption: r.caption || '', year: r.year == null ? null : Number(r.year), is_profile: !!r.is_profile, source_url: r.source_url || '' });
 
 async function listPhotos(pool, famId, personId) {
   const { rows } = await pool.query(`select ${COLS} from person_photos where family_id=$1 and person_id=$2 order by position, created_at, id`, [famId, personId]);

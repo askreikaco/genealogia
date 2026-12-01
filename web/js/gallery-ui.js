@@ -73,6 +73,7 @@ function openViewer(ctx, loaded, start) {
   const draw = () => {
     const x = cur();
     v.innerHTML = `<figure class="gal-fig"><img class="gal-big" src="${esc(x.url)}" alt="${esc(x.caption)}"><figcaption class="sub">${esc([x.caption, x.year].filter((s) => s !== '' && s !== null).join(' · '))}</figcaption></figure>`
+      + (/^https:\/\//.test(x.source_url || '') ? `<p class="sub"><a href="${esc(x.source_url)}" target="_blank" rel="noopener noreferrer">Nguồn</a></p>` : '')
       + `<div class="gal-nav"><button type="button" class="btn ter sm" data-gal-prev aria-label="${esc(V.prev)}"${i === 0 ? ' disabled' : ''}>‹</button><span class="sub">${i + 1} / ${items.length}</span><button type="button" class="btn ter sm" data-gal-next aria-label="${esc(V.next)}"${i >= items.length - 1 ? ' disabled' : ''}>›</button></div>`;
     if (!ctx.editor) { ed.innerHTML = ''; return; }
     ed.innerHTML = `<label class="fld">${esc(V.caption)}<input name="caption" maxlength="200" value="${esc(x.caption)}"></label>`

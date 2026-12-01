@@ -75,7 +75,7 @@ test.before(async () => {
   const { rows: [pl] } = await pool.query("insert into places (kind, lat, lon, precision, geonames_id, status) values ('village', 18.1, 105.8, 'village', $1, 'verified') returning id", [geo]);
   await pool.query("insert into place_names (place_id, name, name_fold, lang, is_primary) values ($1,'Hà Tĩnh','ha tinh','vi',true)", [pl.id]);
   await pool.query("insert into person_places (person_id, field, place_id, as_written, matched_by, matched_at) values ($1,'birth_place',$2,'Hà Tĩnh','test',now())", [PA, pl.id]);
-  await pool.query("insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position) values ($1,$2,$3,$4,'Ảnh cưới',1975,true,0)", ['PP' + crypto.randomBytes(6).toString('hex'), FAM, PA, `/api/photos/${PH}`]);
+  await pool.query("insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position, source_url) values ($1,$2,$3,$4,'Ảnh cưới',1975,true,0,'https://commons.wikimedia.org/wiki/File:Anh_cuoi.jpg')", ['PP' + crypto.randomBytes(6).toString('hex'), FAM, PA, `/api/photos/${PH}`]);
   await pool.query("insert into field_variants (person_id, family_id, field, value, source, quality, by_user, chosen) values ($1,$2,'name',$3,'sổ','cao','test',true)", [PA, FAM, JSON.stringify('Nguyễn Văn Ất')]);
   await pool.query("insert into suggestions (person_id, changes, note, by_name, status, family_id, account_email) values ($1, $2, 'góp ý thử', 'Người góp', 'pending', $3, 'x@example.test')", [PA, JSON.stringify({ born: '1951' }), FAM]);
   await pool.query("insert into members (email, name, family_id, role, status) values ($1,'Chủ thử',$2,'owner','active'), ($3,'Thành viên thử',$2,'member','active')", [OWNER, FAM, MEMBER]);
@@ -179,3 +179,35 @@ test('import: a family already here is never touched by an import (the new famil
   assert.strictEqual(after, before);
 });
 function readBuf(x) { return x.buf || x; }
+
+// The credit link of a gallery photo (person_photos.source_url) survives an export and an import; a package written
+// before the field existed (no source_url in data/person_photos.json) still imports, with an empty link.
+async function rezipWithoutSourceUrl(buf) {
+  const z = readZip(buf);
+  const manifest = JSON.parse(z.get('manifest.json').toString('utf8'));
+  const rows = JSON.parse(z.get('data/person_photos.json').toString('utf8')).map(({ source_url, ...rest }) => rest);
+  const data = Buffer.from(JSON.stringify(rows));
+  for (const f of manifest.files) if (f.path === 'data/person_photos.json') { f.bytes = data.length; f.sha256 = crypto.createHash('sha256').update(data).digest('hex'); }
+  const entries = [...z.keys()].map((name) => ({ name, data: name === 'manifest.json' ? Buffer.from(JSON.stringify(manifest)) : name === 'data/person_photos.json' ? data : z.get(name) }));
+  return writeZip(entries);
+}
+test('package: source_url is exported and imported; a package without the field imports with an empty link', { skip }, async () => {
+  const kept = await pool.query("select source_url from person_photos where family_id = $1 and source_url <> ''", [FAM]);
+  assert.strictEqual(kept.rows.length, 1);
+  const r = await importZip(readBuf(exported1), false, ownerC);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  const imported = (await pool.query("select source_url from person_photos where family_id = $1 and source_url <> ''", [r.json.family.id])).rows;
+  assert.deepStrictEqual(imported.map((x) => x.source_url), kept.rows.map((x) => x.source_url), 'round trip keeps the credit link');
+  const old = await rezipWithoutSourceUrl(readBuf(exported1));
+  const ro = await importZip(old, false, ownerC);
+  assert.strictEqual(ro.status, 200, JSON.stringify(ro.json));
+  const oldRows = (await pool.query('select source_url from person_photos where family_id = $1', [ro.json.family.id])).rows;
+  assert.ok(oldRows.length >= 1);
+  assert.ok(oldRows.every((x) => x.source_url === ''), 'an old package imports with an empty link');
+  for (const id of [r.json.family.id, ro.json.family.id]) {
+    for (const t of ['suggestions', 'field_variants', 'person_photos', 'stories', 'events', 'couple', 'parent_child', 'sources', 'family_emblems', 'relation_migrations', 'members', 'persons']) {
+      await pool.query(`delete from ${t} where family_id = $1`, [id]).catch(() => {});
+    }
+    await pool.query('delete from families where id = $1', [id]).catch(() => {});
+  }
+});

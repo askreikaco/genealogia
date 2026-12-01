@@ -288,8 +288,8 @@ module.exports = function mountPackage(app, deps) {
     }
     for (const ph of data.person_photos) {
       if (!personIds.has(ph.person_id)) { skip('person_photos', 'Ảnh của người không có trong gói'); continue; }
-      await q.query('insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position, created_by, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10::timestamptz, now()),coalesce($11::timestamptz, now()))',
-        [sid(ph.id), fid, sid(ph.person_id), remap(ph.url), ph.caption || '', ph.year ?? null, !!ph.is_profile, ph.position || 0, ph.created_by ?? who_.email, ph.created_at || null, ph.updated_at || null]);
+      await q.query('insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position, source_url, created_by, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::timestamptz, now()),coalesce($12::timestamptz, now()))',
+        [sid(ph.id), fid, sid(ph.person_id), remap(ph.url), ph.caption || '', ph.year ?? null, !!ph.is_profile, ph.position || 0, typeof ph.source_url === 'string' ? ph.source_url : '', ph.created_by ?? who_.email, ph.created_at || null, ph.updated_at || null]);
       bump('person_photos');
     }
     for (const fv of data.field_variants) {

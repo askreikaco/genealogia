@@ -543,3 +543,222 @@ test('gen: applied to a person, a changed gen updates (history row), a spec with
   assert.strictEqual(keep.code, 0, keep.out);
   assert.strictEqual(Number(await gen()), 4, 'a spec without gen never clears it');
 });
+
+// ---- person and event photos (hotlinked Wikimedia Commons; the profile mirrors persons.data.photo) -------------------
+const SLUG7 = `ref-test7-${TAG}`; const SLUG8 = `ref-test8-${TAG}`; const PQ = qid(20); const PQ2 = qid(21);
+const PH_URL = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Portrait_Test.jpg';
+const PH_URL2 = 'https://upload.wikimedia.org/wikipedia/commons/c/cd/Portrait_Test2.jpg';
+const PH_HAND = 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Hand_Set.jpg';
+const PH_SRC = 'https://commons.wikimedia.org/wiki/File:Portrait_Test.jpg';
+const photo = (over = {}) => ({ key: 'anh-chinh', url: PH_URL, caption: 'Ảnh: Tác giả X, CC BY-SA 4.0', source_url: PH_SRC, year: 1860, is_profile: true, ...over });
+const photoTree = (slug, persons) => ({ trees: [{ slug, name: `Họ Thử ${slug} ${TAG}`, visibility: 'public', tags: [], source: 'test', persons, links: [] }] });
+const photoPerson = (photos, over = {}) => ({ ref: PQ, name: 'Người ảnh', born: '1800', died: '1870', photos, ...over });
+
+test('photos: the rules refuse a bad item before any write (pure, no database)', () => {
+  assert.doesNotThrow(() => seedLib.loadSpec(tmpSpec(photoTree(SLUG7, [photoPerson([photo()])]))));
+  const cases = [
+    [photoPerson([photo({ url: 'https://example.org/a.jpg' })]), /url must be https:\/\/upload\.wikimedia\.org/],
+    [photoPerson([photo({ url: 'https://upload.wikimedia.org.evil.test/a.jpg' })]), /url must be https:\/\/upload\.wikimedia\.org/],
+    [photoPerson([photo({ url: 'http://upload.wikimedia.org/a.jpg' })]), /url must be https:\/\/upload\.wikimedia\.org/],
+    [photoPerson([photo({ url: 'https://commons.wikimedia.org/wiki/File:A.jpg' })]), /url must be https:\/\/upload\.wikimedia\.org/],
+    [photoPerson([photo({ source_url: 'https://example.org/x' })]), /source_url must be https:\/\/commons\.wikimedia\.org/],
+    [photoPerson([photo({ caption: '  ' })]), /caption missing/],
+    [photoPerson([photo({ caption: 'x'.repeat(201) })]), /longer than 200/],
+    [photoPerson([photo({ caption: 'Ảnh <b>x</b>' })]), /plain text/],
+    [photoPerson([photo({ year: 1700 })]), /year must be an integer/],
+    [photoPerson([photo({ key: 'anh-a' }), photo({ key: 'anh-b', url: PH_URL2 })]), /one is_profile photo per person/],
+    [photoPerson([photo({ key: 'anh-a', is_profile: false }), photo({ key: 'anh-a', url: PH_URL2, is_profile: false })]), /key anh-a is repeated/],
+    [photoPerson([photo({ is_profile: 'yes' })]), /is_profile must be true or false/],
+    [{ ref: PQ, name: 'Người sống', born: '1980', photos: [photo()] }, /need a died date/],
+    [{ ref: PQ, name: 'Người ảnh', died: '1870', events: [{ key: 'su-kien', type: 'nghe', date_text: '1860', description: 'Việc', source_url: srcUrl(PQ), photos: [photo()] }] }, /event photos not supported for reference seeds/],
+  ];
+  for (const [person, re] of cases) assert.throws(() => seedLib.loadSpec(tmpSpec(photoTree(SLUG7, [person]))), re, re.source);
+});
+
+test('photos: a profile photo is written once and sets an empty data.photo; a re-run skips; a changed caption updates the row', { skip }, async () => {
+  const f = tmpSpec(photoTree(SLUG7, [photoPerson([photo()])]));
+  const dry = await run(['scripts/seed-reference.js', f]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /photos        create 1 \| update 0 \| skip 0/);
+  assert.strictEqual(await count('select count(*)::int n from person_photos where family_id = $1', [SLUG7]), 0, 'dry run writes nothing');
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  const p = (await pool.query("select id, data from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG7, PQ])).rows[0];
+  const rows = (await pool.query('select id, url, caption, year, is_profile, source_url, created_by from person_photos where person_id = $1', [p.id])).rows;
+  const wantId = crypto.createHash('md5').update(`${SLUG7}|${p.id}|seed:anh-chinh`).digest('hex').slice(0, 24);
+  assert.deepStrictEqual(rows.map((r) => [r.id, r.url, r.caption, r.year, r.is_profile, r.source_url, r.created_by]),
+    [[wantId, PH_URL, 'Ảnh: Tác giả X, CC BY-SA 4.0', 1860, true, PH_SRC, 'seed-reference']]);
+  assert.strictEqual(p.data.photo, PH_URL, 'data.photo set from the profile photo (it was empty)');
+  assert.strictEqual(await count("select count(*)::int n from history where person_id = $1 and field = 'photo' and source = 'seed'", [p.id]), 1);
+  // re-run: nothing created, the photo is skipped
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(again.code, 0, again.out);
+  assert.strictEqual(total(again.out)[0], 0, 'a re-run creates 0');
+  assert.match(again.out, /photos        create 0 \| update 0 \| skip 1/);
+  // a changed caption updates that row only: same id, data.photo kept
+  const f2 = tmpSpec(photoTree(SLUG7, [photoPerson([photo({ caption: 'Ảnh: Tác giả Y, CC BY 4.0' })])]));
+  const up = await run(['scripts/seed-reference.js', f2, '--apply']);
+  assert.match(up.out, /photos        create 0 \| update 1 \| skip 0/);
+  const after = (await pool.query('select id, caption, source_url from person_photos where person_id = $1', [p.id])).rows;
+  assert.deepStrictEqual(after, [{ id: wantId, caption: 'Ảnh: Tác giả Y, CC BY 4.0', source_url: PH_SRC }]);
+  // a re-run of the changed spec is a skip (the credit link is written once, then matched)
+  const third = await run(['scripts/seed-reference.js', f2, '--apply']);
+  assert.match(third.out, /photos        create 0 \| update 0 \| skip 1/);
+  assert.strictEqual((await pool.query('select data->>\'photo\' as ph from persons where id = $1', [p.id])).rows[0].ph, PH_URL);
+});
+
+test('photos: a hand-set persons.data.photo is never replaced; a hand-added gallery row with the same url is a conflict (nothing written)', { skip }, async () => {
+  const persons0 = tmpSpec(photoTree(SLUG8, [{ ref: PQ2, name: 'Người tay', born: '1800', died: '1870' }]));
+  assert.strictEqual((await run(['scripts/seed-reference.js', persons0, '--apply'])).code, 0);
+  const pid = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG8, PQ2])).rows[0].id;
+  await pool.query("update persons set data = jsonb_set(data, '{photo}', to_jsonb($2::text)) where id = $1", [pid, PH_HAND]);
+  const f = tmpSpec(photoTree(SLUG8, [photoPerson([photo({ url: PH_URL })], { ref: PQ2 })]));
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  assert.strictEqual((await pool.query('select data->>\'photo\' as ph from persons where id = $1', [pid])).rows[0].ph, PH_HAND, 'hand-set photo kept');
+  assert.strictEqual(await count('select count(*)::int n from person_photos where person_id = $1', [pid]), 1, 'the gallery row is written');
+  // a hand-added gallery row with another url, same as a new spec photo: the tree is refused, nothing new is written
+  await pool.query("insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position, created_by) values ($1, $2, $3, $4, '', null, false, 9, 'owner')",
+    [`H${TAG}pp`, SLUG8, pid, PH_URL2]);
+  const f2 = tmpSpec(photoTree(SLUG8, [photoPerson([photo({ key: 'anh-moi', url: PH_URL2, is_profile: false })], { ref: PQ2 })]));
+  const dry = await run(['scripts/seed-reference.js', f2]);
+  assert.match(dry.out, /CONFLICT .*already in its gallery \(not written by the seed\)/);
+  const ap2 = await run(['scripts/seed-reference.js', f2, '--apply']);
+  assert.match(ap2.out, /tree skipped \(conflicts\)/);
+  assert.strictEqual(await count('select count(*)::int n from person_photos where person_id = $1', [pid]), 2, 'still the seeded row and the hand row only');
+});
+
+// ---- living people: a placeholder for guests (living: 'living'); the default stays 'dead' for a new person ----------
+const SLUG9 = `ref-test9-${TAG}`; const LQ = qid(30); const LQ2 = qid(31);
+const livingSpec = () => ({ trees: [{ slug: SLUG9, name: `Họ Thử 9 ${TAG}`, visibility: 'public', tags: [], source: 'test', links: [], persons: [
+  { ref: LQ, name: 'Người còn sống', sex: 'f', gen: 5, born: '1990', living: 'living' },
+  { ref: LQ2, name: 'Người đã mất', sex: 'm', gen: 4, born: '1900', died: '1950' },
+] }] });
+
+test('living: the rules (pure): dead, living or left out; any other value, living with died, or living with events is refused', () => {
+  const one = (p) => tmpSpec({ trees: [{ slug: SLUG9, name: 'x', visibility: 'public', tags: [], source: 'test', links: [], persons: [p] }] });
+  for (const living of ['dead', 'living', undefined]) assert.doesNotThrow(() => seedLib.loadSpec(one({ ref: LQ, name: 'X', living })), String(living));
+  assert.throws(() => seedLib.loadSpec(one({ ref: LQ, name: 'X', living: 'alive' })), /living must be 'dead' or 'living'/);
+  assert.throws(() => seedLib.loadSpec(one({ ref: LQ, name: 'X', living: true })), /living must be 'dead' or 'living'/);
+  assert.throws(() => seedLib.loadSpec(one({ ref: LQ, name: 'X', living: 'living', died: '1950' })), /living but has died set/);
+  assert.throws(() => seedLib.loadSpec(one({ ref: LQ, name: 'X', living: 'living', stories: [{ ...storyOk, key: 'st-1' }] })), /no events, stories or photos/);
+});
+
+test('living: the default (pure): a new person without a living field is dead; living is written only when the spec gives it; a stored value is kept', () => {
+  const t = (p) => { const trees = seedLib.loadSpec(tmpSpec({ trees: [{ slug: SLUG9, name: 'x', visibility: 'public', tags: [], source: 'test', links: [], persons: [p] }] })); return [trees[0].persons[0], trees[0]]; };
+  const [p0, t0] = t({ ref: LQ, name: 'X' });
+  assert.strictEqual(seedLib.personData(p0, t0).living, 'dead');
+  const [p1, t1] = t({ ref: LQ, name: 'X', living: 'living' });
+  assert.strictEqual(seedLib.personData(p1, t1).living, 'living');
+  const cur = { name: 'X', living: 'living', ext: { wikidata: LQ, tags: [] } };
+  assert.strictEqual(seedLib.mergeExisting(cur, seedLib.personData(p0, t0), p0).living, 'living', 'an omitted living keeps the stored living');
+  assert.strictEqual(seedLib.mergeExisting(cur, seedLib.personData(p1, t1), p1).living, 'living');
+  assert.strictEqual(seedLib.mergeExisting({ ...cur, living: 'dead' }, seedLib.personData(p1, t1), p1).living, 'living');
+});
+
+test('living: created without a dead flag, a re-run skips, and an anonymous guest sees the placeholder (no name, dates, events, stories or photos)', { skip }, async () => {
+  process.env.DATABASE_URL = URL_;
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex');
+  const f = tmpSpec(livingSpec());
+  const dry = await run(['scripts/seed-reference.js', f]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /persons {7}create 2 \| update 0 \| skip 0/);
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  const row = (await pool.query("select id, data from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG9, LQ])).rows[0];
+  assert.strictEqual(row.data.living, 'living', 'stored as living, not dead');
+  assert.strictEqual(row.data.died, undefined);
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.match(again.out, /persons {7}create 0 \| update 0 \| skip 2/, 'a re-run is a skip');
+  const { app } = require('../server');
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.on('listening', r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/persons?family=${SLUG9}&since=0`);
+    const body = await r.json();
+    assert.ok(body.items, r.status);
+    const v = body.items.find((x) => x.id === row.id).data;
+    assert.strictEqual(v.hidden_living, true);
+    assert.strictEqual(v.name, '', 'no name for a guest');
+    for (const k of ['born', 'died', 'events', 'stories', 'photos', 'photo', 'note', 'source']) assert.strictEqual(v[k], undefined, `guest sees no ${k}`);
+    const dead = body.items.find((x) => x.id !== row.id).data;
+    assert.strictEqual(dead.hidden_living, undefined, 'the dead person is public');
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});
+
+// ---- the credit link (person_photos.source_url): the API returns it read-only; an edit of caption and year keeps it ----
+test('gallery: the API returns source_url; an edit of caption and year keeps it', { skip }, async () => {
+  process.env.DATABASE_URL = URL_;
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex');
+  const p = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG7, PQ])).rows[0];
+  const G = require('../gallery.js');
+  const [ph] = await G.listPhotos(pool, SLUG7, p.id);
+  assert.strictEqual(ph.source_url, PH_SRC);
+  assert.strictEqual(ph.caption, 'Ảnh: Tác giả Y, CC BY 4.0');
+  const edited = await G.updatePhoto(pool, SLUG7, p.id, ph.id, { caption: 'Ảnh: Tác giả Z', year: 1861 }, 'tester');
+  assert.strictEqual(edited.caption, 'Ảnh: Tác giả Z');
+  assert.strictEqual(edited.source_url, PH_SRC, 'the edit keeps the credit link');
+  const { app } = require('../server');
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.on('listening', r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/persons/${p.id}/photos?family=${SLUG7}`);
+    const body = await r.json();
+    assert.ok(body.items, r.status);
+    assert.strictEqual(body.items[0].source_url, PH_SRC, 'the API returns source_url');
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+  // the same spec again: the seed writes its caption and year back (they differ from the edit), and the credit link stays
+  const f = tmpSpec(photoTree(SLUG7, [photoPerson([photo({ caption: 'Ảnh: Tác giả Y, CC BY 4.0' })])]));
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.match(again.out, /photos        create 0 \| update 1 \| skip 0/, 'the seeded caption differs from the edit: updated back to the spec');
+  assert.strictEqual((await pool.query('select source_url from person_photos where person_id = $1', [p.id])).rows[0].source_url, PH_SRC);
+});
+
+// ---- undated events, event title, event sources (the app's own event model: cleanEvent) ------------------------------
+const SLUG10 = `ref-test10-${TAG}`; const OQ = qid(40);
+const oneEv = (ev) => tmpSpec({ trees: [{ slug: SLUG10, name: `Họ Thử 10 ${TAG}`, visibility: 'public', tags: [], source: 'test', links: [],
+  persons: [{ ref: OQ, name: 'Người chức vụ', born: '1900', died: '1970', events: [ev] }] }] });
+const evBase = (over = {}) => ({ key: 'chuc-vu', type: 'nghe', description: 'Giữ chức vụ', source_url: srcUrl(OQ), ...over });
+
+test('events: undated (empty or missing date_text) passes; a non-empty date that does not parse is still refused; title and sources are checked (pure)', async () => {
+  for (const ev of [evBase({ date_text: '' }), evBase({ date_text: '   ' }), evBase()]) {
+    await seedLib.checkSeedContent(seedLib.loadSpec(oneEv(ev)));
+  }
+  await assert.rejects(async () => seedLib.checkSeedContent(seedLib.loadSpec(oneEv(evBase({ date_text: 'mùa xuân' })))), /not a date the app reads/);
+  const bad = [
+    [evBase({ title: 'x'.repeat(81) }), /title must be plain text/],
+    [evBase({ title: 'Chức <b>vụ</b>' }), /title must be plain text/],
+    [evBase({ sources: Array.from({ length: 21 }, () => ({ title: 'S', url: 'https://example.test/s' })) }), /at most 20/],
+    [evBase({ sources: [{ title: '', url: 'https://example.test/s' }] }), /title missing/],
+    [evBase({ sources: [{ title: 'S', url: 'http://example.test/s' }] }), /url must be https/],
+    [evBase({ sources: [{ title: 'S', url: 'https://example.test/s', page: 'p'.repeat(201) }] }), /page longer than 200/],
+  ];
+  for (const [ev, re] of bad) await assert.rejects(async () => seedLib.checkSeedContent(seedLib.loadSpec(oneEv(ev))), re, re.source);
+  // with sources given, source_url is not needed
+  const noUrl = evBase({ source_url: undefined, sources: [{ title: 'Sách X', url: 'https://example.test/x' }] });
+  await seedLib.checkSeedContent(seedLib.loadSpec(oneEv(noUrl)));
+});
+
+test('events: an undated event with a title and sources is created (date_kind null), stored, a re-run skips, a changed source updates', { skip }, async () => {
+  const ev = evBase({ title: 'Tổng thống Việt Nam Cộng hòa', date_text: '', sources: [{ title: 'Sách X', url: 'https://example.test/x', page: 'tr. 12' }] });
+  const f = oneEv(ev);
+  const dry = await run(['scripts/seed-reference.js', f]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /events        create 1 \| update 0 \| skip 0/);
+  const ap = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  const pid = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUG10, OQ])).rows[0].id;
+  const row = (await pool.query('select title, date_text, date_kind, date_from, date_to, sources from events where person_id = $1 and legacy_key = $2', [pid, 'seed:chuc-vu'])).rows[0];
+  assert.deepStrictEqual(row, { title: 'Tổng thống Việt Nam Cộng hòa', date_text: '', date_kind: null, date_from: null, date_to: null,
+    sources: [{ title: 'Sách X', url: 'https://example.test/x', quality: null, page: 'tr. 12' }] });
+  const again = await run(['scripts/seed-reference.js', f, '--apply']);
+  assert.match(again.out, /events        create 0 \| update 0 \| skip 1/, 're-run is a skip');
+  // a changed source updates the event (sources are compared)
+  const up = await run(['scripts/seed-reference.js', oneEv(evBase({ title: 'Tổng thống Việt Nam Cộng hòa', date_text: '', sources: [{ title: 'Sách X', url: 'https://example.test/y', page: 'tr. 12' }] })), '--apply']);
+  assert.match(up.out, /events        create 0 \| update 1 \| skip 0/);
+  assert.strictEqual((await pool.query('select sources->0->>\'url\' as u from events where person_id = $1 and legacy_key = $2', [pid, 'seed:chuc-vu'])).rows[0].u, 'https://example.test/y');
+});

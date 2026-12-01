@@ -109,8 +109,9 @@ test('guest: the Ảnh section shows the four photos; a tap opens the viewer; pr
   const b = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
   try {
     const { page, ctx, log } = await open(b, { role: 'guest' });
-    await page.waitForSelector('.gal .gal-th', { timeout: 10000 });
-    assert.equal(await page.locator('.gal .gal-th').count(), 4, 'four thumbnails');
+    // the thumbnails render in steps: wait for all four and read the count in the same step
+    const thumbs = await (await page.waitForFunction(() => { const n = document.querySelectorAll('.gal .gal-th').length; return n === 4 ? n : false; }, null, { timeout: 15000 })).jsonValue();
+    assert.equal(thumbs, 4, 'four thumbnails');
     assert.equal(await page.locator('.gal h3').first().textContent(), 'Ảnh');
     assert.equal(await page.locator('[data-gal-file]').count(), 0, 'a guest has no add control');
     await page.click('.gal .gal-th[data-gal-open="0"]');

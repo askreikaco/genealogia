@@ -7,17 +7,31 @@
 // A field written in the spec overwrites the person's value; a field left out of the spec is never cleared.
 // Spec: { "trees": [ { slug, name, surname, han, country, visibility, tags, source, persons: [...], links: [...] } ] }
 //   person: { ref (QID or src:<key>), name, alt_names: [], sex ('m'|'f'|''), gen (integer 1-60, the generation), born, died, note, source_url,
-//             living ('dead' only, optional), tags: [string] (merged with the tree tags),
+//             living ('dead' | 'living', optional; 'living' hides the person from guests as a placeholder: no name,
+//             no dates, no events, stories or photos, and it cannot carry died). Left out: a new person is 'dead'
+//             (the reference trees' book people have no dates), and an existing person keeps its stored value.
+//             tags: [string] (merged with the tree tags),
 //             ext: { branch, as_written, book_gen } (optional; no other keys) }
 //             QID -> ext.wikidata; src key -> ext.src_ref. Book people carry no dates.
 //   link:   { parent, child } (parent-child, by ref) | { a, b, kind: 'couple' } (spouses, by ref)
 //   emblem (optional): a PNG file next to the spec (family_emblems, the app's emblem image; PNG only, 256 KB at most)
-//   event (optional, person.events): { key, type, date_text, date_cal?, place?, description, source_url }
-//             key: unique per person, a-z0-9- (2-60). Stored as events.legacy_key 'seed:<key>'. The date is read
-//             from date_text by the app's own rules (web/js/events.js parseEventDate). Born/died are NOT events here:
-//             the app derives them from the person's born and died.
+//   event (optional, person.events): { key, type, title?, date_text?, date_cal?, place?, description, source_url?, sources? }
+//             key: unique per person, a-z0-9- (2-60). Stored as events.legacy_key 'seed:<key>'. date_text is optional:
+//             empty or missing = an undated event (date_kind null). A non-empty date_text is read by the app's own rules
+//             (web/js/events.js parseEventDate) and must parse. Born/died are NOT events here: the app derives them.
+//             title (optional): plain text, at most 80 characters (an office, e.g. 'Tổng thống ...').
+//             sources (optional, at most 20): { title (1-300), url (https, at most 2000), page? (at most 200) }, written
+//             as given. Without sources, one citation is written from source_url (required then, https).
 //   story (optional, person.stories): { key, title, body, source_url, kind? ('tom_tat' | 'chuyen', default 'chuyen') }
 //             key as for events (stories.legacy_key 'seed:<key>'). body is plain text (no HTML tags).
+//   photo (optional, person.photos, max 20): { key, url, caption, source_url, year?, is_profile? }
+//             key: unique per person, a-z0-9- (2-60). url: https with host exactly upload.wikimedia.org (hotlinked:
+//             the file is never copied). source_url: https://commons.wikimedia.org/wiki/File:... (the credit link).
+//             caption: plain text, 1 to 200 characters, the credit text only (author and licence), no URL. Only for a person with
+//             died set (historical figures). At most one is_profile per person: it also sets persons.data.photo, but
+//             only when that is empty (a hand-set photo is never replaced). Row id = md5(family|person|'seed:'+key)
+//             (first 24 hex), in person_photos. source_url goes to person_photos.source_url (migration 066): the
+//             gallery shows it as a 'Nguồn' link under the photo. Event photos are not supported (no credit can be stored).
 //   A re-run matches a seeded row by (person, key): a changed spec field updates it, otherwise it is skipped. Rows
 //   without a seed key, or written by hand, are never touched or deleted. Both carry history (by 'seed-reference').
 'use strict';
@@ -66,7 +80,11 @@ function loadSpec(file) {
       if (refs.has(ref) || allRefs.has(ref)) throw new Error(`${t.slug}: duplicate ref ${ref} (one person, one tree)`);
       if (!p.name) throw new Error(`${t.slug}: ${ref} has no name`);
       if (p.order !== undefined && !Number.isInteger(p.order)) throw new Error(`${t.slug}: ${ref} order must be an integer`);
-      if (p.living !== undefined && p.living !== 'dead') throw new Error(`${t.slug}: ${ref} living must be 'dead'`);
+      if (p.living !== undefined && !['dead', 'living'].includes(p.living)) throw new Error(`${t.slug}: ${ref} living must be 'dead' or 'living'`);
+      if (p.living === 'living') { // a living person: a placeholder for guests, so nothing that shows a person may be written
+        if (p.died) throw new Error(`${t.slug}: ${ref} is living but has died set`);
+        if ((p.events || []).length || (p.stories || []).length || (p.photos || []).length) throw new Error(`${t.slug}: ${ref} is living: no events, stories or photos`);
+      }
       if (p.note !== undefined && typeof p.note !== 'string') throw new Error(`${t.slug}: ${ref} note must be a string`);
       if (p.gen !== undefined && (!Number.isInteger(p.gen) || p.gen < 1 || p.gen > 60)) throw new Error(`${t.slug}: ${ref} gen must be an integer from 1 to 60`);
       if (p.tags !== undefined && (!Array.isArray(p.tags) || p.tags.some((x) => typeof x !== 'string' || !x))) throw new Error(`${t.slug}: ${ref} tags must be a string array`);
@@ -80,6 +98,8 @@ function loadSpec(file) {
       }
       checkSeedItems(`${t.slug}: ${ref}`, p.events, 'event');
       checkSeedItems(`${t.slug}: ${ref}`, p.stories, 'story');
+      checkSeedPhotos(`${t.slug}: ${ref}`, p.photos, p.died, 20);
+      if ((p.events || []).some((e) => e.photos !== undefined)) throw new Error(`${t.slug}: ${ref}: event photos not supported for reference seeds`);
       refs.add(ref); allRefs.add(ref);
     }
     for (const l of t.links || []) {
@@ -112,21 +132,47 @@ function checkSeedItems(where, list, kind) {
     if (!SEED_KEY.test(it.key || '')) throw new Error(`${where}: ${kind} key "${it.key}" must be a-z 0-9 - (2 to 60 characters)`);
     if (seen.has(it.key)) throw new Error(`${where}: ${kind} key ${it.key} is repeated`);
     seen.add(it.key);
-    if (!HTTPS_URL.test(it.source_url || '')) throw new Error(`${where}: ${kind} ${it.key} source_url must be an https link`);
+    const withSources = kind === 'event' && it.sources !== undefined;
+    if (!withSources && !HTTPS_URL.test(it.source_url || '')) throw new Error(`${where}: ${kind} ${it.key} source_url must be an https link`);
   }
 }
 const citation = (url) => { const host = new URL(url).host; return { title: SITE_NAME[host] || host, url }; };
 
 // An event as the app stores it (the same fields and checks as POST /api/events). Throws with the reason.
 function buildEvent(R, e, where) {
-  const pr = R.parseEventDate(e.date_text || '');
-  if (!e.date_text || pr.error || !pr.kind) throw new Error(`${where}: date_text "${e.date_text || ''}" is not a date the app reads`);
+  // an undated event: date_text empty or missing (cleanEvent writes date_kind null, no from or to)
+  const dt = typeof e.date_text === 'string' ? e.date_text.trim() : '';
+  let pr = { kind: null, from: null, to: null };
+  if (dt) {
+    const p = R.parseEventDate(dt);
+    if (p.error || !p.kind) throw new Error(`${where}: date_text "${dt}" is not a date the app reads`);
+    pr = p;
+  }
+  if (e.title !== undefined && e.title !== null && (typeof e.title !== 'string' || e.title.trim().length > 80 || TAG_LIKE.test(e.title))) {
+    throw new Error(`${where}: title must be plain text of at most 80 characters`);
+  }
+  const title = typeof e.title === 'string' && e.title.trim() ? e.title.trim() : null;
+  let sources;
+  if (e.sources !== undefined) {
+    if (!Array.isArray(e.sources) || e.sources.length > 20) throw new Error(`${where}: sources must be an array of at most 20`);
+    sources = e.sources.map((x, i) => {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(`${where}: source ${i + 1} must be an object`);
+      const stitle = typeof x.title === 'string' ? x.title.trim() : '';
+      if (!stitle || stitle.length > 300) throw new Error(`${where}: source ${i + 1} title missing or longer than 300`);
+      if (!HTTPS_URL.test(x.url || '') || x.url.length > 2000) throw new Error(`${where}: source ${i + 1} url must be https, at most 2000 characters`);
+      if (x.page !== undefined && (typeof x.page !== 'string' || x.page.length > 200)) throw new Error(`${where}: source ${i + 1} page longer than 200`);
+      const page = typeof x.page === 'string' ? x.page.trim() : '';
+      return { title: stitle, url: x.url, quality: null, ...(page ? { page } : {}) };
+    });
+  } else {
+    sources = [citation(e.source_url)]; // one citation from source_url (required without sources; checked by checkSeedItems)
+  }
   if (!R.EVENT_TYPE_KEYS.includes(e.type)) throw new Error(`${where}: type "${e.type}" is not an event type`);
   if (typeof e.description !== 'string' || !e.description.trim()) throw new Error(`${where}: description missing`);
   if (e.date_cal !== undefined && e.date_cal !== null && e.date_cal !== '' && !DATE_CALS.includes(e.date_cal)) throw new Error(`${where}: date_cal "${e.date_cal}" not allowed`);
-  const item = { type: e.type, title: null, date_text: e.date_text.trim(), date_kind: pr.kind, date_from: pr.from, date_to: pr.to || null,
+  const item = { type: e.type, title, date_text: dt, date_kind: pr.kind, date_from: pr.from, date_to: pr.to || null,
     lunar: '', date_cal: e.date_cal || null, place: (e.place || '').trim(), place_new: '', description: e.description.trim(),
-    people: [], sources: [citation(e.source_url)], photos: [], is_preferred: true };
+    people: [], sources, photos: [], is_preferred: true };
   const err = R.validateEvent(item);
   if (err) throw new Error(`${where}: ${err}`);
   return item;
@@ -144,6 +190,44 @@ function buildStory(R, s, where) {
   if (err) throw new Error(`${where}: ${err}`);
   return item;
 }
+// Photos (person.photos, event.photos): hotlinked Wikimedia Commons files. Pure checks (loadSpec runs them); a bad item
+// fails the whole spec. Event photos carry no profile flag and no caption in the events row (only the URL is stored).
+const PHOTO_URL = /^https:\/\/upload\.wikimedia\.org\/\S{1,1900}$/; // host exactly upload.wikimedia.org
+const PHOTO_SRC = /^https:\/\/commons\.wikimedia\.org\/wiki\/File:\S{1,300}$/;
+const CAPTION_SEED_MAX = 200; // web/js/gallery.js CAPTION_MAX
+const YEAR_MIN = 1800; // web/js/gallery.js GALLERY_YEAR_MIN
+function checkSeedPhotos(where, list, died, max) {
+  if (list === undefined) return;
+  if (!Array.isArray(list) || list.length > max) throw new Error(`${where}: photos must be an array of at most ${max}`);
+  if (list.length && !died) throw new Error(`${where}: photos need a died date (historical figures only)`);
+  const seen = new Set(); const urls = new Set(); let profiles = 0;
+  for (const it of list) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) throw new Error(`${where}: each photo must be an object`);
+    if (!SEED_KEY.test(it.key || '')) throw new Error(`${where}: photo key "${it.key}" must be a-z 0-9 - (2 to 60 characters)`);
+    if (seen.has(it.key)) throw new Error(`${where}: photo key ${it.key} is repeated`);
+    seen.add(it.key);
+    if (!PHOTO_URL.test(it.url || '')) throw new Error(`${where}: photo ${it.key} url must be https://upload.wikimedia.org/... (hotlink, no other host)`);
+    if (urls.has(it.url)) throw new Error(`${where}: photo ${it.key} url is repeated`);
+    urls.add(it.url);
+    if (!PHOTO_SRC.test(it.source_url || '')) throw new Error(`${where}: photo ${it.key} source_url must be https://commons.wikimedia.org/wiki/File:...`);
+    const cap = typeof it.caption === 'string' ? it.caption.trim() : '';
+    if (!cap) throw new Error(`${where}: photo ${it.key} caption missing (author and licence)`);
+    if (cap.length > CAPTION_SEED_MAX) throw new Error(`${where}: photo ${it.key} caption is longer than ${CAPTION_SEED_MAX} characters`);
+    if (TAG_LIKE.test(cap)) throw new Error(`${where}: photo ${it.key} caption is plain text (no HTML tags)`);
+    if (it.year !== undefined && it.year !== null) {
+      const y = it.year;
+      if (!Number.isInteger(y) || y < YEAR_MIN || y > new Date().getFullYear()) throw new Error(`${where}: photo ${it.key} year must be an integer from ${YEAR_MIN} to this year`);
+    }
+    if (it.is_profile !== undefined && typeof it.is_profile !== 'boolean') throw new Error(`${where}: photo ${it.key} is_profile must be true or false`);
+    if (it.is_profile) profiles++;
+  }
+  if (profiles > 1) throw new Error(`${where}: one is_profile photo per person`);
+}
+// The stored caption of a person photo: the caption, then the credit link (person_photos has no source column).
+const photoCaption = (x) => x.caption.trim();
+// The row id of a seeded photo: first 24 hex of md5(family|person|'seed:'+key), as migration 040 builds its ids.
+const photoId = (slug, personId, key) => crypto.createHash('md5').update(`${slug}|${personId}|seed:${key}`).digest('hex').slice(0, 24);
+
 // All events and stories of the spec pass the app's checks before any database read (main and the tests call it).
 async function checkSeedContent(trees) {
   const R = await rules();
@@ -170,7 +254,7 @@ const personId = (ref, slug) => {
 function personData(p, t) {
   const key = refKey(p.ref);
   const tags = [...new Set([...(t.tags || []), ...(p.tags || [])])];
-  const d = { name: p.name, living: 'dead', source: p.source_url || (key === 'wikidata' ? `https://www.wikidata.org/wiki/${p.ref}` : `book:${p.ref}`),
+  const d = { name: p.name, living: p.living || 'dead', source: p.source_url || (key === 'wikidata' ? `https://www.wikidata.org/wiki/${p.ref}` : `book:${p.ref}`),
     ext: { [key]: p.ref, tree: t.slug, tags, ...(p.group ? { group: p.group } : {}), ...(Number.isInteger(p.order) ? { order: p.order } : {}),
       ...(p.ext || {}) } };
   if (p.alt_names && p.alt_names.length) d.alias = p.alt_names.join(' · ');
@@ -186,7 +270,8 @@ function personData(p, t) {
 // set union (existing first). A spec that gives only {ref, name} changes nothing. A gen in the spec overwrites data.gen.
 function mergeExisting(cur, data, p) {
   const d = { ...cur };
-  for (const k of Object.keys(data)) if (k !== 'ext' && k !== 'source') d[k] = data[k];
+  // living is written only when the spec gives it: an omitted value must never turn a stored 'living' into 'dead' (or back)
+  for (const k of Object.keys(data)) if (k !== 'ext' && k !== 'source' && !(k === 'living' && p.living === undefined)) d[k] = data[k];
   if (p.source_url) d.source = data.source;
   const tags = [...new Set([...((cur.ext && cur.ext.tags) || []), ...((data.ext && data.ext.tags) || [])])];
   d.ext = { ...(cur.ext || {}), ...data.ext, tags };
@@ -223,8 +308,15 @@ function hasCycle(pairs) {
   return [...kids.keys()].some((n) => visit(n));
 }
 
+// A profile photo of this person that the seed did not write (set by hand in the gallery): the seed leaves the profile alone.
+async function handProfile(q, slug, pid, photos) {
+  const ids = (photos || []).map((x) => photoId(slug, pid, x.key));
+  return (await q.query('select 1 from person_photos where family_id = $1 and person_id = $2 and is_profile and not (id = any($3::text[])) limit 1', [slug, pid, ids])).rowCount > 0;
+}
+
 async function planTree(q, t, hasCountry) {
-  const plan = { slug: t.slug, name: t.name, country: t.country || null, conflicts: [], warnings: [], family: null, emblem: null, persons: [], pc: [], cp: [], ids: new Map() };
+  const plan = { slug: t.slug, name: t.name, country: t.country || null, conflicts: [], warnings: [], family: null, emblem: null, persons: [], pc: [], cp: [], ids: new Map(),
+    photos: [], hand: new Set() };
   const f = (await q.query('select id, name, han from families where id = $1 or slug = $1', [t.slug])).rows[0];
   if (f) {
     const own = (await q.query("select 1 from members where family_id = $1 and email = $2 and role = 'owner' and status = 'active'", [t.slug, REF_EMAIL])).rowCount;
@@ -252,6 +344,10 @@ async function planTree(q, t, hasCountry) {
       const h = here[0];
       if (h.deleted) { plan.conflicts.push(`${p.ref} (${h.id}) is deleted: not restored`); plan.persons.push({ action: 'conflict', qid: p.ref }); continue; }
       const merged = mergeExisting(h.data, data, p);
+      // the profile photo mirrors persons.data.photo, and only fills an empty one (a hand-set photo is never replaced)
+      const prof = (p.photos || []).find((x) => x.is_profile);
+      if (prof && await handProfile(q, t.slug, h.id, p.photos)) plan.hand.add(p.ref);
+      else if (prof && !h.data.photo) merged.photo = prof.url;
       const changed = Object.keys(merged).filter((k) => canon(h.data[k]) !== canon(merged[k]));
       plan.ids.set(p.ref, h.id);
       plan.persons.push({ action: changed.length ? 'update' : 'skip', qid: p.ref, id: h.id, before: h.data, data: merged, changed });
@@ -260,6 +356,8 @@ async function planTree(q, t, hasCountry) {
     const id = personId(p.ref, t.slug);
     if ((await q.query('select 1 from persons where id = $1', [id])).rowCount) { plan.conflicts.push(`id ${id} already used`); plan.persons.push({ action: 'conflict', qid: p.ref }); continue; }
     plan.ids.set(p.ref, id);
+    const profNew = (p.photos || []).find((x) => x.is_profile);
+    if (profNew) data.photo = profNew.url;
     plan.persons.push({ action: 'create', qid: p.ref, id, data });
   }
 
@@ -314,8 +412,34 @@ async function planTree(q, t, hasCountry) {
       }
     }
   }
+  // photos (person.photos): one gallery row per photo, matched by its deterministic id. A row with that id that belongs to
+  // another person or tree, or a hand-added row with the same url, is a conflict: the tree is written by no run.
+  for (const p of t.persons) {
+    const pid = plan.ids.get(p.ref);
+    if (!pid) continue;
+    for (const [i, x] of (p.photos || []).entries()) {
+      const id = photoId(t.slug, pid, x.key);
+      const hand = plan.hand.has(p.ref);
+      const want = { url: x.url, caption: photoCaption(x), year: x.year ?? null, is_profile: !!x.is_profile && !hand, position: i, source_url: x.source_url };
+      if (x.is_profile && hand) plan.warnings.push(`${p.ref}: photo ${x.key} is not the profile (a profile photo was set by hand)`);
+      const cur = (await q.query('select * from person_photos where id = $1', [id])).rows[0];
+      if (cur) {
+        if (cur.family_id !== t.slug || cur.person_id !== pid) { plan.conflicts.push(`photo ${x.key} of ${p.ref}: id ${id} is another row: not touched`); continue; }
+        const changed = PHOTO_COLS.filter((k) => canon(cur[k] ?? null) !== canon(want[k] ?? null));
+        plan.photos.push({ action: changed.length ? 'update' : 'skip', id, personId: pid, key: x.key, want, before: cur, changed });
+      } else {
+        if ((await q.query('select 1 from person_photos where family_id = $1 and person_id = $2 and url = $3 limit 1', [t.slug, pid, x.url])).rowCount) {
+          plan.conflicts.push(`${p.ref}: photo ${x.key} is already in its gallery (not written by the seed): not touched`);
+          continue;
+        }
+        plan.photos.push({ action: 'create', id, personId: pid, key: x.key, want });
+      }
+    }
+  }
   return plan;
 }
+const PHOTO_COLS = ['url', 'caption', 'year', 'is_profile', 'position', 'source_url'];
+const photoLabel = (r) => [r.caption, r.year == null ? null : Number(r.year)].filter((x) => x !== '' && x !== null).join(' · ') || '—';
 const EVENT_COLS = ['type', 'title', 'date_text', 'date_kind', 'date_from', 'date_to', 'lunar', 'date_cal', 'place', 'place_new', 'description', 'people', 'sources', 'photos', 'is_preferred'];
 const STORY_COLS = ['kind', 'title', 'body', 'sources'];
 const evSummary = (r) => ({ type: r.type, title: r.title || '', date_text: r.date_text || '', place: r.place || '', description: (r.description || '').slice(0, 200) });
@@ -389,6 +513,22 @@ async function applyTree(c, plan, t, accountId, hasCountry) {
         [s.personId, JSON.stringify(storySummary(s.before)), JSON.stringify(storySummary(w)), WHO]);
     }
   }
+  // person photos: the gallery rows the app writes (one 'photo' history row each, by the seed); never a row not planned here
+  for (const x of plan.photos) {
+    const w = x.want;
+    if (x.action === 'create') {
+      await c.query(`insert into person_photos (id, family_id, person_id, url, caption, year, is_profile, position, source_url, created_by)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [x.id, t.slug, x.personId, w.url, w.caption, w.year, w.is_profile, w.position, w.source_url, WHO]);
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'photo', null, $2, $3, 'seed')",
+        [x.personId, JSON.stringify(w.url), WHO]);
+    } else if (x.action === 'update') {
+      await c.query('update person_photos set url=$2, caption=$3, year=$4, is_profile=$5, position=$6, source_url=$7, updated_at=now() where id=$1',
+        [x.id, w.url, w.caption, w.year, w.is_profile, w.position, w.source_url]);
+      const urlChanged = x.changed.includes('url');
+      await c.query("insert into history (person_id, field, old_value, new_value, by_user, source) values ($1, 'photo', $2, $3, $4, 'seed')",
+        [x.personId, JSON.stringify(urlChanged ? x.before.url : photoLabel(x.before)), JSON.stringify(urlChanged ? w.url : photoLabel(w)), WHO]);
+    }
+  }
   for (const r of plan.pc) {
     if (r.action !== 'create') continue;
     await c.query("insert into parent_child (family_id, parent_id, child_id, kind, created_by) values ($1, $2, $3, 'ruot', $4) on conflict do nothing", [t.slug, r.p, r.c, WHO]);
@@ -420,13 +560,13 @@ async function main() {
     for (const { t, plan } of plans) {
       const count = (arr) => ({ create: arr.filter((x) => x.action === 'create').length, update: arr.filter((x) => x.action === 'update').length, skip: arr.filter((x) => x.action === 'skip').length, conflict: arr.filter((x) => x.action === 'conflict').length });
       const P = count(plan.persons); const L = count(plan.pc); const C = count(plan.cp);
-      const EV = count(plan.events); const ST = count(plan.stories);
+      const EV = count(plan.events); const ST = count(plan.stories); const PH = count(plan.photos);
       const E = plan.emblem ? plan.emblem.action : null;
       // TOTAL counts what would be written; a tree with conflicts is written by no run, so it adds its conflicts only
       const writes = plan.conflicts.length ? { create: 0, update: 0, skip: 0 } : {
-        create: P.create + L.create + C.create + EV.create + ST.create + (plan.family.action === 'create' ? 1 : 0) + (E === 'create' ? 1 : 0),
-        update: P.update + EV.update + ST.update + (plan.family.action === 'update' ? 1 : 0) + (E === 'update' ? 1 : 0),
-        skip: P.skip + L.skip + C.skip + EV.skip + ST.skip + (plan.family.action === 'skip' ? 1 : 0) + (E === 'skip' ? 1 : 0),
+        create: P.create + L.create + C.create + EV.create + ST.create + PH.create + (plan.family.action === 'create' ? 1 : 0) + (E === 'create' ? 1 : 0),
+        update: P.update + EV.update + ST.update + PH.update + (plan.family.action === 'update' ? 1 : 0) + (E === 'update' ? 1 : 0),
+        skip: P.skip + L.skip + C.skip + EV.skip + ST.skip + PH.skip + (plan.family.action === 'skip' ? 1 : 0) + (E === 'skip' ? 1 : 0),
       };
       for (const [k, v] of Object.entries({ ...writes, conflict: P.conflict })) tot[k] += v;
       console.log(`\n[${plan.slug}] ${plan.name}${plan.country ? ` (${plan.country})` : ''}`);
@@ -436,6 +576,7 @@ async function main() {
       console.log(`  couple        create ${C.create} | skip ${C.skip}`);
       console.log(`  events        create ${EV.create} | update ${EV.update} | skip ${EV.skip}`);
       console.log(`  stories       create ${ST.create} | update ${ST.update} | skip ${ST.skip}`);
+      console.log(`  photos        create ${PH.create} | update ${PH.update} | skip ${PH.skip}`);
       if (E) console.log(`  emblem        ${E}`);
       for (const w of plan.warnings) console.log(`  WARN ${w}`);
       for (const x of plan.conflicts) console.log(`  CONFLICT ${x}`);

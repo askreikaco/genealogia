@@ -94,8 +94,9 @@ test('member: the Lý clan page shows the carried Nguyễn tree with the dashed 
     const chg = page.locator('.clan-chg');
     await chg.first().waitFor({ timeout: 15000 });
     assert.match(await chg.first().innerText(), /hiện là họ Nguyễn · đổi họ 1232/);
-    await page.waitForSelector('.clan-chg.tl-dash', { timeout: 15000 });
-    assert.equal(await page.locator('.clan-chg.tl-dash').count() >= 1, true, 'dashed connector');
+    // the clan page can be re-rendered right after the node appears: wait and read the count in one step
+    const dashed = await page.waitForFunction(() => document.querySelectorAll('.clan-chg.tl-dash').length >= 1, null, { timeout: 15000 });
+    assert.equal(await dashed.jsonValue(), true, 'dashed connector');
     await shot(page, 'surn-1.png');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
