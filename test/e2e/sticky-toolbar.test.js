@@ -42,7 +42,7 @@ test.before(async () => {
 });
 test.after(() => { srv?.close(); });
 
-async function open(browser, width, scheme, hash) {
+async function open(browser, width, scheme, hash, who = {}) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height: 844 }, colorScheme: scheme });
   const page = await ctx.newPage();
   const errors = [];
@@ -50,9 +50,9 @@ async function open(browser, width, scheme, hash) {
   await page.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (r) => r.abort());
   await page.route('**/api/**', (route, req) => {
     const p = new URL(req.url()).pathname; const json = (b) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
-    if (p === '/api/me') return json({ editor: null, role: 'member', status: 'active', person_id: null, email: 't@test.local', name: 'Tester', google: false, roles: { duong: 'member' } });
+    if (p === '/api/me') return json(who.me || { editor: null, role: 'member', status: 'active', person_id: null, email: 't@test.local', name: 'Tester', google: false, roles: { duong: 'member' } });
     if (p.startsWith('/api/families/')) return json(FAM);
-    if (p === '/api/persons') { const since = new URL(req.url()).searchParams.get('since'); return json(since === '0' ? { items: PERSONS, next_since: 1 } : { items: [], next_since: Number(since) }); }
+    if (p === '/api/persons') { const since = new URL(req.url()).searchParams.get('since'); const items = who.persons || PERSONS; return json(since === '0' ? { items, next_since: 1 } : { items: [], next_since: Number(since) }); }
     if (p.startsWith('/api/suggestions')) return json([]);
     return json({});
   });
@@ -127,6 +127,33 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [1280, 'light']]) 
       const gone = await page.evaluate(() => document.querySelector('#reltb').getBoundingClientRect().bottom);
       const tb = await page.evaluate(() => document.querySelector('.ptabs').getBoundingClientRect().bottom);
       assert.ok(gone <= tb + 1, `Quan hệ toolbar released with its card (bottom ${gone} ≤ tab bar bottom ${tb})`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    } finally { await browser.close(); }
+  });
+}
+
+// A guest on a view with a hidden living person sees the P1c stripe: the sticky toolbar stacks under it (never under it),
+// and it sticks right under the stripe, at 360, 390 and 1280 px (privacy-notice-p1c.test.js has the full set).
+const GUEST = { editor: null, role: 'guest', status: null, person_id: null, email: null, name: null, google: true, roles: {} };
+const HIDDEN = [...PERSONS, { id: 'PH1', deleted: false, v: 1, data: { gen: 2, sex: 'f', name: '', hidden_living: true, parent: 'PA' } }];
+for (const width of [360, 390, 1280]) {
+  test(`guest with the P1c stripe: the list toolbar sticks under the stripe, not under it (${width}px)`, { skip }, async () => {
+    const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+    try {
+      const { page, ctx, errors } = await open(browser, width, 'light', 'list', { me: GUEST, persons: HIDDEN });
+      await page.waitForSelector('#pnote:not([hidden])');
+      await page.evaluate(() => { const sp = document.createElement('div'); sp.style.height = '1600px'; document.querySelector('main').append(sp); });
+      await page.evaluate(() => window.scrollTo(0, 600));
+      await page.waitForTimeout(250);
+      const g = await page.evaluate(() => {
+        const p = document.querySelector('#pnote').getBoundingClientRect();
+        const t = document.querySelector('.lbar').getBoundingClientRect();
+        return { stripeBottom: p.bottom, stripeTop: p.top, toolbarTop: t.top, stuck: document.querySelector('.lbar').hasAttribute('data-stuck') };
+      });
+      assert.ok(g.stripeTop >= 0, `stripe visible (top ${g.stripeTop})`);
+      assert.ok(Math.abs(g.toolbarTop - g.stripeBottom) <= 1, `toolbar top ${g.toolbarTop} sits at the stripe bottom ${g.stripeBottom}`);
+      assert.ok(g.stuck, 'stuck toolbar marked data-stuck');
       assert.deepEqual(errors, []);
       await ctx.close();
     } finally { await browser.close(); }

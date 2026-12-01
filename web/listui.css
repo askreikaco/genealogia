@@ -70,5 +70,5 @@ dialog.fpanel::backdrop{background:var(--c-scrim)}
 .stk .lbar{position:static;background:none}
 .cd,.sec-card,.mg-g{--stk-bg:var(--c-layer)}
 .lbar[data-stuck],.stk[data-stuck],.ptabs[data-stuck]{box-shadow:0 1px 0 var(--c-border)}
-.ptabs{position:sticky;top:var(--topbar-h);z-index:var(--z-sticky);background:var(--c-bg)}
-.ptabs~*{--sticky-top:calc(var(--topbar-h) + var(--tabs-h))}
+.ptabs{position:sticky;top:var(--stack-top);z-index:var(--z-sticky);background:var(--c-bg)}
+.ptabs~*{--sticky-top:calc(var(--stack-top) + var(--tabs-h))}

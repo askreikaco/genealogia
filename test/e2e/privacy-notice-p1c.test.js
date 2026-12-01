@@ -122,3 +122,36 @@ test('a guest on a view with no hidden people does not see the notice', { skip }
     assert.equal(await note(s.page), null, 'no hidden person in the view: no notice');
   } finally { await s.browser.close(); }
 });
+
+// The stripe is fixed under the top bar and stays fully visible; the sticky toolbar (search row) stacks under it: never
+// covered, unstuck or stuck. Checked at 360, 390 and 1280, list and tree, scrolled 0 and 600 px.
+test('the stripe stays fully visible and the sticky toolbar stacks under it, never under it (360 / 390 / 1280; list, tree)', { skip }, async () => {
+  for (const width of [360, 390, 1280]) for (const hash of ['#/duong/list', '#/duong/tree']) {
+    const s = await open({ width, me: GUEST, persons: WITH_HIDDEN, hash });
+    try {
+      await s.page.evaluate(() => { const sp = document.createElement('div'); sp.style.height = '1600px'; document.querySelector('main').append(sp); });
+      for (const y of [0, 600]) {
+        await s.page.evaluate((y) => window.scrollTo(0, y), y);
+        await s.page.waitForTimeout(250);
+        const g = await s.page.evaluate(() => {
+          const p = document.querySelector('#pnote'); const pr = p.getBoundingClientRect();
+          const t = [...document.querySelectorAll('.lbar')].find((e) => e.getBoundingClientRect().height > 0);
+          if (!t) return null;
+          const tr = t.getBoundingClientRect();
+          const hit = document.elementFromPoint(Math.round(pr.left + pr.width / 2), Math.round(pr.top + 4));
+          return { stripeTop: pr.top, stripeBottom: pr.bottom, vh: innerHeight, toolbarTop: tr.top, stuck: t.hasAttribute('data-stuck'), stripeOnTop: !!hit && p.contains(hit) };
+        });
+        const tag = `${hash} ${width}px y=${y}`;
+        assert.ok(g, tag + ': toolbar present');
+        assert.ok(g.stripeTop >= 0 && g.stripeBottom <= g.vh, tag + ': stripe fully visible (' + g.stripeTop + '-' + g.stripeBottom + ')');
+        assert.ok(g.stripeOnTop, tag + ': the stripe is on top at its centre');
+        assert.ok(g.toolbarTop >= g.stripeBottom - 1, tag + ': toolbar top ' + g.toolbarTop + ' is not under the stripe bottom ' + g.stripeBottom);
+        if (y === 600) {
+          assert.ok(Math.abs(g.toolbarTop - g.stripeBottom) <= 1, tag + ': stuck toolbar sits right under the stripe');
+          assert.ok(g.stuck, tag + ': stuck toolbar marked data-stuck');
+        }
+      }
+      assert.deepEqual(s.errors, [], 'no page errors');
+    } finally { await s.browser.close(); }
+  }
+});

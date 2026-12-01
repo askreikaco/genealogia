@@ -273,6 +273,11 @@ function refreshLichBadge() {
   if (fam === S.ALL_FAMS || !S.isMember()) { if (lichN) { lichN = 0; chrome(); } return; }
   NW.loadPosts(fam).then(() => { const n = NW.badgeFor(fam, S.getPrefs); if (n !== lichN) { lichN = n; chrome(); } }, () => {});
 }
+// The stripe wraps by width, so its real height is measured (ResizeObserver) into --pnote-h and --stack-top on <html>:
+// the shell pads for it (body.has-pnote .shell, app.css) and the sticky toolbars and tab bar stack under it (tokens.css).
+// 'stack-change' tells ui.js to re-aim its sticky observer.
+let pnoteWatched = false;
+const pnoteRO = typeof ResizeObserver === 'function' ? new ResizeObserver(() => syncPnote()) : null;
 // P1c: the members-only notice under the top bar (#pnote, index.html). Shown only to a non-member, and only where the
 // view can hold a hidden living person. Not dismissible. The stripe is fixed below the top bar; body.has-pnote pads the shell.
 function privNote(view, arg) {
@@ -280,12 +285,19 @@ function privNote(view, arg) {
   const on = noticeNeeded({ view, arg, member: S.isMember(), all: S.isAll(), M });
   document.body.classList.toggle('has-pnote', on);
   el.hidden = !on;
-  if (!on) { el.innerHTML = ''; return; }
+  if (!on) { el.innerHTML = ''; syncPnote(); return; }
   const fam = S.curFamily();
   el.innerHTML = noticeHtml({ signedIn: S.signedIn(), joinHref: hf('join'), loginHref: `/api/auth/google?next=${fam === 'duong' ? 'join' : `/${fam}/join`}` });
-  el.style.setProperty('--pnote-h', el.offsetHeight + 'px');
+  if (!pnoteWatched) { pnoteWatched = true; pnoteRO?.observe(el); }
+  syncPnote();
 }
-addEventListener('resize', () => { const el = $('#pnote'); if (el && !el.hidden) el.style.setProperty('--pnote-h', el.offsetHeight + 'px'); });
+function syncPnote() {
+  const el = $('#pnote'); if (!el) return;
+  const root = document.documentElement.style;
+  if (el.hidden) { root.removeProperty('--pnote-h'); root.removeProperty('--stack-top'); }
+  else { const h = el.getBoundingClientRect().height; root.setProperty('--pnote-h', h + 'px'); root.setProperty('--stack-top', `calc(var(--topbar-h) + ${h}px)`); }
+  dispatchEvent(new Event('stack-change'));
+}
 function chrome() {
   const r = route().view;
   const cur = r === 'person' ? 'list' : r;
