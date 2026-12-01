@@ -1,0 +1,57 @@
+{
+  "title": "Hướng dẫn",
+  "intro": "Trang này giúp bà con xem gia phả, đọc sách, góp ý và tham gia dòng họ.",
+  "parts": [
+    {
+      "h": "1. Xem gia phả trực tuyến",
+      "steps": [
+        "Quét mã QR bằng điện thoại, hoặc gõ đường dẫn: {url}.",
+        "Ô tìm kiếm ở trên cùng: gõ tên người cần xem, bấm vào tên để mở.",
+        "Bấm vào một người để xem hồ sơ: năm sinh, năm mất, nơi ở, con cái.",
+        "Mục dòng thời gian (sự kiện, giỗ, hình ảnh) nằm trong hồ sơ, xem từ cũ đến mới."
+      ]
+    },
+    {
+      "h": "2. Đọc cuốn sách này",
+      "steps": [
+        "Đời là thế hệ tính từ người gốc: Đời 1 là người gốc, Đời 2 là con của Đời 1, và cứ thế.",
+        "Chi (Tông chi) là nhánh lớn đi từ một người con của gốc; mỗi chi có trang riêng.",
+        "Ô có chữ \"+N người · tr.\" là nhánh còn nhiều con cháu, tiếp tục ở trang ghi sau \"tr.\".",
+        "Người còn sống không được ghi tên và năm; ở đó ghi \"Riêng tư\" để bảo vệ người còn sống.",
+        "Số đứng đầu mỗi mục là số tra cứu; số bên phải dòng con là số của người con đó."
+      ]
+    },
+    {
+      "h": "3. Góp ý, không cần tài khoản",
+      "steps": [
+        "Vào đường dẫn trên, bấm \"Góp ý\" rồi ghi tên người cần sửa và nội dung cần sửa hoặc bổ sung.",
+        "Nếu có, xin ghi nguồn: sổ gia phả, bia mộ, giấy tờ, hoặc người biết chuyện (tên và năm).",
+        "Ghi tên của mình để ban biên soạn biết người góp ý; số điện thoại chỉ để ban biên soạn liên hệ khi cần."
+      ]
+    },
+    {
+      "h": "4. Tham gia dòng họ",
+      "steps": [
+        "Bấm \"Đăng nhập\" ở góc trên và đăng nhập bằng tài khoản Google.",
+        "Bấm \"Xin tham gia\", điền tên và quan hệ với dòng họ.",
+        "Chờ Chủ họ hoặc Quản trị duyệt. Khi được duyệt, bà con xem và sửa gia phả trong phạm vi quyền của mình."
+      ]
+    },
+    {
+      "h": "5. Cập nhật sách",
+      "steps": [
+        "Biên tập viên xem các góp ý; góp ý được chấp nhận mới vào gia phả.",
+        "Sách được in lại từ gia phả đang dùng, nên mỗi bản in sẽ khác bản trước.",
+        "Ngày in nằm ở trang bìa: hãy xem ngày này để biết bản sách đang cầm là bản nào."
+      ]
+    },
+    {
+      "h": "6. Liên hệ ban quản trị",
+      "steps": [
+        "Chỉ hiện thông tin của những người đã đồng ý trong mục Tài khoản, \"Hiện liên hệ trong sách gia phả\"."
+      ],
+      "fallback": "Chưa có người quản trị nào đồng ý hiện liên hệ. Gửi góp ý trên {site} bằng mã QR hoặc đường dẫn trên trang này."
+    }
+  ],
+  "qr_caption": "Quét để xem gia phả trực tuyến"
+}

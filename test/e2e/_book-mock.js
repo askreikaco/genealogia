@@ -16,9 +16,11 @@ const seedPersons = (extra = []) => [...JSON.parse(fs.readFileSync(SEED, 'utf8')
 
 // The plan the server would send for this seed (same functions as server.js /api/book/outline).
 // texts: { [personId]: { ev: [...], st: [...], data: {patch} } } adds life text (as the outline carries it) to seed persons.
-async function seedPlan(chi = '', texts = {}, extra = []) {
+// book: the book extras the server adds (cfg, refs, editors, externals, admins, qr, url, guide, hide); see server.js outline.
+async function seedPlan(chi = '', texts = {}, extra = [], book = {}) {
   const L = await bookLib();
-  return L.planBook(L.bookModel(seedPersons(extra).map((p) => ({ id: p.id, data: { ...p.data, ...(texts[p.id]?.data || {}) }, ev: texts[p.id]?.ev || [], st: texts[p.id]?.st || [] }))), chi);
+  const o = typeof chi === 'string' ? { root: chi } : chi;
+  return L.planBook(L.bookModel(seedPersons(extra).map((p) => ({ id: p.id, data: { ...p.data, ...(texts[p.id]?.data || {}) }, ev: texts[p.id]?.ev || [], st: texts[p.id]?.st || [] }))), { ...o, ...book });
 }
 
 function staticServer() {
@@ -45,7 +47,7 @@ async function mockApi(page, log = [], extra = {}) {
       const q = u.searchParams;
       const opts = { root: q.get('root') || q.get('chi') || '', dir: q.get('dir') || 'down', maxGen: Number(q.get('gen')) || 0,
         spouses: q.get('spouses') !== '0', daughters: q.get('daughters') || 'full', status: q.get('status') || 'all', layout: q.get('layout') || 'branch', orient: q.get('orient') || 'land', fan: q.get('fan') !== '0' };
-      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || []), emblem: !!extra.emblem });
+      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || [], extra.book || {}), emblem: !!extra.emblem });
     }
     if (u.pathname === '/api/persons') {
       const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean);
@@ -61,4 +63,4 @@ async function mockApi(page, log = [], extra = {}) {
 
 const FONTS = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//;
 
-module.exports = { WEB, FAM, seedPersons, seedPlan, staticServer, mockApi, FONTS };
+module.exports = { WEB, FAM, seedPersons, seedPlan, staticServer, mockApi, FONTS, GUIDE: JSON.parse(fs.readFileSync(path.join(WEB, 'js', 'huong-dan-vi.json'), 'utf8')) };

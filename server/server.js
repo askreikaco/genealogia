@@ -589,6 +589,12 @@ app.get('/api/persons', H(async (req, res) => {
 // Built from the same person view the client gets (publicView for non-members), so heights and page count match what it draws.
 let bookPlanMod = null; const bookPlanLib = () => bookPlanMod || (bookPlanMod = import(require('url').pathToFileURL(path.join(__dirname, '..', 'web', 'js', 'bookplan.js')).href));
 const bookCache = new Map(); // key -> plan; at most a few entries (each family, branch and view level)
+// Book extras (book-extras.js): the section registry ids, the copy of the Hướng dẫn section, the tree QR cache.
+const BX = require('./book-extras');
+const GUIDE = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'web', 'js', 'huong-dan-vi.json'), 'utf8'));
+const qrCache = new Map(); // tree url -> svg
+// The QR encodes the permanent link (permalinkOf, needs the slug/uid PR), so a printed code never breaks.
+async function treeQr(family) { const u = BX.permalinkOf(family, mail.publicUrl()); if (!u) return ''; if (!qrCache.has(u)) qrCache.set(u, await BX.qrSvg(u)); return qrCache.get(u); }
 app.get('/api/book/outline', H(async (req, res) => {
   const f = await famOf(req);
   const w = await who(req, f.id);
@@ -609,6 +615,8 @@ app.get('/api/book/outline', H(async (req, res) => {
     fan: q.fan !== '0',
   };
   const optKey = [opts.root, opts.dir, opts.maxGen, opts.spouses ? 1 : 0, opts.daughters, opts.status, opts.layout, opts.orient, opts.fan ? 'fan' : 'nofan'].join('|');
+  // reader view: sections hidden for this view only (?hide=ids); never saved
+  const hide = String(q.hide || '').split(',').filter(Boolean).slice(0, 40);
   const view = await BRN.viewOf(pool, f, full); // a branch: its scope of the home tree
   const inView = (id) => !view.ids || view.ids.includes(id);
   const famLiv = await famLivingOf(view.famId);
@@ -621,7 +629,22 @@ app.get('/api/book/outline', H(async (req, res) => {
   const { rows: stAll } = await pool.query('select person_id, kind, title, body from stories where family_id = $1 order by person_id, id', [view.famId]);
   const stRows = stAll.filter((r) => inView(r.person_id));
   const stDigest = crypto.createHash('sha1').update(JSON.stringify(stRows)).digest('hex');
-  const key = [f.id, ver, full ? 'full' : 'public', optKey, stDigest, sidDigest, f.founder_person_id || ''].join('|');
+  // book extras: the family's book settings, references, editors (opt-in contacts), external contributors, admin contacts, QR
+  const blib = await bookPlanLib();
+  const stored = (await pool.query('select book_config from families where id = $1', [view.famId])).rows[0]?.book_config || {};
+  const parsedCfg = BX.parseBookConfig(stored, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
+  const bcfg = parsedCfg.value || {}; const bookNewer = (parsedCfg.warnings || []).includes('newer_version');
+  const evIds = new Set(allRows.filter((r) => !r.deleted && r.data).map((r) => r.id));
+  const { rows: srcRows } = await pool.query('select id, title, author, year, url from sources where family_id = $1 and deleted_at is null', [view.famId]);
+  const { rows: evRows } = await pool.query('select person_id, sources from events where family_id = $1 and jsonb_array_length(sources) > 0', [view.famId]);
+  const { rows: memRows } = await pool.query("select m.email, m.name, m.first_name, m.last_name, m.role, m.show_contact_in_book, p.self_visibility, p.data from members m left join persons p on p.id = m.person_id and p.family_id = m.family_id and not p.deleted where m.family_id = $1 and m.status = 'active'", [view.famId]);
+  const { rows: sugRows } = await pool.query("select by_name from suggestions where family_id = $1 and status = 'approved'", [view.famId]);
+  const members = memRows.map((r) => ({ email: r.email, name: r.name, first_name: r.first_name, last_name: r.last_name, role: r.role, show_contact: !!r.show_contact_in_book,
+    person_hidden: !!r.data && (r.self_visibility === 'private' || (!isDead(r.data) && effectiveLiving(famLiv, r.self_visibility) === 'private')), phone: r.data?.phone || '' }));
+  const bx = { refs: BX.sourceRefs(srcRows, evRows.filter((r) => evIds.has(r.person_id))), editors: BX.editorGroups(members, { full: canSeePrivate(w) }),
+    externals: BX.externalNames(sugRows), admins: BX.adminContacts(members), qr: await treeQr(f), url: BX.permalinkOf(f, mail.publicUrl()) };
+  const bxDigest = crypto.createHash('sha1').update(JSON.stringify([bcfg, hide, bx.refs, bx.editors, bx.externals, bx.admins, bx.url])).digest('hex');
+  const key = [f.id, ver, full ? 'full' : 'public', optKey, stDigest, sidDigest, f.founder_person_id || '', bxDigest].join('|');
   let plan = bookCache.get(key);
   if (!plan) {
     const lib = await bookPlanLib();
@@ -634,14 +657,70 @@ app.get('/api/book/outline', H(async (req, res) => {
       return { id: r.id, data: withSid(full ? withContacts(r.data) : publicView(r.data, { living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id), st: seen ? (stOf.get(r.id) || []).map((s) => ({ kind: s.kind, title: s.title, body: s.body })) : [] };
     });
     const bm = lib.bookModel(all, { founder_person_id: f.founder_person_id || null });
-    plan = lib.planBook(bm, opts);
+    plan = lib.planBook(bm, { ...opts, hide, cfg: bcfg, refs: bx.refs, editors: bx.editors, externals: bx.externals, admins: bx.admins, qr: bx.qr, url: bx.url, guide: GUIDE });
     plan.preg = Object.fromEntries(bm.preg); // id -> the parent's entry number (#P), for "con của #P"
     if (bookCache.size >= 24) bookCache.delete(bookCache.keys().next().value);
     bookCache.set(key, plan);
   }
   const emblem = (await emblemFlags(f.id)).has(f.id);
   res.set('Cache-Control', 'no-store');
-  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem });
+  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem, book: { config: bcfg, newer_version: bookNewer, sections: blib.SECTIONS.map((x) => ({ id: x.id, title: x.title, defaultOn: x.defaultOn, order: x.order })) } });
+}));
+// Tùy chỉnh sách: the family's book settings (owner, admin or editor). Validated against the section registry (book-extras.js).
+app.patch('/api/families/:ref/book-config', sameSite, H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  await requireRole(req, f.id, 'editor');
+  const blib = await bookPlanLib();
+  const r = BX.parseBookConfig(req.body, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
+  if (r.error) throw new HttpError(400, r.error);
+  // merge onto the stored row: keys and section options this app does not know are kept (a newer app may have set them)
+  const stored = (await pool.query('select book_config from families where id = $1', [f.id])).rows[0]?.book_config || {};
+  const next = BX.mergeBookConfig(stored, r.value);
+  await pool.query('update families set book_config = $2::jsonb where id = $1', [f.id, JSON.stringify(next)]);
+  bookCache.clear();
+  res.json({ ok: true, config: next, warnings: r.warnings });
+}));
+// Hiện liên hệ trong sách gia phả: the member's own opt-in for this family (default off). Only a signed-in member.
+app.get('/api/families/:ref/book-contact', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await requireRole(req, f.id, 'member');
+  const { rows } = await pool.query("select show_contact_in_book from members where family_id = $1 and email = $2 and status = 'active'", [f.id, w.email || '']);
+  res.set('Cache-Control', 'no-store');
+  res.json({ show: !!rows[0]?.show_contact_in_book, member: !!rows.length });
+}));
+app.patch('/api/families/:ref/book-contact', sameSite, H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await requireRole(req, f.id, 'member');
+  if (typeof req.body?.show !== 'boolean') throw new HttpError(400, 'Cần giá trị bật hoặc tắt.');
+  const { rowCount } = await pool.query("update members set show_contact_in_book = $3 where family_id = $1 and email = $2 and status = 'active'", [f.id, w.email || '', req.body.show]);
+  if (!rowCount) throw new HttpError(403, 'Chỉ thành viên đã duyệt mới đổi được mục này.');
+  bookCache.clear();
+  res.json({ ok: true, show: req.body.show });
+}));
+// The landing of a private tree for a guest (the privacy screen): the family's name and visibility only, no people, no counts.
+app.get('/api/families/:ref/gate', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  // the viewer's own join status only (member, pending or none): no tree data
+  const w = await who(req, f.id);
+  let join = null;
+  if (w.role !== 'guest') join = 'member';
+  else if (w.email) { const { rows } = await pool.query("select status from members where family_id = $1 and email = $2 and status = 'pending' limit 1", [f.id, w.email]); if (rows.length) join = 'pending'; }
+  res.set('Cache-Control', 'no-store');
+  res.json({ slug: f.slug, name: f.name, private: f.visibility === 'private', join });
+}));
+// The tree's QR code (SVG) for printing: the same visibility as the tree (a private tree is members only).
+app.get('/api/families/:ref/qr.svg', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await who(req, f.id);
+  if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
+  res.set('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.set('Cache-Control', (f.visibility === 'private' ? 'private' : 'public') + ', max-age=3600');
+  res.send(await treeQr(f));
 }));
 
 app.get('/api/history/:id', H(async (req, res) => {
@@ -1332,18 +1411,21 @@ const pick = (r) => (r.rows[0] || null);
 // Signed-in Google user asks to join a family (public or link; private families take no join requests). Stored as pending.
 app.post('/api/join', need('guest'), H(async (req, res) => {
   const f = await famOf(req);
-  if (f.visibility === 'private') throw new HttpError(403, 'Dòng họ này là riêng tư.');
+  // A private family takes requests too (as a private group does): anyone signed in may ask, admins decide in the queue.
+  // Nothing about the tree is revealed: no person is linked, and the response is only the status.
+  const priv = f.visibility === 'private';
   const w = await who(req, f.id);
   if (!w.email) throw new HttpError(w.code ? 403 : 401, 'Đăng nhập bằng Google để tham gia dòng họ.');
   if (w.role !== 'guest') throw new HttpError(409, 'Bạn đã là thành viên.');
+  if (priv && sugLimited('join:' + ipHash(req))) throw new HttpError(429, 'Bạn đã gửi nhiều yêu cầu. Thử lại sau 1 giờ.');
   const b = req.body || {};
   const first = str(b.first_name, 40); const last = str(b.last_name, 40);
   if (!first) throw new HttpError(400, 'Cần ghi tên.');
   let personId = null; let relation = null; let relPerson = null;
-  if (b.person_id) { // "Tôi là" this person
+  if (!priv && b.person_id) { // "Tôi là" this person
     if (!isPersonId(String(b.person_id)) || !(await personExists(String(b.person_id), f.id))) throw new HttpError(400, 'Người này không có trong dữ liệu.');
     personId = String(b.person_id); relation = 'self';
-  } else if (b.relation) {
+  } else if (!priv && b.relation) {
     if (!RELATIONS.includes(b.relation) || b.relation === 'self') throw new HttpError(400, 'Quan hệ không hợp lệ.');
     if (!b.rel_person_id || !isPersonId(String(b.rel_person_id)) || !(await personExists(String(b.rel_person_id), f.id))) throw new HttpError(400, 'Người này không có trong dữ liệu.');
     relation = b.relation; relPerson = String(b.rel_person_id);
@@ -1351,10 +1433,12 @@ app.post('/api/join', need('guest'), H(async (req, res) => {
   const name = `${last} ${first}`.trim();
   const ex = pick(await pool.query('select status from members where email=$1 and family_id=$2', [w.email, f.id]));
   if (ex && ex.status === 'pending') throw new HttpError(409, 'Yêu cầu của bạn đang chờ duyệt.');
+  const note = str(b.note, 200) || null; // optional message to the admins (Lời nhắn), shown in the queue
   const vals = [w.email, name, first, last, personId, relation, relPerson];
   if (ex) await pool.query("update members set name=$2, first_name=$3, last_name=$4, person_id=$5, relation=$6, rel_person_id=$7, status='pending', created_at=now(), approved_by=null, approved_at=null where email=$1 and family_id=$8", [...vals, f.id]);
   else await pool.query("insert into members (email, name, first_name, last_name, person_id, relation, rel_person_id, status, role, family_id) values ($1,$2,$3,$4,$5,$6,$7,'pending','member',$8)", [...vals, f.id]);
-  res.json({ ok: true, status: 'pending', family: f.id });
+  if (note) await pool.query('update members set join_note = $3 where email = $1 and family_id = $2', [w.email, f.id, note]);
+  res.json(priv ? { ok: true, status: 'pending' } : { ok: true, status: 'pending', family: f.id });
 }));
 app.post('/api/join/cancel', need('guest'), H(async (req, res) => {
   const f = await famOf(req);
@@ -1374,7 +1458,7 @@ async function notifyMember(memberId, fam, approved) {
   } catch (e) { console.error('join mail', e.message); }
 }
 const MEMBER_ROWS = `select m.id, m.email, m.name, m.role, m.status, m.person_id, m.relation, m.rel_person_id, m.first_name, m.last_name,
-    m.created_at, m.approved_by, m.approved_at, m.last_seen_at, p.data->>'name' as person_name, rp.data->>'name' as rel_name
+    m.created_at, m.approved_by, m.approved_at, m.last_seen_at, m.join_note, p.data->>'name' as person_name, rp.data->>'name' as rel_name
   from members m left join persons p on p.id = m.person_id left join persons rp on rp.id = m.rel_person_id`;
 app.get('/api/members', need('admin'), H(async (req, res) => {
   const f = await famOf(req); const w = await who(req, f.id);

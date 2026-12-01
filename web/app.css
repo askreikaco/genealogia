@@ -1255,3 +1255,14 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .btn.inv-go{display:flex;justify-content:center;width:100%;height:var(--tap-h);box-sizing:border-box}
 :root[data-layout="desk"] .btn.inv-go,:root[data-layout="wide"] .btn.inv-go{width:100%;max-width:var(--inv-go-max)}
 .inv-group{margin-block-start:var(--sp-5)}
+
+/* Privacy landing of a private tree (guest or non-member): one screen, large, no person in it */
+.privacy-gate{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--sp-5);padding:var(--sp-6) var(--sp-4);max-width:100%;margin:0 auto}
+.privacy-gate .pg-lock{width:var(--sz-icon-lg);height:var(--sz-icon-lg);fill:none;stroke:currentColor;stroke-width:1.8}
+.privacy-gate h1{font-size:var(--fs-5);margin:0}
+.privacy-gate .pg-state{font-size:var(--fs-3);margin:0}
+.privacy-gate .pg-tag{gap:var(--sp-2)}
+.privacy-gate .pg-tag svg{width:var(--sz-icon);height:var(--sz-icon);fill:none;stroke:currentColor;stroke-width:2}
+/* Carbon: Large (48px) buttons; the group wraps to full width on a phone (primary first), and sits as one row of equal width on desktop */
+.privacy-gate .pg-actions{display:flex;flex-wrap:wrap;gap:var(--sp-5);justify-content:center;width:100%}
+.privacy-gate .pg-actions .btn{min-height:var(--sz-field);flex:1 1 var(--sz-dialog);max-width:var(--sz-dialog);text-align:center;justify-content:center}

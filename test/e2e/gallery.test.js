@@ -199,6 +199,10 @@ test('screenshots at 390 px, light: the section with four photos, the viewer, th
   try {
     const { page, ctx } = await open(b, { role: 'editor' });
     await page.waitForSelector('.gal .gal-th', { timeout: 10000 });
+    // the profile can repaint once more after the first render (the data sync answers late): wait for the page to go quiet,
+    // then for the exact final state (four thumbnails in the section) before acting
+    await page.waitForLoadState('networkidle', { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelectorAll('.gal .gal-th').length === 4 && !!document.querySelector('.gal'), null, { timeout: 15000 });
     await page.locator('.gal').first().scrollIntoViewIfNeeded();
     await page.locator('.gal').first().screenshot({ path: path.join(SHOT, 'gallery-section.png') });
     await page.click('.gal .gal-th[data-gal-open="1"]');

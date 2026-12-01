@@ -1232,6 +1232,30 @@
         "test/e2e/book-entries.test.js",
         "test/e2e/succession.test.js"
       ]
+    },
+    "book-sections": {
+      "paths": [
+        "server/book-extras.js",
+        "server/test/book-extras.test.js",
+        "server/migrations/062_book_config.sql",
+        "server/migrations/063_member_contact_book.sql",
+        "web/js/bookplan.js",
+        "web/js/book.js",
+        "web/book.css",
+        "web/js/huong-dan-vi.json",
+        "web/js/account.js",
+        "web/js/app.js",
+        "web/app.css",
+        "test/e2e/_book-mock.js",
+        "test/e2e/book-sections.test.js",
+        "server/test/book-extras-api.test.js",
+        "test/e2e/book-privacy-landing.test.js",
+        "server/test/join-private.test.js"
+      ],
+      "e2e": [
+        "test/e2e/book-sections.test.js",
+        "test/e2e/book-privacy-landing.test.js"
+      ]
     }
   },
   "smoke": [

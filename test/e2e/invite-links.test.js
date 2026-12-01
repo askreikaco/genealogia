@@ -105,7 +105,8 @@ test('admin: the list shows the link with its status; Thu hồi asks first, then
     });
     await s.page.reload();
     await s.page.waitForSelector('[data-inv-revoke="1"]', { timeout: 15000 });
-    const row = await s.page.textContent('#invbox');
+    // the box can repaint after the button appears: wait for its exact final text and read it in the same step
+    const row = await (await s.page.waitForFunction(() => { const t = document.querySelector('#invbox')?.textContent || ''; return t.includes('Liên kết mời · Họ Dương') && t.includes('Đã dùng 0/1') ? t : false; }, null, { timeout: 15000 })).jsonValue();
     assert.match(row, /Liên kết mời · Họ Dương/);
     assert.match(row, /Chú Ba/); assert.match(row, /Đang dùng/); assert.match(row, /Đã dùng 0\/1/);
     assert.match(row, /Liên kết chỉ hiện một lần khi tạo/);
@@ -136,6 +137,8 @@ test('guest: #/moi/<token> shows the crest, name, who is invited where, and the 
       await s.page.route('**/api/invites/peek', (route) => { peeks.push(route.request().postDataJSON()); return json(route, PEEK); });
       await s.page.reload();
       await s.page.waitForSelector('#inv-login', { timeout: 15000 });
+      // the button shows before the invite is read (peek): wait for the invite text and a laid-out button, then measure
+      await s.page.waitForFunction(() => document.querySelector('main')?.textContent.includes('Chú Ba được mời') && !!document.querySelector('#inv-login')?.getBoundingClientRect().height, null, { timeout: 15000 });
       const text = await s.page.textContent('main');
       assert.match(text, /Chú Ba được mời vào Họ Dương với vai trò Thành viên\./);
       assert.match(await s.page.textContent('.inv-head'), /Họ Dương/, 'the family name above the text');

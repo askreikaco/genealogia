@@ -195,3 +195,12 @@ html[data-bk-codes="0"] .sid{display:none}
 .fan .fan-redact .fan-lock rect{fill:var(--ink2)}
 .fan .fan-redact .fan-lock path{fill:none;stroke:var(--ink2)}
 .fan .fan-t{font-family:var(--sans)}
+
+/* Hướng dẫn and Ban biên soạn: large text for reading; the QR block and the cover QR (print: the QR is 3 cm or more) */
+.gh{font-size:var(--fs-4);line-height:var(--lh-3);margin:var(--sp-3) 0 var(--sp-1);font-weight:600}
+.gp{font-size:var(--fs-3);line-height:var(--lh-3);margin:var(--sp-1) 0}
+.pg a{color:inherit;text-decoration:underline}
+.ref{margin:var(--sp-1) 0;line-height:var(--lh-3)}
+.qrbox{display:flex;gap:var(--sp-3);align-items:center;margin:var(--sp-3) 0}
+.qrbox svg,.coverqr svg{width:var(--sz-qr);height:var(--sz-qr);flex:none;background:var(--c-qr-bg)}
+.coverqr{margin-top:var(--sp-5);display:flex;flex-direction:column;align-items:center;gap:var(--sp-2)}

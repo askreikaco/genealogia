@@ -1955,6 +1955,7 @@ function paintMembers() {
   box.innerHTML = `${pend.length ? section(`Chờ duyệt (${pend.length})`, `
     ${pend.map((m) => `${card(`${chipOf(m.fam)}<div class="pq-h"><div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)} · gửi ${sinceDate(m.created_at)}</span></div></div>
       <p class="claim">${claimText(m)}</p>
+      ${m.join_note ? `<p class="sub">Lời nhắn: ${esc(m.join_note)}</p>` : ''}
       <label class="fld">Vai trò khi duyệt ${roleSelect('mrl-' + m.id, 'member', m.fam)}</label>
       <div class="row end"><button class="btn ter sm" type="button" data-mact="reject" data-id="${m.id}" data-fam="${esc(m.fam)}">Từ chối</button><button class="btn sm" type="button" data-mact="approve" data-id="${m.id}" data-fam="${esc(m.fam)}">Duyệt</button></div>`, { tag: 'article', cls: 'hl pq' })}`).join('')}`, { variant: 'members', id: 'h-pend' }) : ''}
     ${section(`Thành viên (${act.length})`, `${card(`${act.map((m) => `<div class="li mrow">${chipOf(m.fam)}<div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)}${m.person_name ? ' · đã gắn với ' + esc(m.person_name) : ''}</span></div>${roleTag(m.role)}
@@ -2028,8 +2029,13 @@ function wireJoinActs() {
   $('#jout')?.addEventListener('click', () => askSignOut());
   $('#jswitch')?.addEventListener('click', () => openAccountSheet());
 }
+// The family whose join request was just sent here: /api/me reports the default family only, so the confirmation is kept on this page.
 function join() {
   if (S.isAll()) { famPicker('join', 'Tham gia dòng họ', 'Chọn dòng họ muốn xin tham gia.'); return; }
+  if (joinSentFam && joinSentFam === S.curFamily()) {
+    main.innerHTML = '<h1>Tham gia dòng họ</h1>' + card('<h2>Đã gửi, chờ Người quản lý duyệt</h2><p class="sub">Ban quản trị dòng họ sẽ xem và duyệt yêu cầu. Quay lại trang này để xem kết quả.</p>');
+    return;
+  }
   const a = S.myAccount();
   if (!a.email) {
     main.innerHTML = `<h1>Tham gia dòng họ</h1>${card(`<p>Đăng nhập bằng Google để gửi yêu cầu tham gia. Thành viên dòng họ sẽ duyệt.</p>
@@ -2080,7 +2086,7 @@ function join() {
     const body = { first_name: form.ten.value.trim(), last_name: form.ho.value.trim() };
     if (pick && pick !== 'none') { const rel = form.rel.value; if (rel === 'self') body.person_id = pick; else { body.relation = rel; body.rel_person_id = pick; } }
     if (!body.first_name || !body.last_name) { err.textContent = 'Cần ghi họ và tên.'; err.hidden = false; return; }
-    try { await S.joinRequest(body); await S.refreshMe(); render(); }
+    try { await S.joinRequest(body); joinSentFam = S.curFamily(); await S.refreshMe(); render(); }
     catch (x) { err.textContent = x.message; err.hidden = false; }
   };
   paint();
@@ -3883,6 +3889,7 @@ function famSettings() {
   const gxCard = (mem || admin) ? section('Dữ liệu', `
       ${mem ? calmRow({ attrs: 'id="gx-export"', title: GEDCOM_VI.export_title, subtitle: GEDCOM_VI.export_sub, dense: true, trailing: 'none' }) : ''}
       ${mem ? calmRow({ attrs: 'id="gx-export-551"', title: GEDCOM_VI.export_551_title, subtitle: GEDCOM_VI.export_551_sub, dense: true, trailing: 'none' }) : ''}
+      ${calmRow({ href: '/book?family=' + encodeURIComponent(S.curFamily()), title: 'Sách gia phả', subtitle: 'Xem, in, và tùy chỉnh các mục của sách', dense: true, trailing: 'none' })}
       ${admin ? calmRow({ attrs: 'id="gx-import"', title: 'Nhập GEDCOM', subtitle: 'Xem trước rồi mới nhập', dense: true, trailing: 'none' }) : ''}`, { variant: 'card', attrs: 'id="gx"' }) : '';
   const panels = {
     'thong-tin': `<div id="fset-info">${section('Thông tin', `
@@ -4056,15 +4063,67 @@ function famBar() {
   main.insertAdjacentHTML('afterbegin', `<div class="fbar" role="status"><span>Bạn chưa theo dõi <b>${esc(f.name)}</b>. Theo dõi để dòng họ hiện trong danh sách của bạn.</span><button type="button" class="btn sm" data-fam-follow="${esc(slug)}">Theo dõi</button></div>`);
 }
 // Family details for the page on screen; a link or private family that cannot be opened shows a plain message.
-const famErr = { fam: null, msg: '' }; const famAsk = new Set();
+const famErr = { fam: null, msg: '', priv: false, name: '', join: null };
+// The family whose join request was sent from the landing (kept for this page).
+let joinSentFam = null; const famAsk = new Set();
+// The landing of a private tree (guest or non-member): the lock, the family name only, one line of copy, two actions.
+// Copy from privacy-copy-vi.js (one place). Đăng nhập returns to this deep link; Xin tham gia opens the join form.
+const PG_LOCK = '<svg class="pg-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
+const PG_TAG = '<span class="tag pg-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Riêng tư</span>';
+// The landing of a private tree. One flow: a guest sees one primary button (Đăng nhập, back to this deep link); a signed-in
+// non-member sees the join step on the same page; a pending request stays pending on a revisit. Reuses POST /api/join.
+function privacyScreen(name, deep) {
+  const next = /^[a-z0-9/_-]{1,80}$/i.test(deep) ? deep : '';
+  return `<section class="privacy-gate" aria-labelledby="pg-h">${PG_LOCK}<h1 id="pg-h" class="keep">${esc(name)}</h1>${PG_TAG}`
+    + '<p class="pg-state"><b>Riêng tư</b> — Gia phả này chỉ thành viên dòng họ xem được.</p>'
+    + `<div class="pg-actions"><a class="btn" href="/api/auth/google${next ? '?next=' + encodeURIComponent(next) : ''}">Đăng nhập</a></div></section>`;
+}
+function joinStep(name, accountName) {
+  const needName = !String(accountName || '').trim();
+  return `<section class="privacy-gate" aria-labelledby="pg-h">${PG_LOCK}<h1 id="pg-h" class="keep">${esc(name)}</h1>${PG_TAG}`
+    + `<form class="pg-join form-stack" id="pg-join"><p class="pg-state">Bạn chưa là thành viên ${esc(name)}. Gửi yêu cầu tham gia?</p>`
+    + (needName ? '<label class="fld">Họ<input name="ho" required maxlength="40"></label><label class="fld">Tên<input name="ten" required maxlength="40"></label>' : '')
+    + '<label class="fld">Lời nhắn cho ban quản trị<textarea name="note" maxlength="200" rows="3"></textarea></label>'
+    + '<p class="err" id="pg-err" hidden></p>'
+    + '<div class="pg-actions"><button class="btn" type="submit">Gửi yêu cầu</button><a class="btn gh" href="#/">Bỏ qua</a></div></form></section>';
+}
+function pendingStep(name) {
+  return `<section class="privacy-gate" aria-labelledby="pg-h">${PG_LOCK}<h1 id="pg-h" class="keep">${esc(name)}</h1>${PG_TAG}<p class="pg-state">Đã gửi, chờ ban quản trị duyệt</p></section>`;
+}
+// The join step's submit: the name comes from the account (or the two fields when the account has none); one request.
+function bindJoinStep(fam) {
+  const form = main.querySelector('#pg-join'); if (!form) return;
+  form.onsubmit = async (e) => {
+    e.preventDefault(); const err = form.querySelector('#pg-err'); err.hidden = true;
+    const parts = String(S.myAccount().name || '').trim().split(/\s+/).filter(Boolean);
+    const ho = form.ho ? form.ho.value.trim() : (parts[0] || '');
+    const ten = form.ten ? form.ten.value.trim() : (parts.slice(1).join(' ') || parts[0] || '');
+    if (!ho || !ten) { err.textContent = 'Cần ghi họ và tên.'; err.hidden = false; return; }
+    const btn = form.querySelector('button[type="submit"]'); btn.disabled = true;
+    try { await S.joinRequest({ first_name: ten, last_name: ho, note: form.note.value.trim().slice(0, 200) }); joinSentFam = fam; main.innerHTML = pendingStep(famErr.name || fam); }
+    catch (x) { btn.disabled = false; err.textContent = x.message; err.hidden = false; }
+  };
+}
 // The family's details come from the device when it has them; otherwise the page waits for them (the book asks the server itself).
 function famGate(view) {
   const fam = S.curFamily();
-  if (NO_FAM.includes(view) || view === 'book' || fam === S.ALL_FAMS) return true;
+  // the join form needs no family details, and a non-member of a private tree must reach it from the privacy screen
+  if (NO_FAM.includes(view) || view === 'book' || view === 'join' || fam === S.ALL_FAMS) return true;
+  if (famErr.fam === fam && famErr.priv) {
+    const name = famErr.name || fam;
+    if (!S.signedIn()) { main.innerHTML = privacyScreen(name, location.hash.replace(/^#\/?/, '')); return false; }
+    if (joinSentFam === fam || famErr.join === 'pending') { main.innerHTML = pendingStep(name); return false; }
+    main.innerHTML = joinStep(name, S.myAccount().name); bindJoinStep(fam); return false;
+  }
   if (famErr.fam === fam) { main.innerHTML = `<h1>Dòng họ</h1><p class="sub">${esc(famErr.msg)}</p><p><a class="btn sm" href="#/${S.ALL_FAMS}/tree">Tìm / lập dòng họ</a></p>`; return false; }
   if (!S.familyMeta(fam) && !famAsk.has(fam)) {
     famAsk.add(fam);
-    S.fetchFamily(fam).then(() => render(), (e) => { famErr.fam = fam; famErr.msg = e.status === 403 ? 'Dòng họ này là riêng tư. Chỉ thành viên mở được.' : 'Không tìm thấy dòng họ này. Kiểm tra lại đường dẫn.'; render(); });
+    S.fetchFamily(fam).then(() => render(), (e) => {
+      famErr.fam = fam; famErr.priv = e.status === 403;
+      if (!famErr.priv) { famErr.msg = 'Không tìm thấy dòng họ này. Kiểm tra lại đường dẫn.'; return render(); }
+      // a private tree: the privacy screen (name only), never a blank page or a bare error
+      fetch(`/api/families/${encodeURIComponent(fam)}/gate`, { cache: 'no-store' }).then((r) => r.json()).then((g) => { famErr.name = g.name || fam; famErr.join = g.join || null; }, () => { famErr.name = fam; }).finally(() => render());
+    });
   }
   if (S.familyMeta(fam) || S.hasData(fam)) return true;
   main.innerHTML = '<div class="skel" role="status" aria-live="polite"><p class="sub">Đang mở dòng họ…</p><span class="skel-l"></span><span class="skel-l w2"></span></div>';

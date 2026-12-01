@@ -100,9 +100,17 @@ function devicesPage(a) {
   return `<h1>Thiết bị đang đăng nhập</h1>`
     + group('Thiết bị', [...sess, ...(others ? [calmRow({ attrs: 'data-out-others data-danger', title: `Đăng xuất ${others} thiết bị khác`, trailing: 'none', dense: true, danger: true })] : [])]);
 }
+// Reads each family's opt-in (default off) into its checkbox after the page is drawn.
+async function hydrateBookContact(main) {
+  for (const el of main.querySelectorAll('[data-bookcontact]')) {
+    try { const r = await fetch(`/api/families/${encodeURIComponent(el.dataset.bookcontact)}/book-contact`, { cache: 'no-store' }); if (r.ok) el.checked = !!(await r.json()).show; } catch {}
+  }
+}
 function familiesPage(a) {
   const fams = a.families.map((f) => calmRow({ href: famHash(f.short_uid || f.id, 'tree'), title: f.name, badge: tag(ROLE[f.role] || f.role), dense: true }));
-  return `<h1>Dòng họ của tôi</h1>` + group('Dòng họ', fams, a.families.length ? '' : 'Bạn chưa là thành viên dòng họ nào.');
+  const bookRows = a.families.map((f) => `<label class="fp-switch"><input type="checkbox" data-bookcontact="${esc(f.slug)}"> Hiện liên hệ trong sách gia phả · ${esc(f.name)}</label>`).join('');
+  return `<h1>Dòng họ của tôi</h1>` + group('Dòng họ', fams, a.families.length ? '' : 'Bạn chưa là thành viên dòng họ nào.')
+    + (a.families.length ? `<section class="book-contact"><h2 class="sub">Sách gia phả</h2><p class="sub">Tắt mặc định. Chỉ khi bạn bật, tên và liên hệ của bạn mới hiện ở mục Ban biên soạn và Hướng dẫn trong sách.</p>${bookRows}</section>` : '');
 }
 function securityPage(a) {
   const t = a.totp || {};
@@ -227,10 +235,19 @@ export async function accountPage(main, { qs, sub: which = '', icon } = {}) {
   if (!['xac-minh', 'ma-khoi-phuc'].includes(which)) { setup = null; codes = null; }
   main.innerHTML = `<h1>${esc(TITLE[which] || 'Tài khoản')}</h1><p class="sub pad">Đang tải…</p>`;
   await draw(main);
+  hydrateBookContact(main);
   const msg = qs?.get('ok') === 'email' ? 'Đã xác minh email.' : qs?.get('err') || '';
   if (msg) { toast(msg); history.replaceState(null, '', location.pathname + '#tai-khoan' + (which ? '/' + which : '')); }
   if (main.dataset.accBound) return;
   main.dataset.accBound = '1';
+  main.addEventListener('change', async (e) => {
+    const el = e.target.closest?.('[data-bookcontact]'); if (!el) return;
+    try {
+      const r = await fetch(`/api/families/${encodeURIComponent(el.dataset.bookcontact)}/book-contact`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ show: el.checked }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      toast(el.checked ? 'Sách sẽ hiện liên hệ của bạn.' : 'Sách đã ẩn liên hệ của bạn.');
+    } catch { el.checked = !el.checked; toast('Chưa lưu được, thử lại.'); }
+  });
   main.addEventListener('click', (e) => {
     if (!main.querySelector('.acc-root')) return; // another page is on screen now
     const a = cur; if (!a) return;

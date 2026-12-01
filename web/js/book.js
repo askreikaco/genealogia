@@ -141,6 +141,9 @@ function itemHtml(it) {
     case 4: return `<div class="il">${esc(it[1])}</div>`;
     case 5: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(d.name)}</span>${d.sid ? ` <span class="pcode sid">${esc(formatSid(d.sid))}</span>` : ''}</span><i></i><b>${it[2] != null ? `<a class="xr" href="#${anc(it[3] || it[1])}">${it[2]}</a>` : '–'}</b></div>`; }
     case 6: { const d = P(it[1]); if (!d) return ''; return `<div class="ie"><span><span class="ie-nm">${esc(rank(d))} ${esc(d.name)}</span>: <span class="ie-why">${esc(d.verify)}</span></span><i></i><b>${it[2] ?? ''}</b></div>`; }
+    case 7: { const [, n, title, author, year, url, uses] = it; return `<div class="ref"><b>${n}.</b> ${esc(title)}${author ? ' · ' + esc(author) : ''}${year ? ' · ' + year : ''}${url ? ` · <a href="${esc(url)}" rel="noopener">${esc(url)}</a>` : ''} <span class="mut">(${uses} người)</span></div>`; }
+    case 8: { const [, kind, text, sub] = it; const s = sub ? ` <span class="mut">${esc(sub)}</span>` : ''; if (kind === 'gh' || kind === 'eh') return `<h3 class="gh">${esc(text)}</h3>`; if (kind === 'ep' || kind === 'ex' || kind === 'adm') return `<div class="gp">${esc(text)}${s}</div>`; if (kind === 'hid' || kind === 'note') return `<div class="mut gp">${esc(text)}</div>`; return `<p class="gp">${esc(text)}</p>`; }
+    case 9: return `<div class="qrbox">${it[1]}<p>${esc(it[3])}<br>${esc(it[2])}</p></div>`;
     default: return '';
   }
 }
@@ -149,21 +152,27 @@ const HEADS = {
   gio: (c) => `<h2 class="ch">${T('giotitle')}</h2><p class="note">${c} ${T('days')}</p>`,
   index: `<h2 class="ch">${T('indexTitle')}</h2><p class="note">${T('indexNote')}</p>`,
   verify: (c) => `<h2 class="ch">${T('verifyTitle')}</h2><p class="note">${c} ${T('places').replace('{site}', esc(location.host))}</p>`,
+  refs: (c) => `<h2 class="ch">Tài liệu tham khảo</h2><p class="note">${c} nguồn, đánh số theo thứ tự tên</p>`,
+  editors: () => `<h2 class="ch">Ban biên soạn</h2>`,
+  guide: () => `<h2 class="ch">Hướng dẫn</h2>`,
 };
 function bodyHtml(pg) {
   if (pg.kind === 'cover') {
     const root = P(plan.root?.id); const scope = plan.scope ? P(plan.scope) : null;
-    return `<div class="cover"><div class="seal">${familyCrest({ id: FAM, name: FAM_NAME, han: FAM_HAN, has_emblem: EMBLEM }, 'lg')}</div><div class="kick">${T('cover')}</div><h1>HỌ DƯƠNG</h1><div class="rule"></div>
+    return `<div class="cover"><div class="seal">${familyCrest({ id: FAM, name: FAM_NAME, han: FAM_HAN, has_emblem: EMBLEM }, 'lg')}</div><div class="kick">${T('cover')}</div><h1>${esc(pg.title || 'HỌ DƯƠNG')}</h1>${pg.subtitle ? `<p class="cs">${esc(pg.subtitle)}</p>` : ''}<div class="rule"></div>
     <p class="cs">${scope ? `${T('branch')} ${esc(rank(scope))} <b>${esc(scope.name)}</b><br>` : ''}${T('fromAncestor')} <b>${esc(root?.name || '')}</b>${root?.place ? '<br>' + esc(root.place) : ''}</p>
     <div class="stats"><div><b>${pg.gen}</b><span>${T('gensCount')}</span></div><div><b>${pg.people}</b><span>${T('people')}</span></div></div>
+    ${pg.qr ? `<div class="coverqr">${pg.qr}<p>${esc(pg.url || '')}</p></div>` : ''}
     <div class="ed">${T('printedOn')} ${new Date().toLocaleDateString(PREF.lang === 'en' ? 'en-GB' : 'vi-VN')} · ${esc(location.host)}</div></div>`;
   }
   if (pg.kind === 'lead') {
     const root = P(plan.root?.id);
     return `<h2 class="ch">${T('foreword')}</h2>${root?.note ? `<p class="lead">${esc(root.name)}: ${esc(root.note)}.</p>` : ''}
     <p>Sách chép gia phả theo từng tông chi và từng đời. Mỗi người có một số mục; danh sách con chỉ tới số mục của người con có gia đình riêng. Nguồn: các bản gia phả của dòng họ, cùng các bổ sung của bà con trên ${esc(location.host)}.</p>
-    <p>Chỗ còn thiếu hoặc bản cũ ghi chưa khớp được đánh dấu <span class="flagi">Cần xác minh</span>. Bà con biết thông tin xin bổ sung để bản sau đầy đủ hơn.</p>
-    <h3 class="sub">${T('contents')}</h3><div class="toc">${plan.toc.map(([l, p]) => `<div><a href="#p${p}"><span>${esc(l)}</span><i></i><b>${p}</b></a></div>`).join('')}</div>`;
+    <p>Chỗ còn thiếu hoặc bản cũ ghi chưa khớp được đánh dấu <span class="flagi">Cần xác minh</span>. Bà con biết thông tin xin bổ sung để bản sau đầy đủ hơn.</p>`;
+  }
+  if (pg.kind === 'toc') {
+    return `<h2 class="ch">${T('contents')}</h2><div class="toc">${plan.toc.map(([l, p]) => `<div><a href="#p${p}"><span>${esc(l)}</span><i></i><b>${p}</b></a></div>`).join('')}</div>`;
   }
   if (pg.kind === 'opener') {
     const b = P(pg.branch); const par = P(pg.parent); if (!b) return '';

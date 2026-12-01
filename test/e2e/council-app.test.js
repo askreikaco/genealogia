@@ -240,13 +240,15 @@ test('the three choices: one row of three equal buttons, no wrap at 360 and 390 
         await o.page.click(`[data-dec-yes="${id}"]`);
         await o.page.waitForFunction((cid) => document.querySelector(`[data-dec-yes="${cid}"]`)?.classList.contains('on'), id, { timeout: 15000 });
         // the card can be re-rendered right after the click: wait until the row exists and exactly one choice is filled
-        await o.page.waitForFunction((cid) => {
+        // read in the same step as the wait: the card can be re-rendered between a wait and a separate read
+        const handle = await o.page.waitForFunction((cid) => {
           const c = document.querySelector(`.vcard:has([data-dec-yes="${cid}"])`);
           if (!c) return false;
           const btns = [...c.querySelectorAll('.vc-row .vc-ch')];
-          return btns.length === 3 && btns.filter((b) => b.classList.contains('on')).length === 1;
+          if (btns.length !== 3 || btns.filter((b) => b.classList.contains('on')).length !== 1) return false;
+          return btns.map((b) => b.classList.contains('on'));
         }, id, { timeout: 15000 });
-        const after = await o.page.evaluate((cid) => [...document.querySelectorAll(`.vcard:has([data-dec-yes="${cid}"]) .vc-row .vc-ch`)].map((b) => b.classList.contains('on')), id);
+        const after = await handle.jsonValue();
         assert.deepStrictEqual(after, [true, false, false], 'only the chosen one is filled');
         await cardShot(o.page, id, `vote-card-after-${tag}.png`);
         assert.deepEqual(o.errs, []);
@@ -265,8 +267,12 @@ test('the three choices: one row of three equal buttons, no wrap at 360 and 390 
         await o.page.waitForFunction((cid) => (document.querySelector(`[data-decision="${cid}"]`)?.textContent || '').includes('Không đạt'), ids[i], { timeout: 20000 });
         await o.page.waitForTimeout(300);
         // the Không đồng ý group, expanded: the no-reason shows inside it
-        await o.page.click(`[data-decision="${ids[i]}"] [data-group="no"] summary`);
-        await o.page.waitForSelector(`[data-decision="${ids[i]}"] [data-group="no"] .calm-s:has-text("Chưa có giấy tờ")`, { state: 'visible', timeout: 15000 });
+        const grp = `[data-decision="${ids[i]}"] [data-group="no"]`;
+        await o.page.waitForFunction((g) => !!document.querySelector(g), grp, { timeout: 20000 });
+        await o.page.waitForTimeout(300); // let a late re-render settle before the toggle
+        await o.page.click(`${grp} summary`);
+        await o.page.waitForFunction((g) => document.querySelector(g)?.open === true, grp, { timeout: 15000 });
+        await o.page.waitForSelector(`${grp} .calm-s:has-text("Chưa có giấy tờ")`, { state: 'visible', timeout: 15000 });
         await cardShot(o.page, ids[i], `vote-card-closed-${scheme}-390.png`);
       } finally { await o.ctx.close(); }
     }

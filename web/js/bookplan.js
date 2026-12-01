@@ -318,10 +318,122 @@ function flowPages(b) {
   return pages;
 }
 
+// ---- the section registry: one entry per printed section, in print order (defaults; book_config overrides on/order) ----
+// Adding a section (e.g. a pie chart or a map from another PR): add one entry here with render(c) returning page blocks
+// (fixed pages {fixed:true, kind,...} or flows {fixed:false, items, head, run, toc, ncols}). The TOC and the page numbers
+// follow the enabled sections in order, and the settings and the server validation read the ids from this list.
+export const SECTIONS = [
+  { id: 'cover', title: 'Bìa', defaultOn: true, order: 10, render: (c) => [{ fixed: true, kind: 'cover', cls: 'cv', run: '', ids: [c.root, c.scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...c.people.map((p) => p.data.gen || 0)), people: c.narrowed ? c.scopeCount : c.M.all.length, scope: !!c.scope, title: c.cfg.title || 'HỌ DƯƠNG', subtitle: c.cfg.subtitle || '', qr: c.cfg.qr !== false ? c.qr : '', url: c.url }] },
+  { id: 'lead', title: 'Lời tựa', defaultOn: true, order: 20, render: (c) => [{ fixed: true, kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: c.root ? [c.root.id] : [] }] },
+  { id: 'toc', title: 'Mục lục', defaultOn: true, order: 30, render: () => [{ fixed: true, kind: 'toc', cls: '', run: 'Mục lục', ids: [] }] },
+  // Biểu đồ quạt: the ancestors of the chosen subject (else the book's root) in a fan, paternal side left. The book keeps
+  // parent (first) and other_parent (second); sex sorts them. On by default; skipped when the subject has fewer than 2
+  // recorded ancestor generations (no empty fan); fan=0 turns it off.
+  { id: 'fan', title: 'Biểu đồ quạt', defaultOn: true, order: 35, render: (c) => {
+    const fanSubj = c.scope || c.root;
+    const fanCells = fanSubj ? fanSlots((id) => { const d = c.M.byId.get(id)?.data || {}; const ok = (x) => (x && c.M.byId.has(x) ? x : null); return parentPair([ok(d.parent), ok(d.other_parent)], (x) => c.M.byId.get(x)?.data.sex || ''); }, fanSubj.id, FAN_BOOK_GENS) : [];
+    if (c.o.fan === false || !fanCells.some((x) => x.gen >= 2 && x.id)) return [];
+    const ids = [...new Set(fanCells.map((x) => x.id).filter(Boolean))];
+    return [{ fixed: true, kind: 'fan', cls: 'fanpg', run: 'Biểu đồ quạt', toc: 'Biểu đồ quạt', title: 'Biểu đồ quạt', subject: fanSubj.id, gens: FAN_BOOK_GENS, cells: fanCells.map((x) => [x.gen, x.j, x.id]), ids: [...new Set([fanSubj.id, ...ids])] }];
+  } },
+  { id: 'chart', title: 'Biểu đồ gia phả', defaultOn: true, order: 40, render: (c) => {
+    if (!c.chartsOn) return [];
+    return chartSheets(c.M, c.scope).map((s) => {
+      const lvl = !!s.overview || (/^Tông chi/.test(s.title) && !/các nhánh$/.test(s.title));
+      return { fixed: true, kind: 'chart', cls: 'chartpg', run: 'Cây gia phả', toc: lvl ? s.title : '', title: s.title, note: s.note, shelf: s.shelf, figs: s.figs.map((f) => ({ ...f, nodes: f.br ? null : f.L.nodes.map((n) => ({ id: n.p.id, x: n.x, y: n.y, cut: n.cut, desc: c.M.desc(n.p.id), ref: null })) })), chartIds: s.figs.filter((f) => !f.br).map((f) => f.root) };
+    });
+  } },
+  { id: 'flow', title: 'Tổ tiên và hậu duệ', defaultOn: true, order: 50, render: (c) => {
+    if (!c.flat) return [];
+    const items = []; let g = 0;
+    for (const p of c.people.slice().sort((x, y) => (c.gen(x) - c.gen(y)) || ((c.M.reg.get(x.id) ?? 1e9) - (c.M.reg.get(y.id) ?? 1e9)))) {
+      if (c.gen(p) !== g) { g = c.gen(p); items.push({ t: 'genh', g, h: genhH() }); }
+      items.push(...c.entryItem(p));
+    }
+    return [{ fixed: false, items, head: null, run: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', toc: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', cls: '', ncols: GEO.COLS3.n }];
+  } },
+  { id: 'gen13', title: 'Đời 1 – 3', defaultOn: true, order: 60, render: (c) => (c.early.length && c.layout === 'branch' && (!c.scope || c.gen(c.scope) < 3)
+    ? [{ fixed: false, items: c.early.flatMap((p) => c.entryItem(p)), head: { type: 'early', parts: [HEAD_H] }, run: 'Đời 1 – 3', toc: 'Đời 1 – 3', cls: '', ncols: GEO.COLS3.n }] : []) },
+  { id: 'branches', title: 'Các tông chi', defaultOn: true, order: 70, render: (c) => {
+    const out = [];
+    for (const b of c.branches) {
+      const mem = c.people.filter((p) => p.id !== b.id && c.gen(p) > c.gen(b) && c.M.reg.has(p.id) && (() => { let q = p; while (q && q.id !== b.id) q = c.M.byId.get(q.data.parent); return !!q; })());
+      const parent = c.M.byId.get(b.data.parent) || null;
+      out.push({ fixed: true, kind: 'opener', cls: 'op', run: `Tông chi ${rank(b.data)} · ${b.data.name}`, toc: `Tông chi ${rank(b.data)} ${b.data.name}`, branch: b.id, parent: parent?.id || null, ids: [b.id, parent?.id].filter(Boolean), kids: c.M.kids(b.id).length, desc: c.M.desc(b.id) });
+      if (!mem.length) continue;
+      const items = []; let g = 0;
+      for (const p of mem.sort((x, y) => (x.data.gen - y.data.gen) || (c.M.reg.get(x.id) - c.M.reg.get(y.id)))) {
+        if (p.data.gen !== g) { g = p.data.gen; items.push({ t: 'genh', g, h: genhH() }); }
+        items.push(...c.entryItem(p));
+      }
+      out.push({ fixed: false, items, head: null, run: `Tông chi ${rank(b.data)} · ${b.data.name}`, toc: '', cls: '', ncols: GEO.COLS3.n });
+    }
+    return out;
+  } },
+  { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
+  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: 'idx3', ncols: GEO.COLS4.n }] },
+  { id: 'verify', title: 'Cần bổ sung, xác minh', defaultOn: true, order: 100, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.vf.map((p) => ({ t: 've', id: p.id, reg: c.M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: c.vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n }]) },
+  { id: 'refs', title: 'Tài liệu tham khảo', defaultOn: true, order: 110, render: (c) => {
+    const rows = c.o.refs || [];
+    const items = rows.length ? rows.map((r) => ({ t: 'ref', n: r.n, title: r.title, author: r.author || '', year: r.year, url: r.url || '', uses: r.uses, h: lineH(`${r.n}. ${r.title} ${r.author || ''} ${r.year || ''}`, 9.82, GEO.COLS3.w) + 4 }))
+      : [{ t: 'txt', kind: 'note', text: 'Chưa có nguồn nào được ghi trong gia phả.', h: lineH('x'.repeat(40), BODY, GEO.COLS3.w) }];
+    return [{ fixed: false, items, head: { type: 'refs', count: rows.length, parts: [HEAD_H] }, run: 'Phụ lục', toc: 'Tài liệu tham khảo', cls: '', ncols: GEO.COLS3.n }];
+  } },
+  { id: 'huong-dan', title: 'Hướng dẫn', defaultOn: true, order: 120, render: (c) => {
+    const G = c.o.guide; if (!G) return [];
+    const W2 = GEO.CW; const url = c.o.url || ''; const items = []; // prose: full width, one column, text flows to the next column or page
+    const site = (() => { try { return new URL(url).host; } catch { return ''; } })();
+    const fill = (s) => String(s).split('{url}').join(url).split('{site}').join(site);
+    // heights are conservative (the glyphs and margins of book.css .gh/.gp are larger than the body size): a column never clips
+    const txt = (kind, text, sub = '') => { const fs = kind === 'gh' ? BODY * 1.3 : BODY * 1.15; const t = fill(text) + sub; return { t: 'txt', kind, text: fill(text), sub, h: wrapH(textPx(t.length, fs), W2, fs) + fs * 0.9 + 6 }; };
+    const qr = { t: 'qr', svg: c.o.qr || '', url, caption: G.qr_caption, h: 230 };
+    items.push(txt('intro', G.intro));
+    G.parts.forEach((part, pi) => {
+      items.push(txt('gh', part.h));
+      if (pi === 0) items.push(qr);
+      for (const s of part.steps) items.push(txt('gp', s));
+      if (pi === G.parts.length - 1) {
+        const adm = c.o.admins || [];
+        if (!adm.length) { items.push(txt('note', part.fallback)); items.push(qr); }
+        else for (const a of adm) items.push(txt('adm', `${a.name} · ${a.role}`, contactText(a.contact)));
+      }
+    });
+    return [{ fixed: false, items, head: { type: 'guide', parts: [HEAD_H] }, run: 'Hướng dẫn', toc: 'Hướng dẫn', cls: 'guide', ncols: 1 }];
+  } },
+  { id: 'editors', title: 'Ban biên soạn', defaultOn: true, order: 130, render: (c) => {
+    const E = c.o.editors || { groups: { lead: [], editor: [], member: [] }, hidden: { lead: 0, editor: 0, member: 0 } };
+    const LBL = { lead: 'Chủ họ / Quản trị', editor: 'Biên tập viên', member: 'Thành viên' }; const items = [];
+    for (const g of ['lead', 'editor', 'member']) {
+      const list = E.groups[g] || []; const hid = E.hidden?.[g] || 0;
+      if (!list.length && !hid) continue;
+      items.push(txt('eh', `${LBL[g]} (${list.length + hid})`));
+      for (const p of list) items.push(txt('ep', p.name, contactText(p.contact)));
+      if (hid) items.push(txt('hid', `${hid} người có hồ sơ riêng tư (chỉ tính số)`));
+    }
+    items.push(txt('eh', 'Người đóng góp bên ngoài'));
+    const ex = c.o.externals || [];
+    if (!ex.length) items.push(txt('note', 'Chưa có.'));
+    for (const n of ex) items.push(txt('ex', n));
+    return [{ fixed: false, items, head: { type: 'editors', parts: [HEAD_H] }, run: 'Phụ lục', toc: 'Ban biên soạn', cls: '', ncols: GEO.COLS3.n }];
+    function txt(kind, text, sub = '') { return { t: 'txt', kind, text, sub, h: lineH(text + sub, BODY, GEO.COLS3.w) + 3 }; }
+  } },
+];
+// Renamed section ids: { oldId: newId }. Empty now; add an entry when an id is renamed, so saved configs keep working.
+export const SECTION_ALIASES = {};
+// Which sections print: the registry order, with the family's book_config (on, order) and this view's hide list applied.
+export function sectionsOn(o = {}) {
+  const hide = new Set(o.hide || []); const cfg = o.cfg?.sections || {};
+  return SECTIONS.map((s, i) => { const c = cfg[s.id] || {}; const on = !hide.has(s.id) && (typeof c.on === 'boolean' ? c.on : s.defaultOn); return { s, i, on, order: typeof c.order === 'number' ? c.order : s.order }; })
+    .filter((x) => x.on).sort((a, b) => a.order - b.order || a.i - b.i).map((x) => x.s);
+}
+const contactText = (ct) => (ct ? [ct.email, ct.phone].filter(Boolean).join(' · ') : '');
+const lineH = (text, fs, w) => wrapH(textPx(String(text).length, fs), w, fs);
+
 // The whole book as one page list. chi: a branch (person id) or '' for the whole family.
-// opts: { root, dir: 'down'|'up'|'both', maxGen, spouses, daughters: 'full'|'name', status: 'all'|'living'|'dead' }.
-// A string is the root id (older callers). Charts and the branch flows follow the descendants of the root; 'up' and 'both'
-// print one flow of the people in scope (no charts), and the chart pages are left out whenever a filter narrows the set.
+// opts: { root, dir, maxGen, spouses, daughters, status, layout, orient } plus the book extras: { cfg, hide, refs, editors,
+// externals, admins, qr, url, guide }. A string is the root id (older callers). Charts and the branch flows follow the
+// descendants of the root; 'up' and 'both' print one flow of the people in scope (no charts), and the chart pages are left
+// out whenever a filter narrows the set.
 export function planBook(M, opts = '') {
   const o = typeof opts === 'string' ? { root: opts } : (opts || {});
   GEO = geoOf(o.orient === 'port' ? 'port' : 'land');
@@ -331,7 +443,6 @@ export function planBook(M, opts = '') {
   const spouses = o.spouses !== false;
   M.spousesOn = spouses;
   const nameOnly = o.daughters === 'name';
-  // layout (Kiểu gia phả): branch = by branch (default), gen = one flow by generation, summary = charts and the name index only
   const layout = o.layout === 'gen' || o.layout === 'summary' ? o.layout : 'branch';
   const status = o.status === 'living' || o.status === 'dead' ? o.status : 'all';
   const gen = (p) => p.data.gen || 0;
@@ -357,74 +468,28 @@ export function planBook(M, opts = '') {
   const flat = layout === 'gen' || (!!scope && dir !== 'down');
   const chartsOn = dir === 'down' && !maxGen && !nameOnly && status === 'all';
   const root = M.roots[0] || null;
-  const blocks = [];
-  const fixed = (o) => blocks.push({ fixed: true, ...o });
-
-  fixed({ kind: 'cover', cls: 'cv', run: '', ids: [root, scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...people.map((p) => p.data.gen || 0)), people: narrowed ? scopeCount : M.all.length, scope: !!scope });
-  fixed({ kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: root ? [root.id] : [] });
-  // Biểu đồ quạt: the ancestors of the chosen subject (else the book's root) in a fan, paternal side left. The book keeps
-  // parent (first) and other_parent (second); sex sorts them. Only when the subject has a recorded parent (no empty fan).
-  const fanSubj = scope || root;
-  const fanCells = fanSubj ? fanSlots((id) => { const d = M.byId.get(id)?.data || {}; const ok = (x) => (x && M.byId.has(x) ? x : null); return parentPair([ok(d.parent), ok(d.other_parent)], (x) => M.byId.get(x)?.data.sex || ''); }, fanSubj.id, FAN_BOOK_GENS) : [];
-  // on by default (global book practice); skipped when the subject has fewer than 2 recorded ancestor generations; fan=0 turns it off
-  if (o.fan !== false && fanCells.some((c) => c.gen >= 2 && c.id)) {
-    const ids = [...new Set(fanCells.map((c) => c.id).filter(Boolean))];
-    fixed({ kind: 'fan', cls: 'fanpg', run: 'Biểu đồ quạt', toc: 'Biểu đồ quạt', title: 'Biểu đồ quạt', subject: fanSubj.id, gens: FAN_BOOK_GENS, cells: fanCells.map((c) => [c.gen, c.j, c.id]), ids: [...new Set([fanSubj.id, ...ids])] });
-  }
-
-  for (const s of (chartsOn ? chartSheets(M, scope) : [])) {
-    const lvl = !!s.overview || (/^Tông chi/.test(s.title) && !/các nhánh$/.test(s.title));
-    fixed({ kind: 'chart', cls: 'chartpg', run: 'Cây gia phả', toc: lvl ? s.title : '', title: s.title, note: s.note, shelf: s.shelf, figs: s.figs.map((f) => ({ ...f, nodes: f.br ? null : f.L.nodes.map((n) => ({ id: n.p.id, x: n.x, y: n.y, cut: n.cut, desc: M.desc(n.p.id), ref: null })) })), chartIds: s.figs.filter((f) => !f.br).map((f) => f.root) });
-  }
-
-  // entries: generations 1-3 first, then one flow per branch by generation
   const early = people.filter((p) => (p.data.gen || 0) <= 3 && M.reg.has(p.id));
   const entryItem = (p) => entryItems(M, p);
-  if (flat) {
-    const items = []; let g = 0;
-    for (const p of people.slice().sort((x, y) => (gen(x) - gen(y)) || ((M.reg.get(x.id) ?? 1e9) - (M.reg.get(y.id) ?? 1e9)))) {
-      if (gen(p) !== g) { g = gen(p); items.push({ t: 'genh', g, h: genhH() }); }
-      items.push(...entryItem(p));
-    }
-    blocks.push({ fixed: false, items, head: null, run: dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', toc: dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', cls: '', ncols: GEO.COLS3.n });
-  }
-  if (early.length && layout === 'branch' && (!scope || gen(scope) < 3)) blocks.push({ fixed: false, items: early.flatMap(entryItem), head: { type: 'early', parts: [HEAD_H] }, run: 'Đời 1 – 3', toc: 'Đời 1 – 3', cls: '', ncols: GEO.COLS3.n });
   const inPeople = new Set(people.map((p) => p.id));
   const branches = flat || layout === 'summary' ? [] : scope ? (gen(scope) < branchGen(M.branchCfg, scope, M) ? branchesOf(M).filter((p) => inPeople.has(p.id)) : [scope]) : branchesOf(M, M.branchCfg, { all: true });
-  for (const b of branches) {
-    const mem = people.filter((p) => p.id !== b.id && gen(p) > gen(b) && M.reg.has(p.id) && (() => { let q = p; while (q && q.id !== b.id) q = M.byId.get(q.data.parent); return !!q; })());
-    const parent = M.byId.get(b.data.parent) || null;
-    fixed({ kind: 'opener', cls: 'op', run: `Tông chi ${rank(b.data)} · ${b.data.name}`, toc: `Tông chi ${rank(b.data)} ${b.data.name}`, branch: b.id, parent: parent?.id || null, ids: [b.id, parent?.id].filter(Boolean), kids: M.kids(b.id).length, desc: M.desc(b.id) });
-    if (!mem.length) continue;
-    const items = []; let g = 0;
-    for (const p of mem.sort((x, y) => (x.data.gen - y.data.gen) || (M.reg.get(x.id) - M.reg.get(y.id)))) {
-      if (p.data.gen !== g) { g = p.data.gen; items.push({ t: 'genh', g, h: genhH() }); }
-      items.push(...entryItem(p));
-    }
-    blocks.push({ fixed: false, items, head: null, run: `Tông chi ${rank(b.data)} · ${b.data.name}`, toc: '', cls: '', ncols: GEO.COLS3.n });
-  }
-
   // giỗ calendar (rows in lunar-month order)
   const gs = people.map((p) => ({ p, g: gioOf(p.data) })).filter((x) => x.g).sort((a, b) => a.g.m - b.g.m || a.g.d - b.g.d);
-  if (layout !== 'summary') blocks.push({ fixed: false, items: gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n });
-
   // index by the last word of the name
   const spRows = spouses ? people.flatMap((p) => spousesOf(M, p.id).filter((q) => !(q.data.name || '').startsWith('(')).map((q) => ({ q, target: p.id }))) : [];
   const idx = [...people.filter((p) => !p.data.name.startsWith('(')).map((p) => ({ q: p, target: null })), ...spRows]
     .sort((a, b) => a.q.data.name.split(' ').pop().localeCompare(b.q.data.name.split(' ').pop(), 'vi') || a.q.data.name.localeCompare(b.q.data.name, 'vi'));
-  let cur = ''; const it = [];
+  let cur = ''; const idxItems = [];
   for (const { q, target } of idx) {
     if (q.data.hidden_living && !q.data.name) continue; // a living person (non-member view) has no name to index
     const L = q.data.name.split(' ').pop()[0].toUpperCase();
-    if (L !== cur) { cur = L; it.push({ t: 'il', L, h: 21 }); }
+    if (L !== cur) { cur = L; idxItems.push({ t: 'il', L, h: 21 }); }
     // a spouse's row shows the partner's entry number, linked to the partner's entry
-    it.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS4.w, COLS4_FS) }); // 8: the code (.pcode) after the name
+    idxItems.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS4.w, COLS4_FS) }); // 8: the code (.pcode) after the name
   }
-  blocks.push({ fixed: false, items: it, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: 'idx3', ncols: GEO.COLS4.n });
-
-  // what needs verification
   const vf = people.filter((p) => p.data.verify);
-  if (layout !== 'summary') blocks.push({ fixed: false, items: vf.map((p) => ({ t: 've', id: p.id, reg: M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n });
+  const c = { o, M, scope, dir, layout, flat, chartsOn, narrowed, scopeCount, people, root, early, branches, inPeople, gen, entryItem, gs, idxItems, vf, cfg: o.cfg || {}, qr: o.qr || '', url: o.url || '' };
+  const blocks = [];
+  for (const s of sectionsOn(o)) blocks.push(...s.render(c));
 
   // ---- numbering: fixed pages are one page each; flows fill pages ----
   const pages = []; const toc = []; const chartAt = new Map();
@@ -458,12 +523,14 @@ export function planBook(M, opts = '') {
     pages,
     toc,
     totals: { people: M.all.length, generations: Math.max(0, ...M.generations.map((p) => p.data.gen || 0)), scopePeople: scopeCount },
+    title: o.cfg?.title || '', subtitle: o.cfg?.subtitle || '',
   };
 }
 
 function headOut(h) {
   if (h.type === 'gio') return { type: 'gio', count: h.count };
   if (h.type === 'verify') return { type: 'verify', count: h.count };
+  if (h.type === 'refs') return { type: 'refs', count: h.count };
   return { type: h.type };
 }
 // A flow item as the client renders it (ids: persons the item needs).
@@ -474,8 +541,12 @@ function itemOut(it) {
   if (it.t === 'il') return [4, it.L];
   if (it.t === 'ie') return [5, it.id, it.reg, it.target || null];
   if (it.t === 've') return [6, it.id, it.reg];
+  if (it.t === 'ref') return [7, it.n, it.title, it.author, it.year, it.url, it.uses];
+  if (it.t === 'txt') return [8, it.kind, it.text, it.sub || ''];
+  if (it.t === 'qr') return [9, it.svg, it.url, it.caption];
   throw new Error('unknown item ' + it.t);
 }
+
 // Serialise a page for the client: the persons it needs (ids) and, for charts, plain arrays instead of objects.
 function finish(pg) {
   if (pg.kind === 'flow') {
@@ -494,3 +565,4 @@ function finish(pg) {
     delete pg.chartIds;
   }
 }
+
