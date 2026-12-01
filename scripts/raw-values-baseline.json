@@ -1,20 +1,9 @@
 {
- "web/app.css": {
-  "size": 175,
-  "other": 31,
-  "space": 74,
-  "type": 43,
-  "radius": 9,
-  "colour": 28,
-  "shadow": 8,
-  "motion": 1,
-  "z": 1
- },
  "web/book.css": {
-  "space": 73,
+  "space": 72,
   "z": 2,
   "size": 18,
-  "type": 50,
+  "type": 49,
   "other": 10,
   "colour": 6,
   "shadow": 2,

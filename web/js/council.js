@@ -1,13 +1,11 @@
 // Gỡ người by family vote (COUNCIL.md): the chooser (Nhập nhầm, Đề nghị gỡ), the vote card, the page "Biểu quyết"
 // (Thêm › Dòng họ), the banner on a person's page, and the link from Thùng rác. Server: server/decisions.js.
-// Removal is never the default: the chooser asks first, and the vote needs a reason. The card itself is vote-card.js (shared
-// with Hiệu đính).
+// Removal is never the default: the chooser asks first, and the vote needs a reason.
 import { famHash } from './store.js';
 import { esc } from './model.js';
-import { toast, section, tag } from './ui.js';
+import { toast, calmRow, section } from './ui.js';
 import { choiceRow } from './choice.js';
 import { collapsedGroups } from './groups.js';
-import { voteCardHtml, whoLine, doneRowHtml } from './vote-card.js';
 
 const q = (fam) => `family=${encodeURIComponent(fam)}`;
 async function api(method, url, body) {
@@ -24,6 +22,7 @@ const IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.01"/>',
   minus: '<path d="M6 12h12"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
 };
@@ -33,70 +32,71 @@ const RULE_OPTS = {
   council_editors: { label: 'Chủ họ, Người quản lý và Biên tập viên', help: 'Thêm những người có quyền biên tập đang hoạt động.' },
   members: { label: 'Mọi thành viên đã tham gia từ 90 ngày', help: 'Mọi thành viên đang hoạt động và đã tham gia từ 90 ngày trở lên.' },
 };
-const dmy = (iso) => { const x = new Date(iso); return Number.isNaN(x.getTime()) ? '' : `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
-const num = (x) => Number.isFinite(x);
+const dmy = (iso) => { const x = new Date(iso); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
 const legendText = (d) => `${d.bar.yes} đồng ý, ${d.bar.no} không đồng ý, ${d.bar.abstain} không ý kiến, ${d.bar.pending} chưa bỏ phiếu`;
+const CHOICE_WORD = { yes: 'Đồng ý', no: 'Không đồng ý', abstain: 'Không ý kiến' };
 
-// The bar. Open: participation only (accent = voted, grey = not yet), no numbers: the meta line has them. Closed: the four
-// parts with the threshold and its label, then the icon legend. A closed bar without its counts renders nothing (no "undefined").
+// The bar: Đồng ý from the left, Không đồng ý from the right, Chưa bỏ phiếu between, a marker at the pass threshold with its
+// label above it. Then the legend line with icons (colors match the segments). Plain divs; tokens only.
 export function barHtml(d) {
   if (d.state === 'open') return partBarHtml(d);
-  const b = d.bar;
-  if (!b || !num(b.n) || !num(b.yes) || !num(b.no)) return '';
-  const text = legendText(d);
-  const need = num(b.need) ? b.need : null;
-  const lbl = need === null ? '' : `<p class="tbar-need" style="${b.need_pct >= 50 ? `right:${100 - b.need_pct}%` : `left:${b.need_pct}%`}">Cần ${need}</p>`;
-  const mark = need === null ? '' : `<span class="tbar-mark" style="left:${b.need_pct}%"></span>`;
-  return `<div class="tbar">${lbl}
+  const b = d.bar; const text = legendText(d);
+  const lbl = b.need_pct >= 50 ? `right:${100 - b.need_pct}%` : `left:${b.need_pct}%`;
+  return `<div class="tbar">
+    <p class="tbar-need" style="${lbl}">Cần ${b.need}</p>
     <div class="tbar-track" role="img" aria-label="${esc(text)}">
-      <span class="tbar-yes" style="width:${b.yes_pct}%"></span><span class="tbar-pend" style="width:${b.pending_pct}%"></span><span class="tbar-abs" style="width:${b.abstain_pct}%"></span><span class="tbar-no" style="width:${b.no_pct}%"></span>${mark}
+      <span class="tbar-yes" style="width:${b.yes_pct}%"></span><span class="tbar-pend" style="width:${b.pending_pct}%"></span><span class="tbar-abs" style="width:${b.abstain_pct}%"></span><span class="tbar-no" style="width:${b.no_pct}%"></span>
+      <span class="tbar-mark" style="left:${b.need_pct}%"></span>
     </div>
     <p class="tbar-leg" role="group" aria-label="${esc(text)}" title="${esc(text)}"><span class="lg lg-y">${ico('check')}${b.yes}</span><span class="lg lg-n">${ico('x')}${b.no}</span><span class="lg lg-a">${ico('minus')}${b.abstain}</span><span class="lg lg-p">${ico('clock')}${b.pending}</span></p>
   </div>`;
 }
+// While open: participation only, two parts (accent = voted, grey = not yet). No choices, no threshold marker.
 function partBarHtml(d) {
-  const b = d.bar; const voted = num(d.voted) ? d.voted : b?.voted; const n = num(d.voters) ? d.voters : b?.n;
-  if (!num(voted) || !num(n) || !n) return '';
-  const pct = (x) => (x / n) * 100;
-  return `<div class="tbar tbar-open"><div class="tbar-track" role="img" aria-label="${voted}/${n} đã bỏ phiếu"><span class="tbar-yes" style="width:${pct(voted)}%"></span><span class="tbar-pend" style="width:${pct(n - voted)}%"></span></div></div>`;
+  const b = d.bar; const text = `${b.voted}/${b.n} đã bỏ phiếu · còn ${days(d.days_left)}`;
+  return `<div class="tbar tbar-open">
+    <div class="tbar-track" role="img" aria-label="${esc(text)}">
+      <span class="tbar-yes" style="width:${b.voted_pct}%"></span><span class="tbar-pend" style="width:${b.pending_pct}%"></span>
+    </div>
+    <p class="tbar-leg tbar-t" title="${esc(text)}">${b.voted}/${b.n} đã bỏ phiếu · còn ${days(d.days_left)}</p>
+  </div>`;
 }
-// The name groups: one collapsed row each (see groups.js). Open: who has voted / not yet. Closed: the four choices.
+// The name groups: one collapsed row each (icon in its color, label, count, chevron; the whole row is the control, 48px+).
+// Tapping expands the people (the shared person rows) inline; closed by default; not remembered. Empty groups are not shown.
+// While open: Đã bỏ phiếu / Chưa bỏ phiếu, with no choices. Closed: the four choices (no-reasons inside Không đồng ý).
 function groupsHtml(d) {
   if (!d.groups) return '';
   const who = (x) => ROLE[x.role] || '';
   const g = d.groups;
   const secs = d.state === 'open'
-    ? [['voted', 'Đã bỏ phiếu', 'check', 'y', g.voted || [], who], ['pending', 'Chưa bỏ phiếu', 'clock', 'p', g.pending || [], who]]
-    : [['yes', 'Đồng ý', 'check', 'y', g.yes || [], who], ['no', 'Không đồng ý', 'x', 'n', g.no || [], (x) => x.reason || ''],
-       ['abstain', 'Không ý kiến', 'minus', 'a', g.abstain || [], who], ['pending', 'Chưa bỏ phiếu', 'clock', 'p', g.pending || [], who]];
+    ? [['voted', 'Đã bỏ phiếu', 'check', 'y', g.voted, who], ['pending', 'Chưa bỏ phiếu', 'clock', 'p', g.pending, who]]
+    : [['yes', 'Đồng ý', 'check', 'y', g.yes, who], ['no', 'Không đồng ý', 'x', 'n', g.no, (x) => x.reason || ''],
+       ['abstain', 'Không ý kiến', 'minus', 'a', g.abstain || [], who], ['pending', 'Chưa bỏ phiếu', 'clock', 'p', g.pending, who]];
   return collapsedGroups(secs.map(([key, title, icn, color, items, sub]) => ({ key, title, icn, color, items, sub })), { icon: ico });
 }
 
-// An open decision as the shared vote card (vote-card.js). Meta: reason, count, time left. Voters: one folded line.
-// Choices: three equal buttons for a voter; a non-voter sees why not. Abstain explains itself only once it is chosen.
-export function voteCard(d) {
-  const voted = num(d.voted) ? d.voted : 0; const total = num(d.voters) ? d.voters : 0;
-  const choices = d.is_voter ? `${choiceRow({ label: 'Bỏ phiếu', icon: ico, items: [
+// The vote card: title, one muted meta line (reason, time left), the bar and legend, the groups, the rule line, and the
+// actions: two equal buttons when I have not voted; one line with "Đổi" once I have.
+export function voteCard(d, { hf } = {}) {
+  const open = d.state === 'open';
+  const meta = open
+    ? `<p class="vc-meta"><span>Lý do: ${esc(d.reason)}</span> · ${ico('clock')}<span>còn ${days(d.days_left)}</span></p>`
+    : `<p class="vc-meta"><span>Lý do: ${esc(d.reason)}</span> · <span>${d.state === 'passed' ? 'Đã thông qua' : 'Không đạt'}</span></p>`;
+  const rule = `<p class="vc-rule">${ico('info')}<span>${d.solo ? 'Một Chủ họ hoặc Người quản lý' : 'Cần 2/3'} · hết hạn ${dmy(d.closes_at)}</span></p>`;
+  // One row, three equal buttons, the same style before voting. After voting the chosen one is filled; tapping another changes it.
+  const choices = `${choiceRow({ label: 'Bỏ phiếu', icon: ico, items: [
       { word: 'Đồng ý', icon: 'check', tone: 'yes', on: d.mine === 'yes', attrs: `data-dec-yes="${d.id}"` },
       { word: 'Không đồng ý', icon: 'x', tone: 'no', on: d.mine === 'no', attrs: `data-dec-nobox="${d.id}" aria-expanded="false"` },
-      { word: 'Không ý kiến', icon: 'minus', tone: 'abs', on: d.mine === 'abstain', attrs: `data-dec-abs="${d.id}" title="Tính là đã bỏ phiếu, không tính là đồng ý."` }] })}
+      { word: 'Không ý kiến', icon: 'minus', tone: 'abs', on: d.mine === 'abs', attrs: `data-dec-abs="${d.id}"` }] })}
     <form class="vc-nof" data-dec-noform="${d.id}" hidden><label>Lý do (bắt buộc)<textarea name="reason" rows="2" maxlength="500" required></textarea></label>
-      <button type="submit" class="btn vc-no">${ico('x')}<span>Gửi: không đồng ý</span></button></form>` : '';
-  const note = d.is_voter
-    ? (d.mine === 'abstain' ? '<p class="vc-help">Không ý kiến: tính là đã bỏ phiếu, không tính là đồng ý.</p>' : '')
-    : '<p class="sub">Bạn không nằm trong nhóm được biểu quyết.</p>';
-  const who = whoLine({ summary: [`${voted} đã bỏ phiếu`, `${total - voted} chưa`], groups: groupsHtml(d) });
-  const rule = `${d.solo ? 'Một Chủ họ hoặc Người quản lý' : (d.need ? `Cần ${d.need}` : '')}${d.closes_at ? ` · hết hạn ${dmy(d.closes_at)}` : ''}`;
-  return voteCardHtml({ id: d.id, label: `Biểu quyết: đề nghị gỡ ${d.subject_name}`, title: `Đề nghị gỡ ${d.subject_name} khỏi gia phả`,
-    meta: [`Lý do: ${d.reason}`, `${voted}/${total} đã bỏ phiếu`, `còn ${days(d.days_left)}`], bar: barHtml(d), who, choices, note, rule });
-}
-
-// A finished decision: a dense row (title; the result tag and the date). Tapping it opens the result: the bar, the groups, the note.
-export function doneRow(d) {
-  const passed = d.state === 'passed';
-  const note = d.result?.note ? `<p class="sub vdone-note">${esc(d.result.note)}</p>` : '';
-  return doneRowHtml({ id: d.id, title: `Đề nghị gỡ ${d.subject_name} khỏi gia phả`, when: dmy(d.decided_at || d.closes_at),
-    tagHtml: tag(passed ? 'Đã thông qua' : 'Không thông qua', { tone: passed ? 'green' : 'gray', sm: true }), body: `${barHtml(d)}${groupsHtml(d)}${note}` });
+      <button type="submit" class="btn vc-no">${ico('x')}<span>Gửi: không đồng ý</span></button></form>
+    <p class="vc-help">Không ý kiến: tính là đã bỏ phiếu, không tính là đồng ý.</p>`;
+  let acts = '';
+  if (open && d.is_voter) acts = choices;
+  else if (open) acts = '<p class="sub">Bạn không nằm trong nhóm được biểu quyết.</p>';
+  const link = hf ? `<p class="vc-l"><a href="${hf('members?tab=bieu-quyet')}">Xem trong Biểu quyết</a></p>` : '';
+  return `<article class="vcard${open ? '' : ' vcard-done'}" data-decision="${d.id}" aria-label="Biểu quyết: đề nghị gỡ ${esc(d.subject_name)}">
+    <h3 class="vc-h">Đề nghị gỡ ${esc(d.subject_name)} khỏi gia phả</h3>${meta}${barHtml(d)}${groupsHtml(d)}${acts}${rule}${link}</article>`;
 }
 
 // Chooser: Nhập nhầm (fast, own fresh record) and Đề nghị gỡ (the vote). Help under each, in words, no tooltips.
@@ -141,18 +141,17 @@ export async function openRemoval({ p, fam, onDone }) {
   d.querySelector('#dcs-h')?.focus(); // programmatic focus only: no visible box (see .dng-h in app.css)
 }
 
-// The page Biểu quyết (Thêm › Dòng họ): open decisions first, then the finished ones as dense rows.
+// The page Biểu quyết (Thêm › Dòng họ): open decisions first, then the closed ones.
 export async function decisionsPage(main, { fam }) {
   const paint = async () => {
     let j;
     try { j = await api('GET', `/api/decisions?${q(fam)}`); }
     catch (e) { main.innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
-    const all = j?.decisions || [];
-    const open = all.filter((x) => x.state === 'open'); const done = all.filter((x) => x.state !== 'open');
+    const open = (j?.decisions || []).filter((x) => x.state === 'open'); const done = (j?.decisions || []).filter((x) => x.state !== 'open');
     main.innerHTML = `
-      <p class="sub">Mỗi đề nghị có thời hạn 7 ngày.</p>
-      <h2 class="mg-h">Đang biểu quyết · ${open.length}</h2>${open.length ? open.map((x) => voteCard(x)).join('') : '<p class="sub">Không có đề nghị nào đang mở.</p>'}
-      <h2 class="mg-h">Đã kết thúc · ${done.length}</h2>${done.length ? `<div class="vdone-list">${done.map(doneRow).join('')}</div>` : '<p class="sub">Chưa có biểu quyết nào kết thúc.</p>'}`;
+      <p class="sub">Việc của dòng họ, do Chủ họ và Người quản lý quyết định. Mỗi đề nghị có thời hạn 7 ngày.</p>
+      <h2 class="mg-h">Đang biểu quyết</h2>${open.length ? open.map((x) => voteCard(x)).join('') : '<p class="sub">Không có đề nghị nào đang mở.</p>'}
+      <h2 class="mg-h">Đã kết thúc</h2>${done.length ? done.map((x) => voteCard(x)).join('') : '<p class="sub">Chưa có biểu quyết nào kết thúc.</p>'}`;
     bind(main, fam, paint);
   };
   await paint();
@@ -163,6 +162,7 @@ function bind(root, fam, reload) {
   if (root.dataset.decBound) return; // one pair of listeners per page, however often it repaints
   root.dataset.decBound = '1';
   root.addEventListener('click', async (ev) => {
+    const chg = ev.target.closest('[data-dec-change]'); if (chg) { chg.closest('.vc-mine-line').nextElementSibling.hidden = false; return; }
     const abs = ev.target.closest('[data-dec-abs]');
     if (abs) { try { await api('POST', `/api/decisions/${abs.dataset.decAbs}/ballot?${q(fam)}`, { choice: 'abstain' }); toast('Đã ghi phiếu không ý kiến'); await reload(); } catch (e) { toast(e.message); } return; }
     const yes = ev.target.closest('[data-dec-yes]'); const box = ev.target.closest('[data-dec-nobox]');
