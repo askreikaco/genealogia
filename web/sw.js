@@ -135,12 +135,12 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || u.pathname.startsWith('/api/')) return;
   if (u.origin === location.origin && e.request.mode === 'navigate') {
     const key = u.pathname.startsWith('/book') ? '/book' : '/index.html';
-    e.respondWith(fetch(e.request).then((r) => { caches.open(V).then((c) => c.put(key, r.clone())); return r; }).catch(() => caches.match(key)));
+    e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(V).then((c) => c.put(key, copy)); return r; }).catch(() => caches.match(key)));
     return;
   }
   // same-origin app files: network first (a deploy shows on the next open), cache when offline
   if (u.origin === location.origin) {
-    e.respondWith(fetch(e.request).then((r) => { if (r.ok) caches.open(V).then((c) => c.put(e.request, r.clone())); return r; }).catch(() => caches.match(e.request)));
+    e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(V).then((c) => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request)));
     return;
   }
   // fonts/CDN: stale-while-revalidate

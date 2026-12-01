@@ -10,10 +10,23 @@ const vm = require('vm');
 const WEB = path.join(__dirname, '..', '..', 'web');
 const SW = fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8');
 
-// Runs sw.js with stubs; returns the captured install handler's promise, the cache calls and the shell.
-function loadWorker() {
+// A Response whose body can be read once: clone() after the body is used throws, as the browser does.
+function fakeResponse(body, { ok = true, type = 'basic' } = {}) {
+  let used = false;
+  const r = {
+    ok, type,
+    get bodyUsed() { return used; },
+    text: async () => { if (used) throw new TypeError('body already used'); used = true; return body; },
+    clone: () => { if (used) throw new TypeError("Failed to execute 'clone' on 'Response': Response body is already used"); return fakeResponse(body, { ok, type }); },
+  };
+  return r;
+}
+
+// Runs sw.js with stubs; returns the captured listeners, the cache calls and the shell.
+// fetchImpl stands in for the network; puts records every cache.put(request-or-path, response).
+function loadWorker(fetchImpl) {
   const listeners = {};
-  const calls = { opened: [], added: null, skipWaiting: 0 };
+  const calls = { opened: [], added: null, skipWaiting: 0, puts: [] };
   const exists = (urlPath) => {
     const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\//, '');
     return fs.existsSync(path.join(WEB, rel)) && fs.statSync(path.join(WEB, rel)).isFile();
@@ -24,14 +37,20 @@ function loadWorker() {
       const missing = list.filter((p) => !exists(p));
       if (missing.length) throw new TypeError('Request failed: ' + missing.join(', ')); // as the real addAll
     },
+    put: async (req, res) => { calls.puts.push({ req, res }); },
+    match: async () => undefined,
   };
   const self = {
     addEventListener: (type, fn) => { listeners[type] = fn; },
     skipWaiting: () => { calls.skipWaiting++; return Promise.resolve(); },
     clients: { claim: () => Promise.resolve() },
   };
-  const caches = { open: async (name) => { calls.opened.push(name); return cache; }, keys: async () => [], delete: async () => true, match: async () => undefined };
-  const ctx = { self, caches, location: { origin: 'https://giapha.test' }, URL, Promise, console };
+  // A real cache opens after I/O, i.e. after the page has already read the response: a macrotask later.
+  const caches = {
+    open: async (name) => { await new Promise((r) => setImmediate(r)); calls.opened.push(name); return cache; },
+    keys: async () => [], delete: async () => true, match: async () => undefined,
+  };
+  const ctx = { self, caches, fetch: fetchImpl || (async () => { throw new TypeError('offline'); }), location: { origin: 'https://giapha.test' }, URL, Promise, console };
   vm.createContext(ctx);
   vm.runInContext(SW + '\n;globalThis.__SHELL = SHELL;', ctx);
   return { listeners, calls, shell: ctx.__SHELL, self };
@@ -74,4 +93,32 @@ test('sw.js: skip-waiting message activates a waiting worker; a first install do
   assert.strictEqual(w.calls.skipWaiting, 1, 'the message calls skipWaiting');
   w.listeners.message({ data: 'other' });
   assert.strictEqual(w.calls.skipWaiting, 1, 'other messages are ignored');
+});
+
+// The page reads the response as soon as the worker hands it over; the worker's cache copy must be cloned before that.
+async function serve(url, mode, response) {
+  const w = loadWorker(async () => response);
+  let answer = null;
+  w.listeners.fetch({ request: { url, method: 'GET', mode }, respondWith: (p) => { answer = p; } });
+  const got = await answer; // rejects if the worker threw
+  assert.strictEqual(got, response, 'the page gets the network response');
+  assert.strictEqual(await got.text(), 'body', 'the page reads the body once');
+  for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); // let the cache write finish
+  return w;
+}
+
+test('sw.js: same-origin app file: the cache gets a copy made before the page reads the body', async () => {
+  const resp = fakeResponse('body');
+  const w = await serve('https://giapha.test/js/app.js', 'no-cors', resp);
+  assert.strictEqual(w.calls.puts.length, 1, 'one cache.put');
+  assert.strictEqual(w.calls.puts[0].res === resp, false, 'the cache holds a clone, not the page response');
+  assert.strictEqual(await w.calls.puts[0].res.text(), 'body', 'the cached copy has the body');
+});
+
+test('sw.js: navigation: the cached page is cloned before the page reads the body', async () => {
+  const resp = fakeResponse('body');
+  const w = await serve('https://giapha.test/book.html', 'navigate', resp);
+  assert.strictEqual(w.calls.puts.length, 1, 'one cache.put');
+  assert.strictEqual(w.calls.puts[0].req, '/book', 'stored under the page key');
+  assert.strictEqual(await w.calls.puts[0].res.text(), 'body', 'the cached copy has the body');
 });
