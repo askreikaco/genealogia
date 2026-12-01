@@ -94,9 +94,9 @@ test('Người hiệu đính: the open vote shows its counts; a vote is sent; a 
       : json(route, { ok: true })));
     await s.page.route('**/api/gov/motions/3/vote**', (route) => { votes.push(route.request().postDataJSON()); return json(route, { ok: true, choice: votes.at(-1).choice }); });
     await s.page.reload();
-    await s.page.waitForSelector('.g2-motion', { timeout: 15000 });
-    assert.match(await s.page.textContent('.g2-motion'), /Đề nghị làm Người hiệu đính: Dương Văn Ba/);
-    assert.match(await s.page.textContent('.g2-motion'), /3 đồng ý · 1 không đồng ý · cần 3 phiếu/);
+    await s.page.waitForSelector('[data-vote-card][data-motion="3"]', { timeout: 15000 });
+    assert.match(await s.page.textContent('[data-vote-card][data-motion="3"]'), /Đề nghị làm Người hiệu đính: Dương Văn Ba/);
+    assert.match(await s.page.textContent('[data-vote-card][data-motion="3"]'), /3 đồng ý · 1 không đồng ý · cần 3 phiếu/);
     // read the text in the same step that sees it (the page may repaint the card between two reads)
     const tieText = await (await s.page.waitForFunction(() => {
       const t = document.querySelector('#g2cur')?.textContent || '';
@@ -148,6 +148,50 @@ test('Cài đặt dòng họ › Thành viên: the thresholds are there, the val
       return i && i.value === '10' ? { inPanel: !!document.querySelector('#fset-panel #mthr #g2thr'), value: i.value } : false;
     }, null, { timeout: 15000 })).jsonValue();
     assert.deepStrictEqual(seen, { inPanel: true, value: '10' }, 'the form sits in the Thành viên panel with the saved value');
+    await s.ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('Người hiệu đính: the same vote card, finished motions are dense rows with a result tag, one "Đề nghị" opens the proposal sheet', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const s = await open(browser, { role: 'member', path: '#nguoi-hieu-dinh' });
+    const proposed = [];
+    const motions = [
+      { id: 3, kind: 'grant', email: 'cand@example.test', name: 'Dương Văn Ba', status: 'voting', rule: null, vote_until: inDays(9), yes: 3, no: 1, my_vote: null, proposed_by: 'Lê Thị Hiệu' },
+      { id: 4, kind: 'remove', email: 'old@example.test', name: 'Võ Văn Bảy', status: 'voting', rule: null, vote_until: inDays(2), yes: 1, no: 0, my_vote: 'grant', proposed_by: 'Tester' },
+      { id: 5, kind: 'grant', email: 'ok@example.test', name: 'Đinh Văn Tám', status: 'granted', rule: null, vote_until: inDays(-5), decided_at: inDays(-5), yes: 4, no: 0, my_vote: null, proposed_by: 'Lê Thị Hiệu' },
+      { id: 2, kind: 'grant', email: 'no@example.test', name: 'Hồ Văn Chín', status: 'rejected', rule: 'vote_tie', vote_until: inDays(-12), decided_at: inDays(-12), yes: 2, no: 2, my_vote: null, proposed_by: 'Tester' },
+    ];
+    await s.page.route('**/api/gov/curators**', (route) => json(route, { curators: [{ email: 'cur@example.test', name: 'Trần Văn Bốn' }], motions, my_email: 'tester@test.local', can_propose: true, days: 14 }));
+    await s.page.route('**/api/gov/motions**', (route) => { proposed.push(route.request().postDataJSON()); return json(route, { ok: true }); });
+    await s.page.reload();
+    // read in the same step that sees the painted list: the Thành viên hub can repaint #g2cur ("Đang tải…") between two reads
+    const info = await (await s.page.waitForFunction(() => {
+      const box = document.getElementById('g2cur');
+      if (!box || !box.querySelector('[data-vote-card][data-motion="3"]') || !box.querySelector('.vdone')) return false;
+      return {
+        cards: [...box.querySelectorAll('[data-vote-card][data-motion]')].map((c) => ({ cls: c.className, h: c.querySelector('.vc-h')?.tagName, meta: !!c.querySelector('.vc-meta'), rowN: c.querySelectorAll('.vc-row .vc-ch').length })),
+        done: [...box.querySelectorAll('.vdone')].map((d) => d.querySelector('.vdone-m .tag')?.textContent || ''),
+        btns: box.querySelectorAll('.btn').length,
+        heads: [...box.querySelectorAll('h2.mg-h')].map((x) => x.textContent),
+        text: box.innerText,
+      };
+    }, null, { timeout: 15000 })).jsonValue();
+    assert.deepEqual(info.cards.map((c) => c.cls), ['vcard', 'vcard'], 'the shared card class');
+    assert.ok(info.cards.every((c) => c.h === 'H3' && c.meta && c.rowN === 2), 'title, meta line and two equal choices');
+    assert.deepEqual(info.done, ['Đã thông qua', 'Không thông qua']);
+    assert.deepEqual(info.heads, ['Người hiệu đính · 1', 'Đang biểu quyết · 2', 'Đã kết thúc · 2']);
+    assert.equal(info.btns, 1, 'the one primary on the tab is Đề nghị');
+    assert.ok(!/undefined|NaN|null/.test(info.text), 'no "undefined" text');
+    assert.equal(await s.page.locator('dialog#g2prop[open]').count(), 0);
+    await s.page.click('[data-g2-propose]');
+    await s.page.waitForSelector('dialog#g2prop[open] input[name=email]');
+    await s.page.fill('dialog#g2prop input[name=email]', 'moi@example.test');
+    await s.page.selectOption('dialog#g2prop select[name=kind]', 'remove');
+    await s.page.click('dialog#g2prop button[type=submit]');
+    await s.page.waitForFunction(() => !document.querySelector('dialog#g2prop[open]'));
+    assert.deepEqual(proposed[0], { email: 'moi@example.test', kind: 'remove' }, 'the proposal is sent from the sheet');
     await s.ctx.close();
   } finally { await browser.close(); }
 });

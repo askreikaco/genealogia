@@ -16,5 +16,5 @@ const P = {
 };
 export const ico = (n, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">${P[n] || ''}</svg>`;
 
-export const choiceRow = ({ label, items, icon = ico }) => `<div class="vc-row" role="group" aria-label="${label}">${items.map((it) =>
+export const choiceRow = ({ label, items, icon = ico, cls = "" }) => `<div class="vc-row${cls ? " " + cls : ""}" role="group" aria-label="${label}">${items.map((it) =>
   `<button type="button" class="vc-ch vc-ch-${it.tone}${it.on ? ' on' : ''}" ${it.attrs || ''} aria-pressed="${!!it.on}">${icon(it.icon)}<span class="vc-w">${it.word}</span></button>`).join('')}</div>`;

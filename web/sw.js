@@ -37,7 +37,7 @@ const SHELL = [
   '/js/bookchart.js',
   '/js/bookplan.js',
   '/js/elder.js',
-  '/js/danger.js', '/js/council.js', '/js/lich-merge.js', '/js/news.js', '/js/ics.js', '/js/choice.js', '/js/groups.js',
+  '/js/danger.js', '/js/council.js', '/js/lich-merge.js', '/js/news.js', '/js/ics.js', '/js/choice.js', '/js/groups.js', '/js/vote-card.js',
   '/js/trash-ui.js',
   '/js/passkey.js',
   '/js/twostep.js',
