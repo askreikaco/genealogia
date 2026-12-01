@@ -9,7 +9,6 @@ const core = require('./core');
 const REL = require('./relations');
 const EV = require('./events');
 const P = require('./ai-perm');
-const TRASH = require('./trash');
 
 const ROLES = ['owner', 'admin', 'editor', 'member'];
 const LIST_MAX = 25;
@@ -367,16 +366,5 @@ async function rejectRequest(deps, session, id, reason) {
   return { ok: true };
 }
 
-// ---- Thùng rác: the web's own services (trash.js), acting as the token's account (effective role), so the same role
-// checks, history rows (field 'thung_rac') and trash_audit rows as the app; the history author carries the AI tag.
-async function trashTool(ctx, action, { trash_id } = {}) {
-  const { eff, fam } = await readable(ctx);
-  if (action === 'list') return TRASH.listTrash(fam, eff);
-  const id = action === 'archive' && trash_id === 'all' ? 'all' : Number(trash_id);
-  if (id !== 'all' && !(Number.isInteger(id) && id > 0)) throw new AiError(400, 'Thiếu mã mục trong Thùng rác.');
-  const fn = { restore: TRASH.restoreItem, approve: TRASH.approveItem, reject: TRASH.rejectItem, archive: TRASH.archiveItems }[action];
-  return fn(fam, eff, id, eff.by);
-}
-
-module.exports = { AiError, account, trashTool, listFamilies, searchPeople, getPerson, getRelatives, getTimeline, getBookLink,
+module.exports = { AiError, account, listFamilies, searchPeople, getPerson, getRelatives, getTimeline, getBookLink,
   proposeChanges, suggestPersonChange, applyChanges, requestAdminAction, approveRequest, rejectRequest, ROLES, isPersonId };
