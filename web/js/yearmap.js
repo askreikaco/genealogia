@@ -1,8 +1,9 @@
 // The map of Hành trình (the profile's Dòng đời tab): one dot per place, labelled with its year and faded by age
 // (migration.js yearPoints). The base style is the app's own (the same tiles and attribution as the Bản đồ page). The
 // dots are symbols (they draw above the base labels) and their year labels never hide. The sea and the two island groups
-// of Vietnam are an overlay label layer, in Vietnamese. The MapLibre global is window.maplibregl.
+// of Vietnam are an overlay label layer, in Vietnamese. MapLibre is loaded on first use (maplibre-load.js).
 // Only Hành trình uses this module: the app's #map page keeps its own code.
+import { loadMapLibre } from './maplibre-load.js';
 
 // The overlay names: Vietnamese, in the middle of each area (lat, lon). Fixed text, not a data file.
 export const OVERLAY_NAMES = [
@@ -87,9 +88,9 @@ export function placesBounds(points, { pad = 0.08, minSpan = 1 } = {}) {
 
 // Creates the map in el; resolves with it once its style has loaded and the year layer is drawn, or null without MapLibre.
 // opts: points, dark, radius, padding (px), cooperative (two fingers to move), interactive.
-export function createYearMap(el, opts = {}) {
-  const ML = window.maplibregl;
-  if (!ML) return Promise.resolve(null);
+export async function createYearMap(el, opts = {}) {
+  const ML = await loadMapLibre();
+  if (!ML) return null;
   const { points = [], dark = false, radius = 5, padding = 24, cooperative = false, interactive = true } = opts;
   return new Promise((resolve) => {
     const m = new ML.Map({ container: el, style: styleUrl(dark), center: [106.25, 14.5], zoom: 5, attributionControl: { compact: true },

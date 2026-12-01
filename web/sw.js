@@ -1,6 +1,9 @@
 // Offline shell: the app files the install step caches. Same-origin files go network first (a deploy shows on the
 // next open) and fall back to this cache when offline. API responses are never cached here (IndexedDB holds the data).
 // SHELL must list every file the app loads: a missing path makes install fail (addAll), so tests/sw.test.js checks it.
+// The lazy chunks (app-*.js and the route modules app.js imports on first use) are in SHELL too: precached for offline,
+// though the first screen does not load them. MapLibre (/vendor/maplibre/, ~0.8 MB) is NOT precached: the same-origin
+// branch below caches it at runtime the first time a map opens, so the map works offline after its first use.
 const V = 'gp-dev'; // = BUILD in js/update.js (server/test/update.test.js)
 const SHELL = [
   '/',
@@ -27,6 +30,8 @@ const SHELL = [
   '/manifest.webmanifest',
   '/icon.svg',
   '/js/app.js',
+  '/js/app-form.js', '/js/app-map.js', '/js/app-export.js', '/js/app-members.js', '/js/app-settings.js', '/js/app-lich.js', '/js/app-cay.js', '/js/app-life.js',
+  '/js/maplibre-load.js',
   '/js/slug-core.js',
   '/js/slug-vi.js',
   '/js/export-vi.js',
@@ -140,7 +145,8 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(V).then((c) => c.put(key, copy)); return r; }).catch(() => caches.match(key)));
     return;
   }
-  // same-origin app files: network first (a deploy shows on the next open), cache when offline
+  // same-origin app files (and the vendored MapLibre, cached here on first use): network first (a deploy shows on the
+  // next open), cache when offline
   if (u.origin === location.origin) {
     e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const copy = r.clone(); caches.open(V).then((c) => c.put(e.request, copy)); } return r; }).catch(() => caches.match(e.request)));
     return;

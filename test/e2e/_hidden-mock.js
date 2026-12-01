@@ -22,6 +22,9 @@ async function openPage(browser, role, hash) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route(/^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com)\//, (r) => r.abort());
+  // MapLibre was on unpkg.com (aborted above); it is vendored now. The map is audited without it, as before: this
+  // run has no internet (no map style, no tiles), so the library's own controls would be judged in a state no user sees.
+  await page.route('**/vendor/maplibre/**', (r) => r.abort());
   await page.route('**/api/**', (route, req) => {
     const p = new URL(req.url()).pathname; const json = (b) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     if (p === '/api/me') return json({ editor: null, role, status: role === 'guest' ? null : 'active', person_id: null, email: role === 'guest' ? null : 't@test.local', name: 'Tester', google: false, roles: role === 'guest' ? {} : { duong: role } });

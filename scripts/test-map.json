@@ -525,7 +525,6 @@
       "e2e": [
         "test/e2e/danger-pages.test.js",
         "test/e2e/trash-pages.test.js",
-        "test/e2e/sources-trash-compact.test.js",
         "test/e2e/confirm-ds.test.js"
       ]
     },
@@ -548,6 +547,26 @@
       ],
       "e2e": [
         "test/e2e/add-person-flow.test.js"
+      ]
+    },
+    "js-budget": {
+      "paths": [
+        "web/js/**",
+        "web/index.html",
+        "web/book.html",
+        "web/sw.js",
+        "web/vendor/maplibre/**",
+        "scripts/js-budget.mjs",
+        "scripts/maplibre.pin.json",
+        "server/test/js-budget.test.js",
+        "test/e2e/lazy-chunks.test.js"
+      ],
+      "e2e": [
+        "test/e2e/lazy-chunks.test.js",
+        "test/e2e/fan-chart.test.js",
+        "test/e2e/admin-hub.test.js",
+        "test/e2e/migration-map.test.js",
+        "test/e2e/no-touching.test.js"
       ]
     },
     "fan-chart": {
@@ -957,7 +976,6 @@
       ],
       "e2e": [
         "test/e2e/sources.test.js",
-        "test/e2e/sources-trash-compact.test.js",
         "test/e2e/src-dedupe.test.js"
       ]
     },

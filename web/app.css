@@ -725,9 +725,9 @@ a.tl-band:focus-visible{outline:2px solid var(--c-focus, var(--c-accent));outlin
 .srcf-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--sz-field-min)),1fr));gap:var(--sp-3)}
 .srcpick{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--c-border);border-radius:var(--r-0)}
 .srcl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3);font-size:var(--fs-2)}
-.srcl-row .calm-s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.srcl-list > .calm-row:last-child{border-bottom:0}
+.srcl-url{display:block;overflow-wrap:anywhere}
 .srcl .src-types{display:block}
+.srcl-acts{margin-top:var(--sp-2)}
 .evx-acts{flex-wrap:wrap}
 .evlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
 .evrow{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--c-border);min-width:0}
@@ -989,12 +989,8 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .evpage .evx{display:flex;flex-direction:column;gap:var(--sp-4)}
 /* Thùng rác (trash-ui.js) and the undo toast (danger.js). Tokens only. */
 .toast.undo{display:flex;align-items:center;gap:var(--sp-4)}.undo-b{background:transparent;border:0;color:var(--c-bg);font:inherit;font-weight:600;text-decoration:underline;min-height:var(--sz-touch);padding:0 var(--sp-2);cursor:pointer}
-.tr-list > .calm-row:last-child{border-bottom:0}
-.tr-row{flex-wrap:wrap}.tr-row > .tr-main{flex:1 1 0;min-width:0}
-.tr-main .calm-s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tr-acts{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--sp-2);padding-right:var(--sp-2)}
-.tr-empty{padding:var(--sp-4) var(--sp-5);color:var(--c-text-2)}
-.tr-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+.tr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-3)}.tr-item{display:flex;flex-direction:column;gap:var(--sp-2)}
+.tr-acts{gap:var(--sp-3);margin-top:var(--sp-2)}.tr-sec{margin-top:var(--sp-6)}.tr-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 
 /* Biểu quyết (COUNCIL.md): vote card, bar, groups, settings. Tokens only; no media queries.
    Colors: Đồng ý = accent (the primary button), Không đồng ý = danger, Chưa bỏ phiếu = neutral grey (--c-text-3). */

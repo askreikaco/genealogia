@@ -1,0 +1,12 @@
+{
+  "package": "maplibre-gl",
+  "version": "4.7.1",
+  "source": "npm pack maplibre-gl@4.7.1 (dist/ = https://unpkg.com/maplibre-gl@4.7.1/dist/, byte-identical)",
+  "license": "BSD-3-Clause",
+  "tarball": { "maplibre-gl-4.7.1.tgz": "7e8a778cff03abad64ae19674977058616e1cf7c3712cabd1c35461ae465f923" },
+  "files": {
+    "web/vendor/maplibre/maplibre-gl.js": "be9633c4d870e26fb37f1cfe5c5a77181667114003ea16207ac7850d8da8add1",
+    "web/vendor/maplibre/maplibre-gl.css": "576b085fdd9487a65a19215328c1e086c07ce5bf6da09b666b3806d3d008dae9",
+    "web/vendor/maplibre/LICENSE.txt": "ee5fc05a0677eaf69601d2c7db0d9ecd6cc27c3abc1d0733bc9ed34707cf8ef2"
+  }
+}

@@ -27,7 +27,13 @@
   "other": 6
  },
  "web/js/app.js": {
-  "js-colour": 26
+  "js-colour": 7
+ },
+ "web/js/app-export.js": {
+  "js-colour": 5
+ },
+ "web/js/app-map.js": {
+  "js-colour": 14
  },
  "web/js/book.js": {
   "js-style": 1

@@ -122,3 +122,11 @@ test('sw.js: navigation: the cached page is cloned before the page reads the bod
   assert.strictEqual(w.calls.puts[0].req, '/book', 'stored under the page key');
   assert.strictEqual(await w.calls.puts[0].res.text(), 'body', 'the cached copy has the body');
 });
+
+test('sw.js: MapLibre is not precached; the first map open caches it at runtime (offline after first use)', async () => {
+  const { shell } = loadWorker();
+  assert.ok(!shell.some((p) => p.startsWith('/vendor/maplibre/')), 'not in SHELL (0.8 MB the first screen never needs)');
+  for (const f of ['/js/app-map.js', '/js/maplibre-load.js']) assert.ok(shell.includes(f), `${f} precached`);
+  const w = await serve('https://giapha.test/vendor/maplibre/maplibre-gl.js', 'no-cors', fakeResponse('body'));
+  assert.strictEqual(w.calls.puts.length, 1, 'cached on first use');
+});
