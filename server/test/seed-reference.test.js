@@ -437,7 +437,7 @@ test('events and stories: the app rules pass a good spec and refuse a bad one be
     [(p) => { p.events[0].source_url = undefined; }, /source_url must be an https link/],
     [(p) => { p.events[0].date_text = 'mùa xuân'; }, /not a date the app reads/],
     [(p) => { p.events[0].type = 'bogus'; }, /not an event type/],
-    [(p) => { p.events[0].description = '  '; }, /description missing/],
+    [(p) => { p.events[0].description = '  '; }, /needs a title or a description/],
     [(p) => { p.events[0].description = 'x'.repeat(2001); }, /quá dài/],
     [(p) => { p.events[1].key = 'pos-1'; }, /repeated/],
     [(p) => { p.events[0].key = 'Bad Key'; }, /must be a-z/],
@@ -741,6 +741,16 @@ test('events: undated (empty or missing date_text) passes; a non-empty date that
   // with sources given, source_url is not needed
   const noUrl = evBase({ source_url: undefined, sources: [{ title: 'Sách X', url: 'https://example.test/x' }] });
   await seedLib.checkSeedContent(seedLib.loadSpec(oneEv(noUrl)));
+});
+
+test('events: an empty description is allowed with a title (stored as \'\'); neither a title nor a description is refused (pure)', async () => {
+  const R = await import(require('url').pathToFileURL(path.resolve(SERVER, '..', 'web', 'js', 'events.js')).href);
+  const ok = seedLib.buildEvent(R, { key: 'chuc-vu', type: 'nghe', title: 'Tổng thống Việt Nam Cộng hòa', description: '', source_url: srcUrl(OQ) }, 'w');
+  assert.strictEqual(ok.description, '');
+  assert.strictEqual(ok.title, 'Tổng thống Việt Nam Cộng hòa');
+  await seedLib.checkSeedContent(seedLib.loadSpec(oneEv(evBase({ title: 'Tổng thống Việt Nam Cộng hòa', description: '' }))));
+  assert.throws(() => seedLib.buildEvent(R, { key: 'chuc-vu', type: 'nghe', description: '  ', source_url: srcUrl(OQ) }, 'w'), /needs a title or a description/);
+  await assert.rejects(async () => seedLib.checkSeedContent(seedLib.loadSpec(oneEv(evBase({ description: '', title: undefined })))), /needs a title or a description/);
 });
 
 test('events: an undated event with a title and sources is created (date_kind null), stored, a re-run skips, a changed source updates', { skip }, async () => {

@@ -15,11 +15,12 @@
 //             QID -> ext.wikidata; src key -> ext.src_ref. Book people carry no dates.
 //   link:   { parent, child } (parent-child, by ref) | { a, b, kind: 'couple' } (spouses, by ref)
 //   emblem (optional): a PNG file next to the spec (family_emblems, the app's emblem image; PNG only, 256 KB at most)
-//   event (optional, person.events): { key, type, title?, date_text?, date_cal?, place?, description, source_url?, sources? }
+//   event (optional, person.events): { key, type, title?, date_text?, date_cal?, place?, description?, source_url?, sources? }
 //             key: unique per person, a-z0-9- (2-60). Stored as events.legacy_key 'seed:<key>'. date_text is optional:
 //             empty or missing = an undated event (date_kind null). A non-empty date_text is read by the app's own rules
 //             (web/js/events.js parseEventDate) and must parse. Born/died are NOT events here: the app derives them.
 //             title (optional): plain text, at most 80 characters (an office, e.g. 'Tổng thống ...').
+//             description (optional, may be ''): an event needs a title or a description (the app allows an empty description).
 //             sources (optional, at most 20): { title (1-300), url (https, at most 2000), page? (at most 200) }, written
 //             as given. Without sources, one citation is written from source_url (required then, https).
 //   story (optional, person.stories): { key, title, body, source_url, kind? ('tom_tat' | 'chuyen', default 'chuyen') }
@@ -168,10 +169,12 @@ function buildEvent(R, e, where) {
     sources = [citation(e.source_url)]; // one citation from source_url (required without sources; checked by checkSeedItems)
   }
   if (!R.EVENT_TYPE_KEYS.includes(e.type)) throw new Error(`${where}: type "${e.type}" is not an event type`);
-  if (typeof e.description !== 'string' || !e.description.trim()) throw new Error(`${where}: description missing`);
+  // the app (cleanEvent) allows an empty description: a title alone is enough; neither a title nor a description is an error
+  const desc = typeof e.description === 'string' ? e.description.trim() : '';
+  if (!desc && !title) throw new Error(`${where}: needs a title or a description`);
   if (e.date_cal !== undefined && e.date_cal !== null && e.date_cal !== '' && !DATE_CALS.includes(e.date_cal)) throw new Error(`${where}: date_cal "${e.date_cal}" not allowed`);
   const item = { type: e.type, title, date_text: dt, date_kind: pr.kind, date_from: pr.from, date_to: pr.to || null,
-    lunar: '', date_cal: e.date_cal || null, place: (e.place || '').trim(), place_new: '', description: e.description.trim(),
+    lunar: '', date_cal: e.date_cal || null, place: (e.place || '').trim(), place_new: '', description: desc,
     people: [], sources, photos: [], is_preferred: true };
   const err = R.validateEvent(item);
   if (err) throw new Error(`${where}: ${err}`);
