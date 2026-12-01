@@ -27,7 +27,7 @@ export async function reviewSection(main, before, fams, href) {
   const seen = new Set(); const rows = [];
   for (const { s, f } of lists.flat()) { if (seen.has(s.id)) continue; seen.add(s.id); rows.push(rowHtml(s, f, href)); }
   let box = main.querySelector('#mtpend');
-  if (!box) { box = document.createElement('div'); box.id = 'mtpend'; before.parentNode.insertBefore(box, before); }
+  if (!box) { box = document.createElement('div'); box.id = 'mtpend'; box.className = 'rv-slot'; before.parentNode.insertBefore(box, before); }
   box.innerHTML = rows.length ? section('Có thể là cùng một người', `<p class="sub">Gợi ý tự động từ tên, năm sinh, năm mất, cha mẹ, vợ chồng và nơi chốn. Không có gì được nối nếu không ai đồng ý.</p>${rows.join('')}`, { variant: 'card', cls: 'mt-pend', level: 2 }) : '';
   box.onclick = async (e) => {
     const b = e.target.closest('[data-mt]'); if (!b) return;

@@ -151,13 +151,15 @@ test('Thành viên & quyền: the role legend is a sub-page; the members page ke
   } finally { await b.close(); }
 });
 
-test('Cần bổ sung: the row is the link, the header is the count, no per-row button', { skip }, async () => {
+test('Cần xác minh (old #/verify): it opens the Góp ý › Hệ thống tab; one row, the row is a link, the fix is a button', { skip }, async () => {
   const b = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   try {
     const { page, ctx, errors } = await openPage(b, 'guest', '#/duong/verify');
-    assert.equal(await page.locator('.lcount').innerText(), '1 chỗ còn thiếu');
-    assert.equal(await page.locator('.cd a.calm').count(), 1, 'the row is a link');
-    assert.equal(await page.locator('.cd button').count(), 0, 'no per-row button');
+    await page.waitForSelector('#syslist .calm', { timeout: 15000 });
+    assert.match(await page.evaluate(() => location.hash), /gop-y\?tab=he-thong&loai=xac-minh$/);
+    assert.equal(await page.locator('#syslist .calm').count(), 1, 'one row');
+    assert.equal(await page.locator('#syslist a.calm').count(), 1, 'the row is a link');
+    assert.equal(await page.locator('#syslist [data-sys="skip"]').count(), 0, 'no skip for a guest');
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }

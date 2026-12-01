@@ -25,7 +25,7 @@ export async function reviewSection(main, before, fams) {
   if (!before.isConnected) return;
   const rows = got.flatMap(({ f, items }) => items.map((s) => ({ ...s, f })));
   let box = main.querySelector('#dpend');
-  if (!box) { box = document.createElement('div'); box.id = 'dpend'; before.parentNode.insertBefore(box, before); }
+  if (!box) { box = document.createElement('div'); box.id = 'dpend'; box.className = 'rv-slot'; before.parentNode.insertBefore(box, before); }
   box.innerHTML = rows.length ? section('Có thể trùng trong cây này', `
     <p class="sub">Hai hồ sơ có thể là cùng một người. Gộp cần biểu quyết của dòng họ; hồ sơ bị gộp vào Thùng rác và khôi phục được.</p>
     ${rows.map((s) => `<div class="rv dp-row" data-dp-row="${s.id}">

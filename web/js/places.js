@@ -181,7 +181,7 @@ export async function reviewSection(main, before) {
   let j; try { j = await getJson('/api/places/pending'); } catch { return; }
   if (!before.isConnected) return;
   let box = main.querySelector('#plpend');
-  if (!box) { box = document.createElement('div'); box.id = 'plpend'; before.parentNode.insertBefore(box, before); }
+  if (!box) { box = document.createElement('div'); box.id = 'plpend'; box.className = 'rv-slot'; before.parentNode.insertBefore(box, before); }
   box.innerHTML = pendingPlacesHtml(j.items || []);
   box.onclick = async (e) => {
     const b = e.target.closest('[data-psug],[data-pverify]'); if (!b) return;

@@ -259,8 +259,8 @@ const attrObj = (s) => Object.fromEntries([...String(s).matchAll(/([\w-]+)="([^"
 export const iconButton = ({ icon, label, attrs = '', size = 16 }) => (DS_ICON[icon]
   ? dsIconButton({ label, icon: DS_ICON[icon], attrs: attrObj(attrs) })
   : `<button type="button" class="rds-ibtn" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${cic(icon, size)}</button>`);
-// The trailing icon button of a calmRow (44 px, DS icon-button look). attrs carries data-* for the delegated handler.
-export const calmAct = ({ icon, label, attrs = '' }) => `<button type="button" class="calm-act" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${icon}</button>`;
+// The trailing icon button of a calmRow (44 px, DS icon-button look). attrs carries data-* for the delegated handler; cls adds a size hook (cs-act: 48 px).
+export const calmAct = ({ icon, label, attrs = '', cls = '' }) => `<button type="button" class="calm-act${cls ? ' ' + cls : ''}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${icon}</button>`;
 // The app's anchored more-menu (the three-dot button), on the DS openMenu (web/vendor/reika-ds menu-controller.js).
 // popMenu(anchor, items, note, { title }): items are [label, fn, danger?, attrs?]. label is plain text (the DS escapes
 // it), fn runs on pick, attrs is an object of data-* attributes, danger marks a red row with a divider above it (not
@@ -284,18 +284,23 @@ export function popMenu(anchor, items, note = '', { title = '' } = {}) {
   return h.el;
 }
 // Sticky toolbars (.lbar / .stk / .ptabs): data-stuck while pinned under the header stack (the top bar, plus the P1c
-// stripe while shown), for the divider only. One IntersectionObserver for the app; new toolbars are picked up as pages
-// render. The observer's top margin is the stack's bottom, re-aimed on 'stack-change' (app.js syncPnote).
+// stripe while shown), for the divider only. One IntersectionObserver per stick line (the stack, or the stack + tab bar:
+// a toolbar under .ptabs sticks at --sticky-top); new toolbars are picked up as pages render. The lines move with the
+// stack, so every observer is rebuilt on 'stack-change' (app.js syncPnote).
 if (typeof window !== 'undefined' && typeof IntersectionObserver === 'function' && typeof MutationObserver === 'function') {
   const SEL = '.lbar,.stk,.ptabs';
-  let io = null;
   const stackPx = () => { const p = document.getElementById('pnote'); const last = p && !p.hidden ? p : document.querySelector('.cbar'); return last ? last.getBoundingClientRect().bottom : 0; };
-  const make = () => new IntersectionObserver((es) => {
-    for (const e of es) e.target.toggleAttribute('data-stuck', e.intersectionRatio < 1 && e.boundingClientRect.top <= e.rootBounds.top + 1);
-  }, { rootMargin: `-${Math.ceil(stackPx()) + 1}px 0px 0px 0px`, threshold: [1] });
-  const observer = () => io || (io = make());
-  window.addEventListener('stack-change', () => { if (!io) return; io.disconnect(); io = make(); for (const el of document.querySelectorAll('[data-stk]')) io.observe(el); });
-  const scan = (root) => { if (!root?.querySelectorAll) return; const list = root.matches?.(SEL) ? [root, ...root.querySelectorAll(SEL)] : root.querySelectorAll(SEL); for (const el of list) if (!el.dataset.stk) { el.dataset.stk = '1'; observer().observe(el); } };
+  const ios = new Map(); // stick line (px) -> IntersectionObserver
+  const lineOf = (el) => { const t = parseFloat(getComputedStyle(el).top); return Math.ceil(Number.isFinite(t) && t > 0 ? t : stackPx()); };
+  const observerFor = (line) => {
+    if (!ios.has(line)) ios.set(line, new IntersectionObserver((es) => {
+      for (const e of es) e.target.toggleAttribute('data-stuck', e.intersectionRatio < 1 && e.boundingClientRect.top <= e.rootBounds.top + 1);
+    }, { rootMargin: `-${line + 1}px 0px 0px 0px`, threshold: [1] }));
+    return ios.get(line);
+  };
+  const watch = (el) => observerFor(lineOf(el)).observe(el);
+  window.addEventListener('stack-change', () => { if (!ios.size) return; for (const io of ios.values()) io.disconnect(); ios.clear(); for (const el of document.querySelectorAll('[data-stk]')) watch(el); });
+  const scan = (root) => { if (!root?.querySelectorAll) return; const list = root.matches?.(SEL) ? [root, ...root.querySelectorAll(SEL)] : root.querySelectorAll(SEL); for (const el of list) if (!el.dataset.stk) { el.dataset.stk = '1'; watch(el); } };
   const start = () => { scan(document); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) scan(n); }).observe(document.body, { childList: true, subtree: true }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 }

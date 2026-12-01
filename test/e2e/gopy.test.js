@@ -68,20 +68,51 @@ test('reviewer: #gop-y opens Cần duyệt (N); compact rows, ×2 duplicates, pe
       assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true');
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Góp ý');
       assert.equal((await page.textContent('#rcount')).trim(), '', 'no count line without a filter');
-      assert.equal(await page.locator('#rlist .rv-ph').count(), 1, 'one person header (Dương Văn Cha has 2 rows)');
+      assert.equal(await page.locator('#rlist .rv-ph').count(), 2, 'one header per person (Dương Văn Cha, Dương Thị Hai)');
+      // each person's suggestions sit under that person's own header (not under the previous group)
+      const under = async (id) => (await page.locator('#rlist .rv-grp', { has: page.locator(`[data-ids="${id}"]`) }).locator('.rv-phn').textContent()).trim();
+      assert.equal(await under('100,101'), 'Dương Văn Cha', 'the ×2 row is under Dương Văn Cha');
+      assert.equal(await under('102'), 'Dương Văn Cha', 'the Cô Ba row is under Dương Văn Cha');
+      assert.equal(await under('103'), 'Dương Thị Hai', 'Dương Thị Hai has its own group');
+      assert.equal(await page.locator('#rlist .rv-grp').nth(0).locator('.rv').count(), 2, 'Dương Văn Cha: 2 rows');
+      assert.equal(await page.locator('#rlist .rv-grp').nth(1).locator('.rv').count(), 1, 'Dương Thị Hai: 1 row');
       assert.match(await page.locator('#rlist .rv[data-ids="100,101"]').innerText(), /×2/, 'identical duplicates collapse');
       assert.match(await page.locator('#rlist .rv[data-ids="102"]').innerText(), /Nơi sống: Củ Chi → Huế/);
       assert.match(await page.locator('#rlist .rv[data-ids="103"]').innerText(), /Nghề, Nơi sống/);
-      // notes: a normal note is its own line in full; a long one is clamped to 3 lines with "Xem thêm"
-      const n102 = page.locator('#rlist .rv[data-ids="102"] .rv-nt');
-      assert.equal((await n102.textContent()).trim(), '“Góp ý thử”');
-      assert.equal(await n102.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis' && getComputedStyle(el).whiteSpace !== 'nowrap'), true, 'normal note not cut');
+      // two dense lines per row: the change, then sender · time · note on one line (ellipsis); the full note opens in the row
+      const l2 = page.locator('#rlist .rv[data-ids="102"] .rv-meta');
+      assert.match((await l2.textContent()).trim(), /Cô Ba · \d{2}:\d{2} \d{2}\/\d{2}\/\d{4} · “Góp ý thử”/);
+      assert.equal(await l2.evaluate((el) => getComputedStyle(el).whiteSpace + ' ' + getComputedStyle(el).textOverflow), 'nowrap ellipsis', 'line 2 is one line');
+      assert.equal(await page.locator('#rlist .rv[data-ids="103"] .rv-meta').evaluate((el) => el.scrollWidth > el.clientWidth), true, 'a long note is cut on the row (full text opens in place)');
+      assert.match(await page.locator('#rvm-103 .rv-note').textContent(), /Ông Cha đi lính năm 1945/, 'the full note is in the open row');
       assert.equal(await page.locator('#rlist .rv[data-ids="102"] .rv-xm').count(), 0);
-      assert.equal(await page.locator('#rlist .rv[data-ids="103"] .rv-nt.rv-clamp').evaluate((el) => getComputedStyle(el).webkitLineClamp), '3');
-      assert.equal((await page.locator('#rlist .rv[data-ids="103"] .rv-xm').textContent()).trim(), 'Xem thêm');
       // every row: the row button and ✓ / ✕ are siblings (no nested interactive elements)
       assert.equal(await page.locator('#rlist .calm-row button.calm button').count(), 0);
       assert.equal(await page.locator('#rlist [data-rv="approve"]').count(), 3);
+      // padding: the group card's crest sits inside the card's inset, the same inset as its text and ✓ ✕ (not flush to the edge)
+      const geo = await page.evaluate(() => {
+        const card = document.querySelector('#rlist .rv-list'); const tile = document.querySelector('#rlist .rv-grp .crest-sq');
+        const row = document.querySelector('#rlist .rv[data-ids="102"] .calm-t'); const act = document.querySelector('#rlist [data-rv="reject"]');
+        const c = card.getBoundingClientRect(); const t = tile.getBoundingClientRect(); const r = row.getBoundingClientRect(); const a = act.getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(card).paddingLeft); const border = parseFloat(getComputedStyle(card).borderLeftWidth);
+        return { tileOffset: t.left - c.left - border, pad, textOffset: r.left - c.left - border, actRight: c.right - border - a.right, tileW: t.width, actW: a.width, actH: a.height };
+      });
+      assert.ok(geo.tileOffset >= geo.pad && geo.tileOffset >= 16, 'crest tile inside the card inset (' + geo.tileOffset + 'px >= ' + geo.pad + 'px)');
+      assert.ok(geo.textOffset >= geo.pad, 'row text inside the card inset');
+      assert.ok(geo.actRight >= 0 && geo.actRight <= geo.pad + 1, '✕ sits on the card inset at the right (' + geo.actRight + 'px)');
+      assert.ok(geo.actW >= 48 && geo.actH >= 48, '✓ ✕ are 48 px targets (' + geo.actW + '×' + geo.actH + ')');
+      assert.equal(await page.locator('#rlist [data-rv="approve"][aria-label="Duyệt"]').count(), 3, 'ghost ✓ labelled Duyệt');
+      assert.equal(await page.locator('#rlist [data-rv="reject"][aria-label="Từ chối"]').count(), 3, 'ghost ✕ labelled Từ chối');
+      // heading row: "Cần duyệt · n" and "Chọn nhiều" share one row, right after the toolbar (no empty band in between)
+      const hd = await page.evaluate(() => {
+        const h = document.querySelector('.rv-head .rv-h'); const b = document.querySelector('.rv-head [data-rvbulk="on"]');
+        const lb = document.querySelector('.lbar').getBoundingClientRect(); const hr = document.querySelector('.rv-head').getBoundingClientRect();
+        return { title: h.textContent.trim(), sameRow: Math.abs((h.getBoundingClientRect().top + h.getBoundingClientRect().height / 2) - (b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2)) < 4, gap: hr.top - lb.bottom, btnRight: document.querySelector('#rlist .rv-list').getBoundingClientRect().right - b.getBoundingClientRect().right };
+      });
+      assert.equal(hd.title, '4 góp ý');
+      assert.equal(hd.sameRow, true, 'Chọn nhiều on the heading row');
+      assert.ok(hd.gap < 40, 'no empty band above the heading row (' + hd.gap + 'px)');
+      assert.ok(hd.btnRight >= 0 && hd.btnRight <= 17, 'Chọn nhiều aligned to the card edge');
       // expand: single field = no checkbox; two fields = checkboxes
       await page.click('#rlist .rv[data-ids="102"] [data-rvx]');
       assert.equal(await page.locator('#rvm-102').isVisible(), true);
@@ -166,7 +197,8 @@ test('member: only Của tôi, no tabs; old #review link goes to #mine; Thêm D�
       const { ctx, page, errors } = await open(b, { role: 'member', hash });
       await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
-      assert.equal(await page.locator('.gopy-tabs').count(), 0, 'no tabs for a member');
+      // a member sees Của tôi, and Hệ thống when a data check has a row for them (a verify note here); no Cần duyệt
+      assert.deepStrictEqual((await page.locator('.gopy-tabs .ptab').allTextContents()).map((t) => t.trim().replace(/\s*\(\d+\)$/, '')), ['Của tôi', 'Hệ thống']);
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Góp ý');
       if (hash === 'mine') {
         await page.goto(base + '/#/duong/more'); await page.waitForSelector('.mg-g');

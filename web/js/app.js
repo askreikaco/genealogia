@@ -23,7 +23,7 @@ import { locate } from './geo.js';
 import { chartLayout, chartSvg } from './treechart.js';
 import { emblemField, bindEmblem } from './emblem.js';
 import { openConfirm, sheet as dsSheet, openSheet as dsOpenSheet, button as dsButton, raw } from '../vendor/reika-ds/js/index.js';
-import { CHEV_SVG, isWide, isDesk, layoutAtLeast, emptyState, ghostLink, cic, iconButton, toolbar, addBtn, ltags, fpanel, fsheet, sheet, closeSheets, setUntag, deviceNote, toast, fmtTime, fmtDate, fieldDiff, frow, accItem, accToggle, confirmModal, CFM_CANCEL, closeConfirms, famChip, familyCrest, calmRow, calmAct, surnameTile, surnameTileOf, popMenu, closeMenu, sexMark, sexClass, SEX_LABEL, tag, section, card , discOpenErr, moreFold, discWire, discRefresh } from './ui.js';
+import { CHEV_SVG, isWide, isDesk, layoutAtLeast, emptyState, ghostLink, cic, iconButton, toolbar, addBtn, ltags, fpanel, fsheet, sheet, closeSheets, setUntag, deviceNote, toast, fmtTime, fmtDate, fieldDiff, frow, accItem, accToggle, confirmModal, CFM_CANCEL, closeConfirms, famChip, familyCrest, calmRow, calmAct, surnameTile, surnameTileOf, surnameOf, popMenu, closeMenu, sexMark, sexClass, SEX_LABEL, tag, section, card , discOpenErr, moreFold, discWire, discRefresh } from './ui.js';
 import { BUILD, BUILD_DATE, createUpdater, updateNotice, buildLabel } from './update.js';
 import { searchPeople } from './fuzzy.js';
 import { nameHit, listPrefill, gioPrefill, eventPrefill } from './prefill.js';
@@ -59,7 +59,6 @@ import * as RP from './relpath.js';
 import { VI as RPV } from './relpath-vi.js';
 import * as FAN from './fan.js';
 import { VI as FANV } from './fan-vi.js';
-import { VI as CSV } from './consistency-vi.js';
 import { TEXT_SIZE_VI } from './text-size-vi.js';
 import { CAL_VI } from './calendars-vi.js';
 import { ALTCAL_KEY, altCalPref } from './calendars.js';
@@ -132,8 +131,8 @@ const IC = {
   invite: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M19 8v6M16 11h6"/>',
 };
 // Carbon icons 11.90 (32 grid, filled) for the shell: switcher, nav, toggle.
-const NAV_GROUPS = [['tree', 'list', 'book', 'map', 'lich', 'stats'], ['gop-y', 'members', 'nhan-quan-ly', 'verify', 'export', 'settings']];
-const NAV_CI = { 'gop-y': 'sheet', tree: 'tree', list: 'search', book: 'book', map: 'map', lich: 'gio', stats: 'chart', members: 'user', 'nhan-quan-ly': 'tree', verify: 'flag', export: 'dl', settings: 'gear' };
+const NAV_GROUPS = [['tree', 'list', 'book', 'map', 'lich', 'stats'], ['gop-y', 'members', 'nhan-quan-ly', 'export', 'settings']];
+const NAV_CI = { 'gop-y': 'sheet', tree: 'tree', list: 'search', book: 'book', map: 'map', lich: 'gio', stats: 'chart', members: 'user', 'nhan-quan-ly': 'tree', export: 'dl', settings: 'gear' };
 // Switcher = switch family (one family today; more families become more rows). Subtitle: size and your role, like an organisation list.
 // ---------- families: one row component for the switcher, the settings list and the "Mở khi vào" sheet ----------
 // Hash: #/<family>/<page> for every family; old #page links are the default family (duong). Family id = slug.
@@ -240,7 +239,7 @@ const BASE_TITLE = document.title; // the document title on every page but a sin
 const NAV = [
   ['list', 'Tìm / Danh sách', 'Tìm', 'search', 'Xem'], ['tree', 'Cây gia phả', 'Cây', 'tree', 'Xem'], ['lich', 'Lịch', 'Lịch', 'gio', 'Xem'],
   ['book', 'Sách gia phả', 'Sách', 'book', 'Xem'], ['map', 'Bản đồ', 'Bản đồ', 'map', 'Xem'], ['stats', 'Thống kê', 'Thống kê', 'chart', 'Xem'],
-  ['gop-y', 'Góp ý', 'Góp ý', 'note', 'Dữ liệu'], ['members', 'Thành viên & quản trị', 'Thành viên', 'user', 'Dữ liệu'], ['nhan-quan-ly', 'Nhận quản lý cây', 'Nhận cây', 'tree', 'Dữ liệu'], ['verify', 'Cần bổ sung', 'Bổ sung', 'flag', 'Dữ liệu'], ['export', 'Tải về', 'Tải về', 'dl', 'Dữ liệu'], ['settings', 'Cài đặt', 'Cài đặt', 'gear', 'Dữ liệu'],
+  ['gop-y', 'Góp ý', 'Góp ý', 'note', 'Dữ liệu'], ['members', 'Thành viên & quản trị', 'Thành viên', 'user', 'Dữ liệu'], ['nhan-quan-ly', 'Nhận quản lý cây', 'Nhận cây', 'tree', 'Dữ liệu'], ['export', 'Tải về', 'Tải về', 'dl', 'Dữ liệu'], ['settings', 'Cài đặt', 'Cài đặt', 'gear', 'Dữ liệu'],
 ];
 const MOBILE_TABS = ['list', 'tree', 'lich', 'book', 'more'];
 // Suggestions waiting for an editor (badge on Duyệt đóng góp). Refreshed by render(), throttled.
@@ -343,7 +342,7 @@ function route() {
   return { view: view || 'tree', arg: decodeURIComponent(arg || ''), qs: new URLSearchParams(qi < 0 ? '' : raw.slice(qi + 1)), fam };
 }
 // Level of the current page: root pages (the bottom tabs and the desktop primaries) or inner pages with a parent.
-const MORE_KIDS = ['map', 'stats', 'verify', 'consistency', 'export', 'gop-y', 'members', 'join', 'settings', 'tai-khoan', 'nhan-quan-ly', 'nguon-tai-lieu'];
+const MORE_KIDS = ['map', 'stats', 'export', 'gop-y', 'members', 'join', 'settings', 'tai-khoan', 'nhan-quan-ly', 'nguon-tai-lieu'];
 function navLevel(r = route()) {
   const { view, arg } = r;
   if (view === 'person') return { root: false, parent: hf('list'), tab: 'list' };
@@ -433,6 +432,10 @@ function render() {
   const keepY = scrollY;
   if (formGuard()) return;
   const { view, arg, fam } = route();
+  // Old data-check addresses forward forever to Góp ý › Hệ thống (replaceState, as canonicalize does)
+  const legacy = view === 'verify' ? S.famHash(fam, 'gop-y?tab=he-thong&loai=xac-minh')
+    : view === 'consistency' ? S.famHash(fam, `gop-y?tab=he-thong&loai=${route().qs.get('v') === 'bo-sung' ? 'con-thieu' : 'mau-thuan'}`) : '';
+  if (legacy) { history.replaceState(history.state, '', legacy); return render(); }
   // One key per family: the store only sees ids. An address whose family is not known yet is resolved first, once.
   // (a family-less address, such as the old #tim-dong-ho or the account page, does not wait for a family)
   const familyless = !/^#\/t?\//.test(location.hash) && (NO_FAM.includes(view) || view === 'tim-dong-ho');
@@ -466,8 +469,7 @@ function render() {
   if (view === 'nhan-quan-ly' && !S.isAll()) { location.replace(S.famHash(fam, 'members?tab=nhan-quan-ly')); return; } // with a family on screen: its tab; "Tất cả" keeps the page
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
-  const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon, signOut: () => askSignOut() }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
+  const v = loadingNow ? skeleton : { relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon, signOut: () => askSignOut() }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -1529,25 +1531,27 @@ function gio() {
   if (feed && !NW.cached(fam)) NW.loadPosts(fam).then(() => { if (route().view === 'lich') render(); }, () => {});
 }
 
-// ---------- needs info ----------
-function verify() {
-  const rows = M.all.filter((p) => p.data.verify);
-  const kind = (v) => /tên/i.test(v) ? 'ten' : /con cháu/i.test(v) ? 'con' : /thông tin/i.test(v) ? 'tt' : 'khac';
-  const K = [['ten', 'Thiếu tên'], ['tt', 'Thiếu thông tin'], ['con', 'Thiếu con cháu'], ['khac', 'Khác']];
-  const st = verify.st || (verify.st = { k: '', q: '', fam: '' });
-  const show = rows.filter((p) => (!st.fam || p.fam === st.fam) && (!st.k || kind(p.data.verify) === st.k) && (!st.q || fold(rank(p.data) + ' ' + p.data.name + ' ' + p.data.verify).includes(st.q)));
-  const setKind = (k) => { st.k = k; render(); };
-  const quick = `<select id="vkq" aria-label="Loại">${[['', 'Tất cả loại'], ...K].map(([k, l]) => `<option value="${k}" ${st.k === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  main.innerHTML = `<h1>Cần bổ sung</h1>${toolbar({ id: 'vq', ph: 'Tìm tên hoặc nội dung cần bổ sung', val: st.qRaw || '', active: (st.k ? 1 : 0) + (st.fam ? 1 : 0), quick: quick + (multiFam() ? famSelect('vfam', st.fam) : '') })}
-  ${ltags([st.fam && ['fam', 'Dòng họ: ' + S.familyLabel(st.fam)], st.k && ['k', K.find((x) => x[0] === st.k)[1]]].filter(Boolean))}
-  <p class="sub lcount">${show.length}${show.length !== rows.length ? ' / ' + rows.length : ''} chỗ còn thiếu</p>
-  ${fpanel(`<fieldset class="fset"><legend>Loại</legend>${[['', 'Tất cả'], ...K].map(([k, l]) => `<label class="radio"><input type="radio" name="vk" value="${k}" ${st.k === k ? 'checked' : ''}> ${l} (${rows.filter((p) => !k || kind(p.data.verify) === k).length})</label>`).join('')}</fieldset>`)}
-  ${card(`${show.map((p) => personItem({ rank: rank(p.data), name: nameOf(p.data), sex: p.data.sex }, { href: ph(p, `person/${p.id}`), badge: famChipIf(p), sub: esc(p.data.verify) })).join('') || emptyState('Không có mục nào.')}`)}`;
-  $('#vq').oninput = (e) => { clearTimeout(verify.t); verify.t = setTimeout(() => { st.qRaw = e.target.value; st.q = fold(e.target.value).trim(); render(); const i = $('#vq'); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }, 200); };
-  $('#vkq')?.addEventListener('change', (e) => setKind(e.target.value));
-  $('#vfam')?.addEventListener('change', (e) => { st.fam = e.target.value; render(); });
-  main.querySelectorAll('input[name=vk]').forEach((r) => { r.onchange = () => setKind(r.value); });
-  setUntag((k) => { if (k === 'fam') st.fam = ''; else if (k === '*') { st.fam = ''; st.k = ''; } else st.k = ''; render(); });
+// ---------- Góp ý › Hệ thống: the data checks as system contributions (consistency.js) ----------
+const SYS_ROLES = ['owner', 'admin', 'curator', 'editor', 'member'];
+const sysVisible = () => famsHere().some((f) => S.can(S.roleIn(f), 'edit') || SYS_ROLES.includes(S.roleIn(f))) || M.all.some((p) => p.data.verify);
+// Cần xác minh rows: every person with a verify note (the notes are visible to whoever sees the family)
+const verifyItems = () => M.all.filter((p) => p.data.verify).map((p) => ({ fam: p.fam || S.curFamily(), kind: 'xac-minh', ppl: [{ id: p.id, name: nameOf(p.data), sex: p.data.sex, gen: p.data.gen || '' }], rank: rank(p.data), note: p.data.verify, detail: p.data.verify }));
+// Sửa: the form of that person (the birth and death years for a missing-year row); another family opens its profile
+function fixPerson(it) {
+  const id = it.ppl[0]?.id; const p = it.fam === S.curFamily() && id ? M.byId.get(id) : null;
+  if (p) { goForm({ kind: 'sua', p, ...(it.kind === 'con-thieu' ? { only: ['born', 'died'] } : {}) }); return; }
+  location.hash = S.famHash(it.fam, `person/${id}`);
+}
+function system() {
+  const loai = route().qs.get('loai') || '';
+  main.innerHTML = `${gopyHead('he-thong')}<div id="syslist"></div>`;
+  CS.systemPanel(main.querySelector('#syslist'), {
+    loai, hf, multi: multiHere(), verify: verifyItems(), fix: fixPerson,
+    editFams: famsHere().filter((f) => S.can(S.roleIn(f), 'edit')),
+    memFams: famsHere().filter((f) => SYS_ROLES.includes(S.roleIn(f))),
+    refresh: () => render(),
+    setTabCount: (n) => { const a = main.querySelector('.gopy-tabs [href*="tab=he-thong"]'); if (a) a.textContent = `Hệ thống (${n})`; },
+  });
 }
 
 // ---------- map (MapLibre + OpenFreeMap, like estate) ----------
@@ -1796,15 +1800,18 @@ function sugShow(field, v) {
 // Old addresses (#mine, #review) are sent to their tab by the router.
 const gopyHref = (tab, rec = '') => hf(`gop-y?tab=${tab}${rec ? `&r=${encodeURIComponent(rec)}` : ''}`);
 function gopyHead(tab) {
-  if (!canAdminHere()) return '<h1>Góp ý</h1>';
+  const sys = sysVisible();
+  if (!canAdminHere() && !sys) return '<h1>Góp ý</h1>';
   const t = (k, label) => `<a role="tab" class="ptab${tab === k ? ' on' : ''}" href="${gopyHref(k)}" aria-selected="${tab === k}"${tab === k ? ' aria-current="page"' : ''}>${label}</a>`;
-  return `<h1>Góp ý</h1><nav class="ptabs gopy-tabs" role="tablist" aria-label="Góp ý">${t('review', `Cần duyệt${sugCount ? ` (${sugCount})` : ''}`)}${t('mine', 'Của tôi')}</nav>`;
+  const n = CS.systemCount();
+  return `<h1>Góp ý</h1><nav class="ptabs gopy-tabs" role="tablist" aria-label="Góp ý">${canAdminHere() ? t('review', `Cần duyệt${sugCount ? ` (${sugCount})` : ''}`) : ''}${t('mine', 'Của tôi')}${sys ? t('he-thong', `Hệ thống${n != null ? ` (${n})` : ''}`) : ''}</nav>`;
 }
 // The page with no tab: a reviewer lands on Cần duyệt when something waits, else on Của tôi (the address is rewritten).
 function gopy() {
   const tab = route().qs.get('tab');
   if (!tab) { gopyDefault(); return; } // async: the address gets its tab
   if (tab === 'review' && canAdminHere()) return review();
+  if (tab === 'he-thong' && sysVisible()) return system();
   if (tab !== 'mine') { location.replace(gopyHref('mine', route().qs.get('r') || '')); return; } // members, or a tab that does not exist
   return mine();
 }
@@ -1861,9 +1868,7 @@ const rvSummary = (s) => {
   return `${s.changes.slice(0, 2).map((c) => esc(FL(c.field))).join(', ')}${s.changes.length > 2 ? ` +${s.changes.length - 2}` : ''}`;
 };
 const rvMeta = (s) => [esc(s.by_name || 'Khách'), ...(s.from_host ? [`từ ${esc(s.from_host)}`] : []), fmtTime(s.created_at)].join(' · '); // F2: from another server
-// The note: its own line, wrapped in full; a long note (> ~240 characters) shows 3 lines + "Xem thêm" (tap the row = full note).
-const NOTE_LONG = 240;
-const rvNote = (n) => (!n ? '' : n.length > NOTE_LONG ? `<span class="rv-nt rv-clamp">“${esc(n)}”</span><span class="rv-xm" aria-hidden="true">Xem thêm</span>` : `<span class="rv-nt">“${esc(n)}”</span>`);
+const NOTE_LONG = 240; // Của tôi cards clamp a long note; the Cần duyệt row shows it on one line and the open row in full
 function paintReview() {
   const box = $('#rlist'); if (!box || !review.rows) return;
   const st = review.st; const sel = review.sel || (review.sel = { on: false, ids: new Set() });
@@ -1880,23 +1885,26 @@ function paintReview() {
     const status = s.status === 'approved' ? ' · Đã duyệt' : s.status === 'rejected' ? ` · Từ chối${s.reason ? ': ' + esc(s.reason) : ''}` : '';
     const title = grouped ? '' : (s.is_new ? `Người mới: ${s.person_name || '(chưa có tên)'}` : s.person_name);
     const times = ids.length > 1 ? ` <span class="tag gray sm">×${ids.length}</span>` : '';
-    const sub = `${grouped ? '' : `<span class="rv-ch">${rvSummary(s)}</span>`}<span class="rv-meta">${chipOf(s.fam)}${rvMeta(s)}${status}</span>${s.why ? `<span class="rv-why sub">${esc(GOVV.review_reason)} ${esc(s.why)}</span>` : ''}${rvNote(s.note)}`;
-    const acts = pend ? calmAct({ icon: ico('check'), label: `Duyệt góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="approve" data-id="${idl}"${hasConflict ? ' data-conflict="1"' : ''}` })
-      + calmAct({ icon: ico('close'), label: `Từ chối góp ý cho ${s.person_name || 'người mới'}`, attrs: `data-rv="reject" data-id="${idl}"` }) : '';
+    // two dense lines (Hệ thống density): line 1 the change, line 2 the sender · time · note (one line, ellipsis)
+    const line1 = `<span class="cs-one rv-ch">${rvSummary(s)}${grouped ? times : ''}</span>`;
+    const line2 = `<span class="cs-one rv-meta">${chipOf(s.fam)}${rvMeta(s)}${s.note ? ` · “${esc(s.note)}”` : ''}${status}</span>`;
+    const acts = pend ? calmAct({ icon: ico('check'), label: 'Duyệt', cls: 'cs-act', attrs: `data-rv="approve" data-id="${idl}"${hasConflict ? ' data-conflict="1"' : ''}` })
+      + calmAct({ icon: ico('close'), label: 'Từ chối', cls: 'cs-act', attrs: `data-rv="reject" data-id="${idl}"` }) : '';
     const pick = sel.on && pend ? `<label class="rv-sel"><input type="checkbox" data-rvsel="${idl}" ${ids.every((i) => sel.ids.has(String(i))) ? 'checked' : ''} aria-label="Chọn góp ý"></label>` : '';
-    const row = calmRow({ attrs: `data-rvx aria-expanded="false" aria-controls="rvm-${ids[0]}"`, tile: grouped ? '' : surnameTile(s.person_name || '?'), title: grouped ? '' : title, subtitle: grouped ? `<span class="rv-ch rv-ch1">${rvSummary(s)}${times}</span>${sub}` : sub, badge: grouped ? '' : times, trailing: 'none', action: acts, sex: grouped ? '' : M.byId.get(s.person_id)?.data.sex });
+    const row = calmRow({ attrs: `data-rvx aria-expanded="false" aria-controls="rvm-${ids[0]}"`, dense: true, tile: grouped ? '' : surnameTileOf(surnameOf(s.person_name || '?'), { size: 'sm' }), title: grouped ? '' : title, subtitle: `${line1}${line2}`, badge: grouped ? '' : times, trailing: 'none', action: acts, sex: grouped ? '' : M.byId.get(s.person_id)?.data.sex });
     const link = s.is_new ? '' : `<a class="sub" href="${rowHref(s.fam, `person/${esc(s.person_id)}`)}">Mở hồ sơ ›</a> <a class="sub" data-rv-thread="${s.id}" href="${rowHref(s.fam, `person/${esc(s.person_id)}?thread=${encodeURIComponent('sug:' + s.id)}`)}">${esc(GOVV.review_thread)} ›</a>`;
-    const more = `<div class="rv-more" id="rvm-${ids[0]}" hidden>${reviewDiff(s, pend)}${s.note ? `<p class="rv-note">“${esc(s.note)}”</p>` : ''}<span class="sub">${esc(s.by_name || 'Khách')}${s.by_contact ? ' · liên hệ: ' + esc(s.by_contact) : ''} · ${fmtTime(s.created_at)}</span>${link}</div>`;
+    const why = s.why ? `<span class="sub">${esc(GOVV.review_reason)} ${esc(s.why)}</span>` : '';
+    const more = `<div class="rv-more" id="rvm-${ids[0]}" hidden>${reviewDiff(s, pend)}${s.note ? `<p class="rv-note">“${esc(s.note)}”</p>` : ''}${why}<span class="sub">${esc(s.by_name || 'Khách')}${s.by_contact ? ' · liên hệ: ' + esc(s.by_contact) : ''} · ${fmtTime(s.created_at)}</span>${link}</div>`;
     return `<div class="rv${sel.on ? ' rv-pick' : ''}" data-ids="${idl}">${pick}${row}${more}</div>`;
   };
-  const html = [...byPerson.values()].map((gs) => (gs.length > 1
-    ? `<section class="rv-grp"><h3 class="rv-ph">${surnameTile(gs[0].s.person_name || '?')}<span>${esc(gs[0].s.person_name || 'Người mới')}</span><span class="sub">${gs.reduce((n, g) => n + g.ids.length, 0)} góp ý</span></h3>${gs.map((g) => item(g, true)).join('')}</section>`
-    : item(gs[0], false))).join('');
+  // every person is one group: a header row (crest sm, name, n góp ý), then that person's suggestion rows
+  const html = [...byPerson.values()].map((gs) => `<section class="rv-grp"><h3 class="rv-ph">${surnameTileOf(surnameOf(gs[0].s.person_name || '?'), { size: 'sm' })}<span class="rv-phn">${esc(gs[0].s.person_name || 'Người mới')}</span><span class="sub">${gs.reduce((n, g) => n + g.ids.length, 0)} góp ý</span></h3>${gs.map((g) => item(g, true)).join('')}</section>`).join('');
   const nSel = sel.ids.size;
-  const bar = st.status === 'pending' && rows.length ? `<div class="row btw rv-bar">${sel.on
-    ? `<span class="sub">Đã chọn ${nSel}</span><span class="row"><button type="button" class="btn ter sm" data-rvbulk="reject" ${nSel ? '' : 'disabled'}>Từ chối (${nSel})</button><button type="button" class="btn sm" data-rvbulk="approve" ${nSel ? '' : 'disabled'}>Duyệt (${nSel})</button><button type="button" class="btn gh sm" data-rvbulk="off">Xong</button></span>`
-    : `<span></span><button type="button" class="btn gh sm" data-rvbulk="on">Chọn nhiều</button>`}</div>` : '';
-  box.innerHTML = rows.length ? `${bar}${card(`${html}`, { cls: 'rv-list' })}` : emptyState('Không có góp ý nào.', ghostLink('Xem danh sách người', hf('list')));
+  const pending = st.status === 'pending' && rows.length;
+  // heading row: "n góp ý" (muted; the tab already says Cần duyệt) with "Chọn nhiều" (ghost) on the right, aligned to the card edge
+  const head = pending ? `<div class="rv-head"><p class="rv-h">${rows.length} góp ý</p>${sel.on ? '' : `<button type="button" class="btn gh sm" data-rvbulk="on">Chọn nhiều</button>`}</div>` : '';
+  const bulk = pending && sel.on ? `<div class="row btw rv-bar"><span class="sub">Đã chọn ${nSel}</span><span class="row"><button type="button" class="btn ter sm" data-rvbulk="reject" ${nSel ? '' : 'disabled'}>Từ chối (${nSel})</button><button type="button" class="btn sm" data-rvbulk="approve" ${nSel ? '' : 'disabled'}>Duyệt (${nSel})</button><button type="button" class="btn gh sm" data-rvbulk="off">Xong</button></span></div>` : '';
+  box.innerHTML = rows.length ? `${head}${bulk}${card(`${html}`, { cls: 'rv-list' })}` : emptyState('Không có góp ý nào.', ghostLink('Xem danh sách người', hf('list')));
 }
 // One row per changed field. Clean: checkbox (checked = apply). Conflict: choose current / proposed / base / typed value.
 function reviewDiff(s, pend) {
@@ -2399,7 +2407,7 @@ function more() {
   const row = (k, label, badge = '', icn) => calmRow({ href: hf(k), icon: tile(icon(icn || NAV.find((x) => x[0] === k)[3])), title: label, badge, dense: true });
   const bdg = (c) => (c ? ` <b class="badge">${c}</b>` : '');
   const grp = (title, rows) => (rows.filter(Boolean).length ? section(title, `<div class="mg-g">${rows.filter(Boolean).join('')}</div>`) : '');
-  const view = grp('Xem', [row('map', 'Bản đồ'), row('stats', 'Thống kê'), row('verify', 'Cần bổ sung'), calmRow({ href: hf('consistency'), icon: tile(icon('info')), title: CSV.more_link, subtitle: CSV.more_sub, dense: true }), S.isMember() && !S.isAll() ? calmRow({ href: hf('consistency') + '?v=bo-sung', icon: tile(icon('flag')), title: NEEDS_VI.menu_needs, subtitle: NEEDS_VI.menu_needs_sub, dense: true }) : '', row('export', 'Tải về')]);
+  const view = grp('Xem', [row('map', 'Bản đồ'), row('stats', 'Thống kê'), row('export', 'Tải về')]);
   const joinRow = signed && !S.isMember() ? calmRow({ href: hf('join'), icon: tile(icon('user')), title: acct.status === 'pending' ? 'Yêu cầu tham gia đang chờ duyệt' : 'Tham gia dòng họ', dense: true }) : '';
   const hub = hubTabs().length ? calmRow({ href: hf('members'), icon: tile(icon('user')), title: 'Thành viên & quản trị', subtitle: 'Thành viên, biểu quyết, hiệu đính, nhận quản lý', badge: canAdminHere() ? bdg(joinCount) : '', dense: true }) : '';
   const fam = grp('Dòng họ', [calmRow({ href: `#/${S.ALL_FAMS}/tree`, icon: tile(icon('search')), title: 'Tìm / lập dòng họ', dense: true }), hub, joinRow]);
@@ -2461,8 +2469,8 @@ function mine() {
     ${ltags(MST.st ? [['st', mineStat(MST.st)[1]]] : [])}
     ${fpanel(`<fieldset class="fset"><legend>Trạng thái</legend>${[['', 'Tất cả'], ...MSTAT.map(([v, l]) => [v, l])].map(([v, l]) => `<label class="radio"><input type="radio" name="ms" value="${v}" ${MST.st === v ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset>`)}
     ${S.signedIn() ? '' : deviceNote(S.myAccount().google)}
-    <div id="mrep"></div>
-    <div id="mfed"></div>
+    <div id="mrep" class="rv-slot"></div>
+    <div id="mfed" class="rv-slot"></div>
     <div id="mlist2"><p class="sub pad">Đang tải…</p></div>
     <div id="mrecw"></div>`;
   $('#mlist2') && $('#mlist2').addEventListener('click', fpGroupClick);
@@ -4292,7 +4300,7 @@ function famGate(view) {
   return false;
 }
 // Views that read the family's people: until the device has some (or the first pull ends), they draw a loading skeleton.
-const DATA_VIEWS = ['tree', 'list', 'lich', 'tin', 'tin-sua', 'verify', 'map', 'stats', 'doi-chi', 'person', 'sua', 'su-kien', 'them', 'export', 'place', 'relpath', 'quat'];
+const DATA_VIEWS = ['tree', 'list', 'lich', 'tin', 'tin-sua', 'gop-y', 'map', 'stats', 'doi-chi', 'person', 'sua', 'su-kien', 'them', 'export', 'place', 'relpath', 'quat'];
 const skeleton = () => { main.innerHTML = '<div class="skel" role="status" aria-live="polite"><p class="sub">Đang tải dữ liệu…</p><span class="skel-l"></span><span class="skel-l w2"></span><span class="skel-l w3"></span></div>'; };
 // Delegated follow buttons (follow bar, find page).
 document.addEventListener('click', (e) => {

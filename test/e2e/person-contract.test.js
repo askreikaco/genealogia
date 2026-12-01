@@ -105,17 +105,17 @@ test('Ông bà rows (Quan hệ) are person rows with the sex mark and one link e
   } finally { await browser.close(); }
 });
 
-test('verify list rows are person rows: rank, name, family chip off, sex mark, verify note', { skip }, async () => {
+test('Cần xác minh rows (Hệ thống tab) are person rows: rank, name, family chip off, sex mark, verify note', { skip }, async () => {
   const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
   try {
     const { page, ctx, errors } = await open(browser, '/#/duong/verify');
-    await page.waitForSelector('main .cd .calm', { timeout: 5000 });
-    await assertRows(page, 'main .cd', [
+    await page.waitForSelector('#syslist .calm', { timeout: 15000 });
+    await assertRows(page, '#syslist', [
       { name: 'Dương Văn Một', sex: 'm', href: true },
       { name: 'Dương Thị Hai', sex: 'f', href: true },
       { name: 'Dương Văn Ba', href: true },
     ], 'verify');
-    assert.equal(await page.locator('main .cd .li').count(), 0, 'no old .li rows left');
+    assert.equal(await page.locator('#syslist .li').count(), 0, 'no old .li rows left');
     assert.deepEqual(errors, [], 'no page errors');
     await ctx.close();
   } finally { await browser.close(); }

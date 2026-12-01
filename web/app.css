@@ -273,27 +273,28 @@ main>:first-child{margin-top:0!important}
 .rv{display:flex;flex-direction:column;gap:6px}
 .dif{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:var(--sp-1)}
 .rv-note{margin:0;font-style:italic;color:var(--c-text-2)}
-/* Cần duyệt: compact rows on the shared person row; detail opens in place */
-.rv-list{padding:0}
+/* Góp ý › Cần duyệt (consistency-style dense rows): the list card keeps its own inset (crest, text and ✓ ✕ share one edge);
+   a person header is a dense row (crest sm); each suggestion is two lines (the change, then sender · time · note) */
+.rv-list{gap:0}
 .rv-list .rv{display:block}
 .rv-list .rv.rv-pick{display:flex;flex-flow:row wrap;align-items:center}
 .rv-pick > .calm-row{flex:1;min-width:0}
 .rv-pick > .rv-more{flex-basis:100%}
-.rv-grp .calm{padding-inline-start:calc(var(--sp-7) + var(--sp-3) + var(--sp-4))} /* rows under a person header line up with its name (tile + gap) */
-.rv-pick .calm{padding-inline-start:0}
+.rv-grp .calm.dense{padding-inline-start:calc(var(--sz-crest-sm) + var(--sp-3))} /* rows under a header line up with its name */
+.rv-pick .calm.dense{padding-inline-start:0}
 #rcount:empty,#xlpend:empty{display:none}
+.rv-slot:empty{display:none} /* empty slots (Góp ý, places, matches, dupes): no gap in main's flex column */
 .rv-sel{display:grid;place-items:center;min-width:var(--sp-8);min-height:var(--sp-8)}
 .rv-ch{display:block;color:var(--c-text)}
-.rv-meta{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rv-nt{display:block;white-space:normal;overflow-wrap:anywhere;font-style:italic;color:var(--c-text-2)}
 .rv-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
-.rv-xm{display:block;color:var(--c-accent)}
-.rv-more{display:flex;flex-direction:column;gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-4);border-bottom:1px solid var(--c-border)}
+.rv-more{display:flex;flex-direction:column;gap:var(--sp-2);padding:0 0 var(--sp-4);border-bottom:1px solid var(--c-border)}
 .rv-more[hidden]{display:none}
-.rv-grp{border-bottom:1px solid var(--c-border)}
-.rv-ph{display:flex;align-items:center;gap:var(--sp-4);margin:0;padding:var(--sp-3) 0 0;font-size:inherit;font-weight:600}
-.rv-ph .sub{font-weight:400}
-.rv-bar{margin:0 0 var(--sp-2)}
+.rv-ph{display:flex;align-items:center;gap:var(--sp-3);margin:0;padding:var(--sp-3) 0 var(--sp-1);font-size:inherit;font-weight:600}
+.rv-ph .sub{display:inline;font-weight:400}
+.rv-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:0 0 var(--sp-3)}
+.rv-h{margin:0;font-size:var(--fs-1);font-weight:400;color:var(--c-text-2)}
+.rv-grp+.rv-grp{margin-top:var(--sp-3);border-top:1px solid var(--c-border)} /* one divider between people */
+.rv-bar{margin:0 0 var(--sp-3)}
 .calm-act[data-rv=approve]{color:var(--c-accent)}
 .mhits{margin:0 0 var(--sp-3);max-height:260px;overflow:auto;padding:var(--sp-2)}
 .mpop{margin:var(--sp-2) 0 0;padding-left:18px}
@@ -1192,7 +1193,10 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .est-why{margin-top:var(--sp-2)}
 .est-why summary{cursor:pointer;color:var(--c-text-2)}
 .est-why-line{display:block}
-.cs-detail{margin-top:var(--sp-2)}
+/* Góp ý › Hệ thống (consistency.js): one line of detail per dense row (ellipsis; the full text is the row's title); the
+   trailing ghost buttons are 48 px (tap-h) */
+.cs-one{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-act{width:var(--tap-h);height:var(--tap-h)}
 /* Governance G3 (gov-g3.js): the badge, the lock notice, the vote sheet, the Thảo luận tab */
 .g3-badge-row{margin:var(--sp-2) 0}
 .g3-badge{display:inline-block;background:var(--c-accent-soft);color:var(--c-accent);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3);font-weight:600}
