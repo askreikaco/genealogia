@@ -1,5 +1,21 @@
 {
   "modules": {
+    "server-load": {
+      "paths": [
+        "server/http-cache.js",
+        "server/rate-limit.js",
+        "server/jobs.js",
+        "server/gedcom-routes.js",
+        "server/package-routes.js",
+        "server/server.js",
+        "server/test/server-load.test.js"
+      ],
+      "e2e": [
+        "test/e2e/gedcom.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/tree-export.test.js"
+      ]
+    },
     "signout-wipe": {
       "paths": [
         "web/js/store.js",

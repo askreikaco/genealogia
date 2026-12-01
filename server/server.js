@@ -40,6 +40,9 @@ const TOTP_RULES = require('./totp-rules');
 const EV = require('./events');
 const { mountOAuth } = require('./ai-oauth');
 const { mountMcp } = require('./ai-mcp');
+const HC = require('./http-cache'); // ETag + revalidation for per-user reads, immutable versioned assets
+const RL = require('./rate-limit'); // per-account token buckets on /api/ writes, exports and searches
+const JOBS = require('./jobs'); // export job queue (GEDCOM, package), one at a time
 
 const PORT = Number(process.env.PORT || 3090);
 const SECRET = process.env.SESSION_SECRET || '';
@@ -72,6 +75,12 @@ app.use(async (req, res, next) => {
   try { const s = readSessionAll(req); const sids = s ? s.accs.map((x) => x.sid).filter(Boolean) : []; if (sids.length) req._goneSids = await ACC.revokedOf(pool, sids); } catch (e) { console.error('session gate', e.message); }
   next();
 });
+// The account a request acts as, for rate limits and export jobs: account id, else email, device or editor code; null = guest.
+const actorOf = (req) => { const s = readSession(req); return s ? (s.aid || s.email || (s.dev ? 'd:' + s.dev : 'c:' + s.name)) : null; };
+app.use(RL.middleware(actorOf));
+// Per-user reads: a strong ETag and `private, no-cache`, 304 when unchanged (http-cache.js). Tokens and secrets keep no-store.
+app.get(['/api/me', '/api/me/prefs', '/api/persons', '/api/events', '/api/events/titles', '/api/families', '/api/families/:ref'], HC.revalidate);
+app.use('/api/cal-token', HC.noStore); // the private calendar link is a secret: never stored by any cache
 
 // ---- session (HMAC-signed cookie, 30 days, httpOnly) ----
 // One cookie holds every account signed in on this device: accs = [{k:'g', email, name, gn, fn} | {k:'c', name}]
@@ -419,7 +428,6 @@ app.post('/api/logout', async (req, res) => {
 app.get('/api/me', async (req, res, next) => {
   try {
     const w = await who(req);
-    res.set('Cache-Control', 'no-store');
     const sess = readSession(req);
     const all = readSessionAll(req);
     // accounts in this cookie whose session was revoked elsewhere: the device wipes their data at once (store.js goneCheck)
@@ -588,7 +596,6 @@ app.get('/api/persons', H(async (req, res) => {
   const managed = w.email && !w.code ? await PM.managedIds(pool, famId, w.email) : new Set();
   const items = (await withRel(rel, rows, full)).map((r) => ({ id: r.id, v: Number(r.version), deleted: r.deleted, data: r.deleted ? null : withSid(full || (managed.has(r.id) && !isDead(r.data)) ? withContacts(r.data) : publicView(r.data, { flag: true, living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id) }));
   const next_since = items.length ? items[items.length - 1].v : since;
-  res.set('Cache-Control', 'no-store');
   // rel: the family's relations as the viewer may see them; source 'legacy' = derived from the person fields (no backfill yet)
   res.json({ items, next_since, role: w.role, family: f.id, branch: !!br, rel: { source: rel.source, parent_child: rel.pc, couple: rel.cp } });
 }));
@@ -805,7 +812,6 @@ app.get('/api/events', H(async (req, res) => {
   const p = await evPersonFor(view.famId, String(req.query.person || ''));
   if (!p || (view.ids && !view.ids.includes(p.id))) throw new HttpError(404, 'Không tìm thấy người này.');
   const R = await EV.rules();
-  res.set('Cache-Control', 'no-store');
   if (!R.canSeeEventsOf(p.data, { member: canSeePrivate(w), familyReadable: true })) return res.json({ hidden: true, items: [], stories: [], role: w.role });
   const stories = await EV.forViewer(pool, view.famId, await EV.listStories(pool, view.famId, p.id), canSeePrivate(w));
   res.json({ hidden: false, items: await EV.listEvents(pool, view.famId, p.id), stories, role: w.role });
@@ -818,7 +824,6 @@ app.get('/api/events/titles', H(async (req, res) => {
   if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
   const view = await BRN.viewOf(pool, f, canSeePrivate(w));
   const R = await EV.rules();
-  res.set('Cache-Control', 'no-store');
   res.json({ titles: await EV.titleSuggestions(pool, view.famId, (pid, data) => (!view.ids || view.ids.includes(pid))
     && R.canSeeEventsOf(data, { member: canSeePrivate(w), familyReadable: true })) });
 }));
@@ -1442,7 +1447,6 @@ function cleanPrefs(b) {
 app.get('/api/me/prefs', H(async (req, res) => {
   const email = await requireGoogle(req);
   const { rows } = await pool.query('select prefs from user_prefs where email=$1', [email]);
-  res.set('Cache-Control', 'no-store');
   res.json({ prefs: rows[0]?.prefs || {} });
 }));
 app.put('/api/me/prefs', H(async (req, res) => {
@@ -1711,7 +1715,6 @@ app.get('/api/families', H(async (req, res) => {
     return qt.every((t) => hay.some((h) => fz.tokenScore(t, h) > 0));
   });
   const em = await emblemFlags();
-  res.set('Cache-Control', 'no-store');
   res.json({ items: hits.map((r) => famView({ ...r, ...(em.get(r.id) || { has_emblem: false, emblem_v: 0 }) })) });
 }));
 // One family by id or slug. A link family opens by slug; a private one only for its members.
@@ -1721,7 +1724,6 @@ app.get('/api/families/:ref', H(async (req, res) => {
   const w = await who(req, f.id);
   if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
   const { rows } = await pool.query(`${FAM_SELECT} where f.id = $2`, [w.email, f.id]);
-  res.set('Cache-Control', 'no-store');
   const em = (await emblemFlags(f.id)).get(f.id) || { has_emblem: false, emblem_v: 0 };
   const myRole = w.code ? 'admin' : (w.role === 'guest' ? null : w.role);
   res.json({ ...famView({ ...rows[0], ...em, my_role: myRole }), my_role: myRole });
@@ -1964,8 +1966,9 @@ const aiDeps = { pool, whoFor, readSession, findFamily, canRead, actorName, appl
 mountOAuth(app, aiDeps);
 mountMcp(app, aiDeps);
 // GEDCOM export and import (gedcom-routes.js): same gates as the rest of the API.
-mountGedcom(app, { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
-mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
+mountGedcom(app, { pool, need, famOf, who, canSeePrivate, ownerOf: actorOf, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
+mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who, ownerOf: actorOf });
+JOBS.mount(app, { ownerOf: actorOf, HttpError });
 // Federation F0: GET /.well-known/giapha (public key, moved notice) and the manager's moved action (federation-routes.js).
 require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
 require('./fed-follow-routes').mount(app, { pool, readSession, findFamily, H, HttpError }); // F1b: follow a tree on another server
@@ -2082,10 +2085,8 @@ app.get('/', async (req, res, next) => {
     res.set('Cache-Control', 'no-store'); res.redirect(302, famPath('', rows[0], 'tree'));
   } catch (e) { console.error('domain route', e.message); next(); }
 });
-app.use(express.static(WEB, {
-  // no-cache: Cloudflare and browsers must revalidate (ETag) so a deploy is visible at once
-  setHeaders(res, p) { res.setHeader('Cache-Control', /\.(png|jpg|svg|webmanifest)$/.test(p) ? 'public, max-age=3600' : 'no-cache'); },
-}));
+// index.html and sw.js: no-cache (revalidate, so a deploy is visible at once); ?v=<build> or a hashed name: immutable.
+app.use(express.static(WEB, { setHeaders: HC.staticCache }));
 // Book view may be embedded on other sites; the app itself may not.
 app.get('/book', (_req, res) => { res.sendFile(path.join(WEB, 'book.html')); });
 app.get(/^\/(?!api\/).*/, (_req, res) => { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.sendFile(path.join(WEB, 'index.html')); });

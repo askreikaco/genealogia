@@ -181,12 +181,17 @@ test('devices: sign out others signs the other device out; sign out this device 
   const em = mail('dev');
   const phone = await signIn(em, { sub: 'sub-dev-' + TAG });
   const laptop = await signIn(em, { sub: 'sub-dev-' + TAG });
-  assert.equal((await call('GET', '/api/me', undefined, laptop.cookie)).json.email, em);
+  const before = await call('GET', '/api/me', undefined, laptop.cookie);
+  assert.equal(before.json.email, em);
+  const tag = before.headers.get('etag'); assert.ok(tag, '/api/me is revalidated by ETag (http-cache.js)');
   const r = await call('POST', '/api/account/sessions/revoke-others', {}, phone.cookie);
   assert.deepEqual([r.status, r.json.n], [200, 1]);
   const me = (await call('GET', '/api/me', undefined, laptop.cookie)).json;
   assert.equal(me.email, null, 'the laptop is signed out'); assert.equal(me.accounts, 0);
   assert.equal(me.revoked.length, 1, 'the laptop is told which account was revoked (its data is wiped at once)'); assert.match(me.revoked[0], /^g-[0-9a-f]{24}$/);
+  // the revoke changes the body, so the laptop's cached copy (old ETag) is not reused: a full 200 with revoked
+  const cond = await fetch(base + '/api/me', { headers: { cookie: laptop.cookie, 'if-none-match': tag } });
+  assert.equal(cond.status, 200, 'a revoke changes the ETag'); assert.equal((await cond.json()).revoked.length, 1);
   assert.deepEqual((await call('GET', '/api/me', undefined, phone.cookie)).json.revoked, [], 'the phone has nothing revoked');
   assert.equal((await acct(laptop.cookie)).status, 401);
   const a = (await acct(phone.cookie)).json;

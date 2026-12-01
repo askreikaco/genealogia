@@ -14,6 +14,7 @@ const BRN = require('./branch-routes'); // a branch exports its scope (exportRow
 const EV = require('./events');
 const SRC = require('./sources');
 const { validateOp } = require('./core');
+const JOBS = require('./jobs');
 
 const LIB = (file) => import(pathToFileURL(path.join(__dirname, '..', 'web', 'js', file)).href);
 let fuzzyP = null; const fuzzy = () => fuzzyP || (fuzzyP = LIB('fuzzy.js'));
@@ -21,9 +22,9 @@ const MAX_BYTES = 8 * 1024 * 1024; const MAX_PEOPLE = 5000;
 const newId = () => 'N' + crypto.randomBytes(6).toString('hex');
 const IMPORT_BY = 'nhập GEDCOM';
 
-// deps: { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache } (server.js helpers)
+// deps: { pool, need, famOf, who, canSeePrivate, ownerOf, HttpError, applyOp, actorName, clearBookCache } (server.js helpers)
 module.exports = function mountGedcom(app, deps) {
-  const { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache } = deps;
+  const { pool, need, famOf, who, canSeePrivate, ownerOf, HttpError, applyOp, actorName, clearBookCache } = deps;
 
   async function buildPlan(q, f, content) {
     const R = await EV.rules(); const F = await fuzzy();
@@ -124,18 +125,34 @@ module.exports = function mountGedcom(app, deps) {
   }
 
   // ?v=5.5.1 gives the old GEDCOM 5.5.1 file (for programs that read only that); anything else is GEDCOM 7.0.
-  const gedVersion = (req) => (req.query.v === '5.5.1' ? '5.5.1' : '7.0');
+  const gedVersion = (req) => ((req.query.v ?? req.body?.v) === '5.5.1' ? '5.5.1' : '7.0');
+  // The whole-family export as a file: { body, type, filename } (the sync download and the job share it).
+  async function familyGedcom(f, opts, progress = () => {}) {
+    const R = await EV.rules();
+    const { persons, events, stories, sources, rel } = await exportRows(f);
+    progress(50);
+    const body = G.writeGedcom(R, { family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living: opts.living }, { version: opts.version });
+    return { body, type: 'text/plain; charset=utf-8', filename: `${String(f.slug || f.id).replace(/[^a-z0-9-]/g, '')}.ged` };
+  }
+  const exportOpts = (req) => ({ living: (req.query.living ?? req.body?.living) === 'hide' ? 'hide' : 'show', version: gedVersion(req) });
+  const sizeOf = async (f) => (await pool.query('select count(*)::int n from persons where family_id = $1 and not deleted', [f.branch_home || f.id])).rows[0].n;
+  // Synchronous download (the client today): small trees inline, a large one waits its turn in the export queue (jobs.js).
   app.get('/api/gedcom', need('member'), async (req, res, next) => {
     try {
-      const f = req.fam;
-      const living = req.query.living === 'hide' ? 'hide' : 'show';
-      const R = await EV.rules();
-      const { persons, events, stories, sources, rel } = await exportRows(f);
-      const text = G.writeGedcom(R, { family: f, persons, events, pc: rel.pc, cp: rel.cp, stories, sources, living }, { version: gedVersion(req) });
-      res.set('Cache-Control', 'no-store');
-      res.set('Content-Type', 'text/plain; charset=utf-8');
-      res.set('Content-Disposition', `attachment; filename="${String(f.slug || f.id).replace(/[^a-z0-9-]/g, '')}.ged"`);
-      res.send(text);
+      const f = req.fam; const opts = exportOpts(req);
+      const r = await JOBS.runSync({ size: await sizeOf(f), kind: 'gedcom', run: (p) => familyGedcom(f, opts, p) });
+      JOBS.sendFile(res, r);
+    } catch (e) { next(e); }
+  });
+  // The same export as a job: 202 { job_id }; status and file at /api/jobs/:id (jobs.js). Members and above, as the download.
+  // Not need(): a POST there is a write (read-only copies, the pledge); an export is a read.
+  app.post('/api/gedcom/jobs', async (req, res, next) => {
+    try {
+      const f = await famOf(req); const w = await who(req, f.id);
+      if (!canSeePrivate(w)) return res.status(w.email || w.code ? 403 : 401).json({ error: w.email || w.code ? 'Tài khoản này chưa có quyền cho việc này.' : 'Cần đăng nhập để sửa.' });
+      const opts = exportOpts(req);
+      JOBS.startFor(res, { owner: ownerOf(req), kind: 'gedcom', run: (p) => familyGedcom(f, opts, p),
+        check: async (r) => canSeePrivate(await who(r, f.id)) });
     } catch (e) { next(e); }
   });
 
