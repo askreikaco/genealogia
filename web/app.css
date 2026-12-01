@@ -448,7 +448,25 @@ select:focus,.fld select:focus{outline:2px solid var(--c-accent);outline-offset:
 dialog.cfm{max-width:440px}
 .cfm-body{padding:var(--sp-5)}
 .cfm-body h2{margin:0 0 var(--sp-3)}
-.cfm-acts{margin-top:var(--sp-5);gap:var(--sp-3)}
+/* dialog footer (Carbon): one full-width row, buttons split 50/50 (secondary ghost left, primary right; a single button spans all), flush to the dialog edges.
+   cfm-acts sits inside .cfm-body (sp-5) inside the dialog (sp-6); the dlg form footer sits inside the dialog padding (sp-6) only. */
+.cfm-acts{margin:var(--sp-5) calc(-1 * (var(--sp-5) + var(--sp-6))) calc(-1 * (var(--sp-5) + var(--sp-6)));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0}
+dialog.dlg>form>.row.end:last-child{margin:0 calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0}
+.cfm-acts>.btn,dialog.dlg>form>.row.end:last-child>.btn{width:100%;min-height:var(--tap-h);border-radius:0;box-shadow:none}
+/* footer colours: primary (right, last) on brand green (--cds-button-primary, Carbon blue; brand green is for signed-out public pages only); ghost (left) stays transparent; danger keeps the danger token */
+.cfm-acts>.btn:last-child,dialog.dlg>form>.row.end:last-child>.btn:last-child{background:var(--cds-button-primary,var(--cds-interactive));color:var(--c-on-color)}
+.cfm-acts>.btn.gh,dialog.dlg>form>.row.end:last-child>.btn.gh{background:transparent;color:var(--c-accent)}
+.cfm-acts>.btn.dng,dialog.dlg>form>.row.end:last-child>.btn.dng{background:var(--cds-support-error);color:var(--cds-text-on-color)}
+/* shared confirm (vendor openConfirm: .rds-sheet-d): the same footer, flush to the panel padding */
+.rds-sheet-d__actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;margin:0 calc(-1 * var(--rk-sp-05)) calc(-1 * var(--rk-sp-05))}
+.rds-sheet-d__actions>.rds-btn{width:100%;min-height:var(--tap-h);border-radius:0;box-shadow:none}
+.rds-sheet-d__actions>.rds-btn--primary{background:var(--cds-button-primary,var(--cds-interactive));color:var(--cds-text-on-color)}
+.rds-sheet-d__actions>.rds-btn--danger{background:var(--cds-support-error);color:var(--cds-text-on-color)}
+/* phone layout: every dialog is a bottom sheet (anchored to the bottom, full width, top corners rounded) */
+:where(html[data-layout=phone]) dialog.dlg,:where(html[data-layout=phone]) dialog.rds-sheet-d{margin:auto 0 0;width:100%;max-width:100%}
+:where(html[data-layout=phone]) dialog.rds-sheet-d{inline-size:100%}
+/* desktop (layout tablet and up, 42rem = 672px and wider): the confirm sheet is a centred modal, capped at the form measure */
+:where(html:not([data-layout=phone])) dialog.rds-sheet-d{margin:auto;max-inline-size:var(--rk-measure-form)}
 /* ---- top bar back button: sits after the switcher (switcher is always first) ---- */
 .cbar-back{display:inline-flex;align-items:center;justify-content:center;width:44px;height:47px;margin:0;padding:0;background:var(--hd-btn);border:0;color:#f4f4f4;font-size:calc(30px * var(--text-scale));line-height:1;cursor:pointer;flex:none}
 .cbar-back:focus-visible{outline:2px solid var(--c-accent);outline-offset:-2px}
@@ -813,10 +831,6 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
    inset dividers from the label start, 16px between groups, the account block last. */
 .mg{margin:0 0 var(--sp-5)}
 .mg-h{font-size:var(--fs-1);font-weight:400;letter-spacing:var(--ls-1);line-height:var(--lh-1);color:var(--c-text-2);margin:0 var(--sp-3) var(--sp-3)}
-/* a section heading that follows content gets the section gap above it (first child of a group: none) */
-* + .mg-h{margin-top:var(--sp-6)}
-.mg-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin:var(--sp-6) var(--sp-3) var(--sp-3)}
-.mg-row .mg-h{margin:0}
 .mg-g{display:flex;flex-direction:column;background:var(--c-layer)}
 .mg-g .calm{position:relative;width:100%;min-height:64px;padding:var(--sp-4) var(--sp-5);gap:var(--sp-4);border:0;background:transparent;box-sizing:border-box}
 .mg-g .calm:hover{background:var(--c-layer-2)}
@@ -1024,8 +1038,18 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .vc-rule{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-4) 0 0;color:var(--c-text-2);font-size:var(--fs-2)}
 .vc-rule .ic{width:var(--sz-icon);height:var(--sz-icon)}
 .vgs{display:grid;gap:var(--sp-5);margin-top:var(--sp-5)}
+.vg-h{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-2);font-weight:600;color:var(--c-text-2)}
+.vg-h .ic{width:var(--sz-icon);height:var(--sz-icon)}
 .vg-l{display:grid;gap:var(--sp-2)}
 .vg-av{display:inline-flex;align-items:center;justify-content:center;width:var(--sz-tile-sm);height:var(--sz-tile-sm);border-radius:var(--r-round);background:var(--c-layer-2);font-size:var(--fs-1);font-weight:600}
+.vg-more summary{cursor:pointer;color:var(--c-text-2);margin:var(--sp-2) 0}
+.vc-acts{display:flex;gap:var(--sp-3);margin-top:var(--sp-5)}
+.vc-acts .btn{flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2)}
+.vc-acts .btn .ic{width:var(--sz-icon);height:var(--sz-icon)}
+.vc-mine-line{margin-top:var(--sp-5)}
+.vc-mine{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
+.vc-change{margin-top:var(--sp-3)}
+.vc-change[hidden],.vc-nof[hidden]{display:none}
 .vc-nof{margin-top:var(--sp-3);display:grid;gap:var(--sp-3)}
 .vc-nof label{display:grid;gap:var(--sp-2)}
 .linkbtn{background:none;border:0;padding:0;color:var(--c-accent);font:inherit;text-decoration:underline;cursor:pointer}
@@ -1052,6 +1076,8 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .vc-ch.on.vc-ch-no{background:var(--c-danger);color:var(--c-layer);box-shadow:none}
 .vc-ch.on.vc-ch-abs{background:var(--c-text-2);color:var(--c-layer);box-shadow:none}
 .vc-ch.on .ic{color:var(--c-layer)}
+.vc-nof{margin-top:var(--sp-3);display:grid;gap:var(--sp-3)}
+.vc-nof label{display:grid;gap:var(--sp-2)}
 .vc-nof .btn.vc-no{width:100%;min-height:var(--sz-field);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-2)}
 .btn.vc-no{background:var(--c-danger);color:var(--c-layer);box-shadow:none}
 .vc-help{margin:var(--sp-2) 0 0;color:var(--c-text-2);font-size:var(--fs-2)}
@@ -1104,13 +1130,17 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .cl-line{margin:0;font-size:var(--fs-2);line-height:var(--lh-2);color:var(--c-text)}
 .claim-prof{display:grid;gap:var(--sp-2);margin:var(--sp-3) 0 var(--sp-4)}
 /* G2: the trusted list, the reputation line (own number), the suggestion row, the curator vote cards */
-.trust-list{list-style:none;margin:var(--sp-2) 0;padding:0;display:grid;gap:var(--sp-2)}
+.trust-list,.g2-list{list-style:none;margin:var(--sp-2) 0;padding:0;display:grid;gap:var(--sp-2)}
 .trust-row{display:flex;align-items:center;gap:var(--sp-2)}
 .trust-row .grow{display:grid;min-width:0}
 .g2-rep{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0}
 .g2-rep-n{margin:0}
 .g2-sug{display:block;margin:0}
+.g2-motion{display:grid;gap:var(--sp-2);margin:var(--sp-2) 0}
+.g2-motion h3{margin:0}
+.g2-vote{margin-top:var(--sp-1)}
 .g2-thr{margin-top:var(--sp-4)}
+.g2-prop{margin:var(--sp-3) 0}
 .cl-acts{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:center}
 .cl-pick{display:grid;gap:var(--sp-2)}
 .cl-res{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
@@ -1263,22 +1293,6 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 :root[data-layout="desk"] .btn.inv-go,:root[data-layout="wide"] .btn.inv-go{width:100%;max-width:var(--inv-go-max)}
 .inv-group{margin-block-start:var(--sp-5)}
 
-.vc-nof[hidden]{display:none}
-.vc-row.vc-row-2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.vc-who{margin-top:var(--sp-4)}
-.vc-who-s{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--sz-field);list-style:none;cursor:pointer;color:var(--c-text);font-size:var(--fs-2)}
-.vc-who-s::-webkit-details-marker{display:none}
-.vc-who-c{margin-left:auto;color:var(--c-text-2);font-size:var(--fs-1);transition:transform var(--dur-fast)}
-.vc-who[open] > .vc-who-s .vc-who-c{transform:rotate(90deg)}
-.vdone-list{display:grid}
-.vdone{border-bottom:1px solid var(--c-border)}
-.vdone-s{display:flex;align-items:center;gap:var(--sp-3);min-height:56px;padding:var(--sp-3) 0;list-style:none;cursor:pointer}
-.vdone-s::-webkit-details-marker{display:none}
-.vdone-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
-.vdone-n{overflow-wrap:anywhere}
-.vdone-m{display:flex;align-items:center;gap:var(--sp-2);color:var(--c-text-2);font-size:var(--fs-2)}
-.vdone-body{display:grid;gap:var(--sp-2);padding:0 0 var(--sp-4)}
-.vdone-note{margin:0}
 /* Privacy landing of a private tree (guest or non-member): one screen, large, no person in it */
 .privacy-gate{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--sp-5);padding:var(--sp-6) var(--sp-4);max-width:100%;margin:0 auto}
 .privacy-gate .pg-lock{width:var(--sz-icon-lg);height:var(--sz-icon-lg);fill:none;stroke:currentColor;stroke-width:1.8}
