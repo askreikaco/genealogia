@@ -24,6 +24,8 @@ const envelopeSchema = z.object({
   title: z.string().max(200).nullable().optional(),
   subtitle: z.string().max(200).nullable().optional(),
   qr: z.boolean().optional(),
+  // quick filters (Tùy chỉnh sách + the book's quick filter): Đời 1..N, and the people who have died only
+  filters: z.object({ gen: z.number().int().min(0).max(8).optional(), status: z.enum(['all', 'living', 'dead']).optional() }).passthrough().optional(),
 }).passthrough();
 // Exported for tests: the strict-type schema of the known fields (unknown keys pass through).
 function bookConfigSchema() { return envelopeSchema; }
@@ -83,6 +85,20 @@ function parseBookConfig(body, ids = [], aliases = {}) {
   const unknownIds = Object.keys(value.sections || {}).filter((id) => !known.has(id));
   if (unknownIds.length) warnings.push('unknown_sections:' + unknownIds.join(','));
   return { value, warnings, unknownIds };
+}
+// The config a page uses: the family default (families.book_config) with the viewer's own preset on top. Per key: the
+// preset wins where it sets a key; section options merge per section. Registry defaults apply at render (planBook).
+function effectiveConfig(fam, user) {
+  const f = fam || {}; const u = user || {};
+  const sections = {};
+  for (const id of new Set([...Object.keys(f.sections || {}), ...Object.keys(u.sections || {})])) sections[id] = { ...(f.sections?.[id] || {}), ...(u.sections?.[id] || {}) };
+  return { ...f, ...u, sections, filters: { ...(f.filters || {}), ...(u.filters || {}) } };
+}
+// A guest's preset rides on the URL (base64url JSON, ?pc=): decoded and validated like any config. Bad or too long -> none.
+const PC_MAX = 8000;
+function presetFromParam(pc, ids, aliases) {
+  if (typeof pc !== 'string' || !pc || pc.length > PC_MAX) return null;
+  try { const raw = JSON.parse(Buffer.from(pc, 'base64url').toString('utf8')); return parseBookConfig(raw, ids, aliases).value || null; } catch { return null; }
 }
 // Save a PATCH onto the stored config: stored unknown keys and section options survive unless the body sets them.
 function mergeBookConfig(stored, incoming) {
@@ -178,4 +194,4 @@ function qrSvg(url) {
 }
 async function qrSvgAsync(url) { return qrSvg(url); }
 
-module.exports = { QUIET, permalinkOf, BOOK_SCHEMA, BOOK_VERSION, bookConfigSchema, migrateBookConfig, applyAliases, mergeBookConfig, parseBookConfig, sourceRefs, editorGroups, adminContacts, externalNames, qrSvg, qrSvgAsync, ROLE_GROUP };
+module.exports = { effectiveConfig, presetFromParam, PC_MAX, QUIET, permalinkOf, BOOK_SCHEMA, BOOK_VERSION, bookConfigSchema, migrateBookConfig, applyAliases, mergeBookConfig, parseBookConfig, sourceRefs, editorGroups, adminContacts, externalNames, qrSvg, qrSvgAsync, ROLE_GROUP };

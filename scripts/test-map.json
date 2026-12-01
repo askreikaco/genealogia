@@ -1317,6 +1317,28 @@
         "test/e2e/book-sections.test.js",
         "test/e2e/book-privacy-landing.test.js"
       ]
+    },
+    "book-customize": {
+      "paths": [
+        "server/book-extras.js",
+        "server/migrations/066_book_presets.sql",
+        "server/server.js",
+        "server/test/book-presets.test.js",
+        "web/js/bookplan.js",
+        "web/js/bookprefs.js",
+        "web/js/booksettings.js",
+        "web/js/booksort.js",
+        "web/js/book.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/book.css",
+        "test/e2e/_book-mock.js",
+        "test/e2e/book-customize.test.js"
+      ],
+      "e2e": [
+        "test/e2e/book-customize.test.js",
+        "test/e2e/book-sections.test.js"
+      ]
     }
   },
   "smoke": [

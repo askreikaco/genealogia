@@ -354,33 +354,35 @@ export function countsByCountry(people) {
 // Adding a section (e.g. a pie chart or a map from another PR): add one entry here with render(c) returning page blocks
 // (fixed pages {fixed:true, kind,...} or flows {fixed:false, items, head, run, toc, ncols}). The TOC and the page numbers
 // follow the enabled sections in order, and the settings and the server validation read the ids from this list.
+// The groups of the Tùy chỉnh page, in print order (each SECTIONS entry names its group).
+export const SECTION_GROUPS = ['Mở đầu', 'Nội dung', 'Tra cứu', 'Cuối sách'];
 export const SECTIONS = [
   // Bản đồ: people per country (the Hành trình map lives in the app's profile only). Fixed page, no people images.
-  { id: 'map', title: 'Bản đồ', defaultOn: true, order: 25, render: (c) => {
+  { id: 'map', title: 'Bản đồ', defaultOn: true, order: 25, group: 'Mở đầu', render: (c) => {
     const { rows, people } = countsByCountry(c.people);
     return rows.length ? [{ fixed: true, kind: 'map', cls: 'mapg', run: 'Bản đồ', toc: 'Bản đồ', ids: [], countries: rows, people }] : [];
   } },
-  { id: 'cover', title: 'Bìa', defaultOn: true, order: 10, render: (c) => [{ fixed: true, kind: 'cover', cls: 'cv', run: '', ids: [c.root, c.scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...c.people.map((p) => p.data.gen || 0)), people: c.narrowed ? c.scopeCount : c.M.all.length, scope: !!c.scope, title: c.cfg.title || 'HỌ DƯƠNG', subtitle: c.cfg.subtitle || '', qr: c.cfg.qr !== false ? c.qr : '', url: c.url }] },
-  { id: 'lead', title: 'Lời tựa', defaultOn: true, order: 20, render: (c) => [{ fixed: true, kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: c.root ? [c.root.id] : [] }] },
-  { id: 'toc', title: 'Mục lục', defaultOn: true, order: 30, render: () => [{ fixed: true, kind: 'toc', cls: '', run: 'Mục lục', ids: [] }] },
+  { id: 'cover', title: 'Bìa', defaultOn: true, order: 10, group: 'Mở đầu', render: (c) => [{ fixed: true, kind: 'cover', cls: 'cv', run: '', ids: [c.root, c.scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...c.people.map((p) => p.data.gen || 0)), people: c.narrowed ? c.scopeCount : c.M.all.length, scope: !!c.scope, title: c.cfg.title || 'HỌ DƯƠNG', subtitle: c.cfg.subtitle || '', qr: c.cfg.qr !== false ? c.qr : '', url: c.url }] },
+  { id: 'lead', title: 'Lời tựa', defaultOn: true, order: 20, group: 'Mở đầu', render: (c) => [{ fixed: true, kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: c.root ? [c.root.id] : [] }] },
+  { id: 'toc', title: 'Mục lục', defaultOn: true, order: 30, group: 'Mở đầu', render: () => [{ fixed: true, kind: 'toc', cls: '', run: 'Mục lục', ids: [] }] },
   // Biểu đồ quạt: the ancestors of the chosen subject (else the book's root) in a fan, paternal side left. The book keeps
   // parent (first) and other_parent (second); sex sorts them. On by default; skipped when the subject has fewer than 2
   // recorded ancestor generations (no empty fan); fan=0 turns it off.
-  { id: 'fan', title: 'Biểu đồ quạt', defaultOn: true, order: 35, render: (c) => {
+  { id: 'fan', title: 'Biểu đồ quạt', defaultOn: true, order: 35, group: 'Nội dung', render: (c) => {
     const fanSubj = c.scope || c.root;
     const fanCells = fanSubj ? fanSlots((id) => { const d = c.M.byId.get(id)?.data || {}; const ok = (x) => (x && c.M.byId.has(x) ? x : null); return parentPair([ok(d.parent), ok(d.other_parent)], (x) => c.M.byId.get(x)?.data.sex || ''); }, fanSubj.id, FAN_BOOK_GENS) : [];
     if (c.o.fan === false || !fanCells.some((x) => x.gen >= 2 && x.id)) return [];
     const ids = [...new Set(fanCells.map((x) => x.id).filter(Boolean))];
     return [{ fixed: true, kind: 'fan', cls: 'fanpg', run: 'Biểu đồ quạt', toc: 'Biểu đồ quạt', title: 'Biểu đồ quạt', subject: fanSubj.id, gens: FAN_BOOK_GENS, cells: fanCells.map((x) => [x.gen, x.j, x.id]), ids: [...new Set([fanSubj.id, ...ids])] }];
   } },
-  { id: 'chart', title: 'Biểu đồ gia phả', defaultOn: true, order: 40, render: (c) => {
+  { id: 'chart', title: 'Biểu đồ gia phả', defaultOn: true, order: 40, group: 'Nội dung', render: (c) => {
     if (!c.chartsOn) return [];
     return chartSheets(c.M, c.scope).map((s) => {
       const lvl = !!s.overview || (/^Tông chi/.test(s.title) && !/các nhánh$/.test(s.title));
       return { fixed: true, kind: 'chart', cls: 'chartpg', run: 'Cây gia phả', toc: lvl ? s.title : '', title: s.title, note: s.note, shelf: s.shelf, figs: s.figs.map((f) => ({ ...f, nodes: f.br ? null : f.L.nodes.map((n) => ({ id: n.p.id, x: n.x, y: n.y, cut: n.cut, desc: c.M.desc(n.p.id), ref: null })) })), chartIds: s.figs.filter((f) => !f.br).map((f) => f.root) };
     });
   } },
-  { id: 'flow', title: 'Tổ tiên và hậu duệ', defaultOn: true, order: 50, render: (c) => {
+  { id: 'flow', title: 'Tổ tiên và hậu duệ', defaultOn: true, order: 50, group: 'Nội dung', render: (c) => {
     if (!c.flat) return [];
     const items = []; let g = 0;
     for (const p of c.people.slice().sort((x, y) => (c.gen(x) - c.gen(y)) || ((c.M.reg.get(x.id) ?? 1e9) - (c.M.reg.get(y.id) ?? 1e9)))) {
@@ -389,9 +391,9 @@ export const SECTIONS = [
     }
     return [{ fixed: false, newPage: true, items, head: null, run: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', toc: c.dir === 'up' ? 'Tổ tiên' : 'Tổ tiên và hậu duệ', cls: '', ncols: GEO.COLS3.n }];
   } },
-  { id: 'gen13', title: 'Đời 1 – 3', defaultOn: true, order: 60, render: (c) => (c.early.length && c.layout === 'branch' && (!c.scope || c.gen(c.scope) < 3)
+  { id: 'gen13', title: 'Đời 1 – 3', defaultOn: true, order: 60, group: 'Nội dung', render: (c) => (c.early.length && c.layout === 'branch' && (!c.scope || c.gen(c.scope) < 3)
     ? [{ fixed: false, newPage: true, items: c.early.flatMap((p) => c.entryItem(p)), head: { type: 'early', parts: [HEAD_H] }, run: 'Đời 1 – 3', toc: 'Đời 1 – 3', cls: '', ncols: GEO.COLS3.n }] : []) },
-  { id: 'branches', title: 'Các tông chi', defaultOn: true, order: 70, render: (c) => {
+  { id: 'branches', title: 'Các tông chi', defaultOn: true, order: 70, group: 'Nội dung', render: (c) => {
     const out = [];
     for (const b of c.branches) {
       const mem = c.people.filter((p) => p.id !== b.id && c.gen(p) > c.gen(b) && c.M.reg.has(p.id) && (() => { let q = p; while (q && q.id !== b.id) q = c.M.byId.get(q.data.parent); return !!q; })());
@@ -407,16 +409,16 @@ export const SECTIONS = [
     }
     return out;
   } },
-  { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, newPage: true, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
-  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, newPage: true, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n }] },
-  { id: 'verify', title: 'Cần bổ sung, xác minh', defaultOn: true, order: 100, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.vf.map((p) => ({ t: 've', id: p.id, reg: c.M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: c.vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n }]) },
-  { id: 'refs', title: 'Tài liệu tham khảo', defaultOn: true, order: 110, render: (c) => {
+  { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, group: 'Nội dung', render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, newPage: true, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
+  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, group: 'Tra cứu', render: (c) => [{ fixed: false, newPage: true, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n }] },
+  { id: 'verify', title: 'Cần bổ sung, xác minh', defaultOn: true, order: 100, group: 'Tra cứu', render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.vf.map((p) => ({ t: 've', id: p.id, reg: c.M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: c.vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n }]) },
+  { id: 'refs', title: 'Tài liệu tham khảo', defaultOn: true, order: 110, group: 'Tra cứu', render: (c) => {
     const rows = c.o.refs || [];
     const items = rows.length ? rows.map((r) => ({ t: 'ref', n: r.n, title: r.title, author: r.author || '', year: r.year, url: r.url || '', uses: r.uses, h: lineH(`${r.n}. ${r.title} ${r.author || ''} ${r.year || ''} ${printUrl(r.url)}`, 9.82, GEO.COLS3.w) + 4 }))
       : [{ t: 'txt', kind: 'note', text: 'Chưa có nguồn nào được ghi trong gia phả.', h: lineH('x'.repeat(40), BODY, GEO.COLS3.w) }];
     return [{ fixed: false, items, head: { type: 'refs', count: rows.length, parts: [HEAD_H] }, run: 'Phụ lục', toc: 'Tài liệu tham khảo', cls: '', ncols: GEO.COLS3.n }];
   } },
-  { id: 'huong-dan', title: 'Hướng dẫn', defaultOn: true, order: 120, render: (c) => {
+  { id: 'huong-dan', title: 'Hướng dẫn', defaultOn: true, order: 120, group: 'Cuối sách', render: (c) => {
     const G = c.o.guide; if (!G) return [];
     const W2 = GEO.CW; const url = c.o.url || ''; const items = []; // prose: full width, one column, text flows to the next column or page
     const site = (() => { try { return new URL(url).host; } catch { return ''; } })();
@@ -439,7 +441,7 @@ export const SECTIONS = [
     });
     return [{ fixed: false, newPage: true, items, head: { type: 'guide', parts: [HEAD_H] }, run: 'Hướng dẫn', toc: 'Hướng dẫn', cls: 'guide', ncols: 1 }];
   } },
-  { id: 'editors', title: 'Ban biên soạn', defaultOn: true, order: 130, render: (c) => {
+  { id: 'editors', title: 'Ban biên soạn', defaultOn: true, order: 130, group: 'Cuối sách', render: (c) => {
     const E = c.o.editors || { groups: { lead: [], editor: [], member: [] }, hidden: { lead: 0, editor: 0, member: 0 } };
     const LBL = { lead: 'Chủ họ / Quản trị', editor: 'Biên tập viên', member: 'Thành viên' }; const items = [];
     for (const g of ['lead', 'editor', 'member']) {

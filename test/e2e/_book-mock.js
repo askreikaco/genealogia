@@ -47,7 +47,10 @@ async function mockApi(page, log = [], extra = {}) {
       const q = u.searchParams;
       const opts = { root: q.get('root') || q.get('chi') || '', dir: q.get('dir') || 'down', maxGen: Number(q.get('gen')) || 0,
         spouses: q.get('spouses') !== '0', daughters: q.get('daughters') || 'full', status: q.get('status') || 'all', layout: q.get('layout') || 'branch', orient: q.get('orient') || 'land', fan: q.get('fan') !== '0' };
-      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || [], extra.book || {}), emblem: !!extra.emblem });
+      // the viewer's preset as the server layers it (?pc= for a guest; the family default is none in these tests)
+      const { effectiveConfig, presetFromParam } = require('../../server/book-extras');
+      const preset = q.get('pc') ? presetFromParam(q.get('pc'), [], {}) : null;
+      return json(200, { family: FAM.id, name: FAM.name, han: '', role: 'guest', v: persons.length, plan: await seedPlan(opts, extra.texts || {}, extra.persons || [], extra.book || {}), emblem: !!extra.emblem, book: { config: effectiveConfig({}, preset), signed: false } });
     }
     if (u.pathname === '/api/persons') {
       const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean);

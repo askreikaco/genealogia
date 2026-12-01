@@ -4,12 +4,13 @@
 import { rank, years, printUrl, breakable } from './bookplan.js';
 import { fanMarkup } from './fan-geom.js';
 import { figSvg } from './bookchart.js';
-import { toolbar, ltags, fpanel, setUntag, cic, familyCrest } from './ui.js';
+import { toolbar, ltags, fpanel, setUntag, cic, familyCrest, tag } from './ui.js';
 import { isDead } from './model.js';
 import { nameOf } from './hidden.js';
 import { listOf } from './contacts-model.js';
-import { tx, childOf, kinRegionPref, setKinRegion, LANGS, REGIONS } from './booktext.js';
+import { tx, childOf, kinRegionPref, LANGS, REGIONS } from './booktext.js';
 import { formatSid } from './shortid.js';
+import { guestPreset, encodePc, createSaver } from './bookprefs.js';
 
 const qs = new URLSearchParams(location.search);
 const EMBED = qs.get('embed') === '1';
@@ -37,7 +38,6 @@ try {
   PREF.hideLiving = raw.hideLiving === true;
   PREF.showCodes = raw.showCodes !== false; // on unless switched off
 } catch {}
-const savePref = (patch) => { PREF = { ...PREF, ...patch }; try { localStorage.setItem('bookPrefs', JSON.stringify(PREF)); } catch {} };
 const applyPrefs = () => {
   const d = document.documentElement.dataset; d.bkTheme = PREF.theme; d.bkFont = PREF.font; d.bkSize = PREF.size; d.bkOrient = PREF.orient; d.bkCodes = PREF.showCodes ? '1' : '0'; document.documentElement.lang = PREF.lang;
   // print uses the same paper: the @page size follows Khổ (the stylesheet has the landscape default)
@@ -48,6 +48,7 @@ applyPrefs();
 const scopeQs = () => {
   const p = new URLSearchParams({ family: FAM });
   if (Q.root) p.set('root', Q.root);
+  const pc = encodePc(guestPreset(FAM)); if (pc) p.set('pc', pc); // a guest's preset (this device); a signed-in account's is read on the server
   if (Q.dir !== 'down') p.set('dir', Q.dir);
   if (Q.gen) p.set('gen', String(Q.gen));
   if (!Q.spouses) p.set('spouses', '0');
@@ -311,23 +312,37 @@ function filterForm(rootName) {
     <fieldset class="fset"><legend>${T('status')}</legend>${radios('bst', STATUS(), Q.status)}</fieldset>
     `;
 }
-function settingsForm() {
-  const opt = (v, l, cur) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`;
-  const reg = REGION === 'nam' ? 'nam' : 'chuan';
-  return `<label>${T('colour')}<select id="pt">${opt('classic', T('themeClassic'), PREF.theme)}${opt('calm', T('themeCalm'), PREF.theme)}${opt('modern', T('themeModern'), PREF.theme)}</select></label>
-    <label>${T('font')}<select id="pf">${opt('serif', T('fontSerif'), PREF.font)}${opt('sans', T('fontSans'), PREF.font)}</select></label>
-    <label>${T('size')}<select id="ps">${opt('s', T('sizeS'), PREF.size)}${opt('m', T('sizeM'), PREF.size)}${opt('l', T('sizeL'), PREF.size)}</select></label>
-    <label>${T('layout')}<select id="pl">${opt('gen', T('layoutGen'), PREF.layout)}${opt('branch', T('layoutBranch'), PREF.layout)}${opt('summary', T('layoutSummary'), PREF.layout)}</select></label>
-    <label>${T('paper')}<select id="ppap">${opt('land', T('landscape'), PREF.orient)}${opt('port', T('portrait'), PREF.orient)}</select></label>
-    <label>${T('language')}<select id="plang">${opt('vi', T('langVi'), PREF.lang)}${opt('en', T('langEn'), PREF.lang)}</select></label>
-    <label>${T('terms')}<select id="preg">${opt('chuan', T('termsStd'), reg)}${opt('nam', T('termsSouth'), reg)}</select></label>
-    <label class="fp-switch"><input type="checkbox" id="phide" ${PREF.hideLiving ? 'checked' : ''}> ${T('hideLiving')}</label>
-    <label class="fp-switch"><input type="checkbox" id="psid" ${PREF.showCodes ? 'checked' : ''}> ${T('showCodes')}</label>`;
+// Quick filter (Lọc nhanh): four Carbon-style tags that write the viewer's preset (the same one as Tùy chỉnh sách). The
+// book reloads after each saved change so the pages match. CFG is the config the book uses (family default + preset).
+let CFG = {}; let SIGNED = false; let saver = null;
+const sectionOn = (id) => (typeof CFG.sections?.[id]?.on === 'boolean' ? CFG.sections[id].on : true);
+const QF = [
+  ['gen', 'Đời 1–3', () => CFG.filters?.gen === 3, (on) => ({ filters: { ...(CFG.filters || {}), gen: on ? 3 : 0 } })],
+  ['dead', 'Chỉ người đã mất', () => CFG.filters?.status === 'dead', (on) => ({ filters: { ...(CFG.filters || {}), status: on ? 'dead' : 'all' } })],
+  ['chart', 'Biểu đồ', () => sectionOn('chart'), (on) => ({ sections: { ...(CFG.sections || {}), chart: { ...(CFG.sections?.chart || {}), on } } })],
+  ['verify', 'Cần bổ sung', () => sectionOn('verify'), (on) => ({ sections: { ...(CFG.sections || {}), verify: { ...(CFG.sections?.verify || {}), on } } })],
+]; // no 'Bản đồ' tag: the map section (#245) is switched on the Tùy chỉnh page
+function quickFilterHtml() {
+  return `<div class="qf" role="group" aria-label="Lọc nhanh">${QF.map(([k, l, on]) => tag(esc(l), { kind: 'chip', sm: true, on: on(), attrs: `data-qf="${k}"` })).join('')}`
+    + `<span class="qf-st sub" id="qfst" role="status" aria-live="polite"></span></div>`;
+}
+function bindQuickFilter() {
+  const st = document.getElementById('qfst');
+  if (st && sessionStorage.getItem('gp-book-flash')) { st.textContent = 'Đã lưu'; try { sessionStorage.removeItem('gp-book-flash'); } catch {} }
+  document.querySelectorAll('[data-qf]').forEach((b) => {
+    b.onclick = () => {
+      const row = QF.find(([k]) => k === b.dataset.qf); if (!row || !saver) return;
+      const on = !row[2](); // the tag's state before the click
+      const next = { ...CFG, ...row[3](on) }; CFG = next;
+      b.setAttribute('aria-pressed', String(on));
+      saver.set(next);
+    };
+  });
 }
 function renderBar() {
   const tbar = document.getElementById('tbar');
   if (!tbar) return; // embedded: no toolbar
-  const share = `<button type="button" class="fbtn" id="bset" aria-label="${T('settings')}" title="${T('settings')}">${cic('gear', 20)}</button><button type="button" class="fbtn" id="bshare" aria-label="${T('share')}" title="${T('share')}">${cic('share', 20)}</button>`;
+  const share = `<a class="fbtn" id="bset" href="/#/t/${encodeURIComponent(FAM)}/sach/tuy-chinh" target="_top" aria-label="Tùy chỉnh sách" title="Tùy chỉnh sách">${cic('gear', 20)}</a><button type="button" class="fbtn" id="bshare" aria-label="${T('share')}" title="${T('share')}">${cic('share', 20)}</button>`;
   const active = [Q.root, Q.dir !== 'down', Q.gen, !Q.spouses, Q.daughters === 'name', Q.status !== 'all'].filter(Boolean).length;
   const filtered = active > 0;
   const rootName = Q.root ? (P(Q.root)?.name || '') : '';
@@ -341,12 +356,13 @@ function renderBar() {
   tbar.innerHTML = toolbar({ id: 'bq', ph: T('search'), active, extra: share })
     + '<div class="bhits" id="bhits" hidden></div>'
     + ltags(tags)
+    + quickFilterHtml()
     + `<p class="sub lcount">${filtered ? `${plan.totals.scopePeople} / ${plan.totals.people}` : plan.totals.people} ${T('people')}</p>`
     + fpanel(filterForm(rootName), `<button type="button" class="btn" id="bapply">${T('apply')}</button>`)
     // share sheet comes after the filter sheet: ui.js opens the first dialog.fpanel for the Filters button
     + `<dialog class="fpanel" id="shdlg" aria-labelledby="sh-h"><div class="fp-hd"><h2 id="sh-h">${T('share')}</h2><button type="button" class="csw-x" data-fpx aria-label="${T('close')}">${cic('close', 20)}</button></div><div class="fp-body">`
     + `<button type="button" class="bact" id="bcopy">${T('copy')}</button><button type="button" class="bact" id="bperm">${T('copyPermanent')}</button><span class="sub">${T('permanentSub')}</span><button type="button" class="bact" id="bprint">${T('print')}</button><button type="button" class="bact" id="bembed">${T('embed')}</button><code id="embedcode" hidden></code></div></dialog>`
-    + `<dialog class="fpanel" id="setdlg" aria-labelledby="set-h"><div class="fp-hd"><h2 id="set-h">${T('settingsTitle')}</h2><button type="button" class="csw-x" data-fpx aria-label="${T('close')}">${cic('close', 20)}</button></div><div class="fp-body" id="setbody">${settingsForm()}</div></dialog>`;
+
   const PARAM = { root: ['root', 'chi'], dir: ['dir'], gen: ['gen'], spouses: ['spouses'], daughters: ['daughters'], status: ['status'] };
   setUntag((k) => {
     if (k === '*') return go({ root: '', chi: '', dir: '', gen: '', spouses: '', daughters: '', status: '' });
@@ -367,6 +383,7 @@ function renderBar() {
       status: pick('bst') === 'all' ? '' : pick('bst'),
     });
   };
+  bindQuickFilter();
   const bq = document.getElementById('bq'); const box = document.getElementById('bhits');
   let t = 0;
   bq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(hits, 150); });
@@ -421,16 +438,6 @@ function renderBar() {
     } catch { e.target.textContent = T('copy'); }
   };
   // Settings: colour, font and size apply at once; the layout and hide-living change the page, so the page reloads
-  document.getElementById('bset').onclick = () => document.getElementById('setdlg').showModal();
-  document.getElementById('pt').onchange = (e) => { savePref({ theme: e.target.value }); applyPrefs(); };
-  document.getElementById('pf').onchange = (e) => { savePref({ font: e.target.value }); applyPrefs(); };
-  document.getElementById('ps').onchange = (e) => { savePref({ size: e.target.value }); applyPrefs(); };
-  document.getElementById('pl').onchange = (e) => { savePref({ layout: e.target.value }); go({}); };
-  document.getElementById('ppap').onchange = (e) => { savePref({ orient: e.target.value }); go({}); };
-  document.getElementById('plang').onchange = (e) => { savePref({ lang: e.target.value }); go({}); };
-  document.getElementById('preg').onchange = (e) => { setKinRegion(e.target.value === 'nam' ? 'nam' : 'chuan'); go({}); };
-  document.getElementById('phide').onchange = (e) => { savePref({ hideLiving: e.target.checked }); go({}); };
-  document.getElementById('psid').onchange = (e) => { savePref({ showCodes: e.target.checked }); applyPrefs(); };
   document.getElementById('bprint').onclick = async () => { sh.close(); await prepareAll(); window.print(); };
   document.getElementById('bembed').onclick = () => {
     const u = new URL('/book', location.origin);
@@ -484,6 +491,11 @@ async function start() {
   } catch {
     return (host.innerHTML = '<p class="loading">Chưa tải được sách. Kiểm tra mạng rồi tải lại trang.</p>');
   }
+  CFG = out.book?.config || {}; SIGNED = !!out.book?.signed;
+  saver = createSaver(FAM, SIGNED, (state) => {
+    const el = document.getElementById('qfst'); if (el) el.textContent = state === 'saving' ? 'Đang lưu…' : state === 'saved' ? 'Đã lưu' : state === 'error' ? 'Chưa lưu được' : '';
+    if (state === 'saved') { try { sessionStorage.setItem('gp-book-flash', '1'); } catch {} location.reload(); }
+  });
   plan = out.plan; EMBLEM = !!out.emblem; FAM_NAME = out.name || ''; FAM_HAN = out.han || ''; PREG = plan.preg || {};
   if (!plan.pages.length) return (host.innerHTML = '<p class="loading">Chưa có dữ liệu để in sách.</p>');
   buildShells(); fit(); setup(); gotoAnchor();

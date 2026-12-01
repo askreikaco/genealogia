@@ -611,13 +611,15 @@ app.get('/api/book/outline', H(async (req, res) => {
   // scope params: root (or legacy chi), dir down|up|both, gen N (0 = all), spouses 0|1, daughters full|name, status all|living|dead
   const pid = (k) => (typeof req.query[k] === 'string' && isPersonId(req.query[k]) ? req.query[k] : '');
   const q = req.query;
+  // the quick filters of the viewer's preset apply when the address does not name them
+  const pf = (await presetOf(req, f.id, q.pc) || {}).filters || {};
   const opts = {
     root: pid('root') || pid('chi'),
     dir: ['up', 'both'].includes(q.dir) ? q.dir : 'down',
-    maxGen: Math.max(0, parseInt(q.gen, 10) || 0),
+    maxGen: Math.max(0, parseInt(q.gen ?? pf.gen, 10) || 0),
     spouses: q.spouses !== '0',
     daughters: q.daughters === 'name' ? 'name' : 'full',
-    status: ['living', 'dead'].includes(q.status) ? q.status : 'all',
+    status: ['living', 'dead'].includes(q.status) ? q.status : (['living', 'dead'].includes(pf.status) ? pf.status : 'all'),
     layout: ['gen', 'summary'].includes(q.layout) ? q.layout : 'branch',
     orient: q.orient === 'port' ? 'port' : 'land',
     fan: q.fan !== '0',
@@ -641,7 +643,9 @@ app.get('/api/book/outline', H(async (req, res) => {
   const blib = await bookPlanLib();
   const stored = (await pool.query('select book_config from families where id = $1', [view.famId])).rows[0]?.book_config || {};
   const parsedCfg = BX.parseBookConfig(stored, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
-  const bcfg = parsedCfg.value || {}; const bookNewer = (parsedCfg.warnings || []).includes('newer_version');
+  const bookNewer = (parsedCfg.warnings || []).includes('newer_version');
+  const preset = await presetOf(req, view.famId, q.pc, blib);
+  const bcfg = BX.effectiveConfig(parsedCfg.value || {}, preset); // family default, then the viewer's preset on top
   const evIds = new Set(allRows.filter((r) => !r.deleted && r.data).map((r) => r.id));
   const { rows: srcRows } = await pool.query('select id, title, author, year, url from sources where family_id = $1 and deleted_at is null', [view.famId]);
   const { rows: evRows } = await pool.query('select person_id, sources from events where family_id = $1 and jsonb_array_length(sources) > 0', [view.famId]);
@@ -672,7 +676,7 @@ app.get('/api/book/outline', H(async (req, res) => {
   }
   const emblem = (await emblemFlags(f.id)).has(f.id);
   res.set('Cache-Control', 'no-store');
-  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem, book: { config: bcfg, newer_version: bookNewer, sections: blib.SECTIONS.map((x) => ({ id: x.id, title: x.title, defaultOn: x.defaultOn, order: x.order })) } });
+  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem, book: { config: bcfg, signed: !!readSession(req)?.aid, newer_version: bookNewer, sections: blib.SECTIONS.map((x) => ({ id: x.id, title: x.title, group: x.group, defaultOn: x.defaultOn, order: x.order })) } });
 }));
 // Tùy chỉnh sách: the family's book settings (owner, admin or editor). Validated against the section registry (book-extras.js).
 app.patch('/api/families/:ref/book-config', sameSite, H(async (req, res) => {
@@ -688,6 +692,49 @@ app.patch('/api/families/:ref/book-config', sameSite, H(async (req, res) => {
   await pool.query('update families set book_config = $2::jsonb where id = $1', [f.id, JSON.stringify(next)]);
   bookCache.clear();
   res.json({ ok: true, config: next, warnings: r.warnings });
+}));
+// The viewer's own book preset (Tùy chỉnh sách): a signed-in account reads its row; a guest's rides on ?pc= (localStorage on
+// the device). null when there is none. Validated like the family default (parseBookConfig).
+async function presetOf(req, famId, pc, blib) {
+  const aid = readSession(req)?.aid;
+  const ids = (blib || await bookPlanLib()).SECTIONS.map((x) => x.id);
+  if (!aid) return BX.presetFromParam(pc, ids, (blib || await bookPlanLib()).SECTION_ALIASES);
+  const { rows } = await pool.query('select config from book_presets where account_id = $1 and family_id = $2', [aid, famId]);
+  return rows[0] ? (BX.parseBookConfig(rows[0].config, ids, (blib || await bookPlanLib()).SECTION_ALIASES).value || null) : null;
+}
+// Tùy chỉnh sách: the page's data. The family default, the viewer's preset and the config the book uses (effective).
+app.get('/api/families/:ref/book/preset', H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await who(req, f.id);
+  if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
+  const blib = await bookPlanLib();
+  const famCfg = BX.parseBookConfig((await pool.query('select book_config from families where id = $1', [f.id])).rows[0]?.book_config || {}, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES).value || {};
+  const preset = await presetOf(req, f.id, req.query.pc, blib);
+  res.set('Cache-Control', 'no-store');
+  res.json({ family: f.id, slug: f.slug || '', signed: !!readSession(req)?.aid, canDefault: ROLE_RANK[w.role] >= ROLE_RANK.editor, preset, family_default: famCfg, effective: BX.effectiveConfig(famCfg, preset) });
+}));
+// Tùy chỉnh sách: the viewer's own preset, autosaved. Signed-in accounts only (a guest's is kept on the device). Same schema and
+// the 32 KB cap as every book config (parseBookConfig). {} resets the preset to the family default.
+app.put('/api/families/:ref/book/preset', sameSite, H(async (req, res) => {
+  const f = await findFamily(req.params.ref);
+  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+  const w = await who(req, f.id);
+  if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
+  const aid = readSession(req)?.aid;
+  if (!aid) throw new HttpError(401, 'Đăng nhập để lưu tùy chỉnh trên máy chủ.');
+  const blib = await bookPlanLib();
+  const r = BX.parseBookConfig(req.body, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
+  if (r.error) throw new HttpError(400, r.error);
+  const { rows } = await pool.query('insert into book_presets (account_id, family_id, config, updated_at) values ($1, $2, $3::jsonb, now()) on conflict (account_id, family_id) do update set config = excluded.config, updated_at = now() returning updated_at', [aid, f.id, JSON.stringify(r.value)]);
+  res.json({ ok: true, preset: r.value, warnings: r.warnings, updated_at: rows[0].updated_at });
+}));
+// Tùy chỉnh sách: validate a book config file without saving it (import). The same parser as the PUT and the family default.
+app.post('/api/book/config/check', sameSite, H(async (req, res) => {
+  const blib = await bookPlanLib();
+  const r = BX.parseBookConfig(req.body, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
+  if (r.error) throw new HttpError(400, r.error);
+  res.json({ config: r.value, warnings: r.warnings });
 }));
 // Hiện liên hệ trong sách gia phả: the member's own opt-in for this family (default off). Only a signed-in member.
 app.get('/api/families/:ref/book-contact', H(async (req, res) => {
