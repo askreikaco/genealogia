@@ -1,9 +1,9 @@
 {
   "repo": "askreikaco/reika-ds",
-  "version": "0.3.2",
+  "version": "1.0.2",
   "tarballs": {
-    "reika-ds-tokens-0.3.2.tgz": "9a94e662ba8e68a784afaa5e98ec7fc3bbd76c199b425b1a8e678af76c44dff6",
-    "reika-ds-styles-0.3.2.tgz": "1fa3069aa8a6f1c42aa403b83367f8757ae58b99610c5003124bf39ce0aa3555",
-    "reika-ds-web-0.3.2.tgz": "963e371e4840f06716f7b1dbf058f179cb758481e512c8ae0342fd33d820a286"
+    "reika-ds-tokens-1.0.2.tgz": "f7c1be0365b5f2aa233c653ec330ddd61b5977ab2c4e1513237f4e6e1cc17bdf",
+    "reika-ds-styles-1.0.2.tgz": "f0076e212622b2b08b348e5db5608682bd5add9de5fbc997f8a1810914fb2e26",
+    "reika-ds-web-1.0.2.tgz": "9975efdb73751f5b11c2f12a472ff05a57cda4d0578ba4f90f7870fb2c330d82"
   }
 }

@@ -33,6 +33,16 @@ test('a changed or extra vendored file fails the check', async () => {
   }
 });
 
+test('sync-ds MEMBERS vendors exactly the files in the tree, and every module index.js re-exports', async () => {
+  const { MEMBERS } = await lib();
+  const dests = Object.values(MEMBERS).flatMap((m) => Object.values(m)).sort();
+  const vendored = fs.readdirSync(VENDOR, { recursive: true }).filter((f) => fs.statSync(path.join(VENDOR, f)).isFile())
+    .map((f) => f.split(path.sep).join('/')).filter((f) => !['VERSION', 'NOTICE', 'SHA256SUMS'].includes(f)).sort();
+  assert.deepStrictEqual(dests, vendored, 'MEMBERS and the vendored tree disagree');
+  const index = fs.readFileSync(path.join(VENDOR, 'js', 'index.js'), 'utf8');
+  for (const m of index.matchAll(/from '\.\/([a-z-]+\.js)'/g)) assert.ok(vendored.includes('js/' + m[1]), `index.js imports ${m[1]} but it is not vendored`);
+});
+
 test('the pin names one version and three tarballs with sha256 values', async () => {
   const { PIN } = await lib();
   assert.match(PIN.version, /^\d+\.\d+\.\d+$/);

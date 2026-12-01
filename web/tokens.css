@@ -1,5 +1,5 @@
 /* Tokens: the only place for colour, space, size, radius, z-index and motion values.
-   REIKA DS 0.2.0 (--rk-* and --cds-*, Carbon g10 / g100) and its IBM Plex faces come from web/vendor/reika-ds/ (sync: scripts/sync-ds.mjs).
+   REIKA DS 1.0.2 (--rk-*and --cds-*, Carbon g10 / g100) and its IBM Plex faces come from web/vendor/reika-ds/ (sync: scripts/sync-ds.mjs).
    Colours here are light-dark(light, dark) or aliases of --cds-*: the page's color-scheme (system, or data-theme on <html>) picks one. */
 @import url("vendor/reika-ds/tokens.css");
 @import url("vendor/reika-ds/fonts/fonts.css");

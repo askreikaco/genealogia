@@ -48,7 +48,7 @@ export const addBtn = (attrs, label) => `<button type="button" class="fbtn" ${at
 // kind 'family': a crest (lead html) + the short family name (.tag-n). attrs: extra attributes on the element.
 export const tag = (label, { kind = 'tag', tone = '', sm = false, on = false, href = '', attrs = '', lead = '', x = false } = {}) => {
   if (kind === 'chip') { // REIKA DS Toolbar quick filter: a Carbon tag (md, 24 px), gray when off, blue when on, no icon
-    const cls = `tag chip${sm ? ' sm' : ''} ${on ? 'blue on' : 'gray'}`;
+    const cls = `tag chip ${on ? 'blue on' : 'gray'}`;
     return href
       ? `<a class="${cls}" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`
       : `<button type="button" class="${cls}" aria-pressed="${on}" ${attrs}>${label}</button>`;
