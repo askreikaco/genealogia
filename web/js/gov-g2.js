@@ -55,11 +55,6 @@ export async function repLineInto(box, fam) {
   } catch { box.innerHTML = ''; }
 }
 
-// ---- managers' suggestion on the members page (a suggestion only; the manager decides)
-export const editorSuggestRow = (m) => (m.editor_suggest ? `<p class="sub g2-sug">${esc(fmt(V.sug_editor, { name: m.name || m.email }))} · `
-  + `<button type="button" class="btn ter sm" data-g2-promote="${esc(m.id)}" data-fam="${esc(m.fam)}">${esc(V.sug_editor_btn)}</button>`
-  + ` <span class="sub">${esc(V.sug_editor_note)}</span></p>` : '');
-
 // ---- thresholds (owners and admins): the editor suggestion and the curator proposal thresholds
 export async function thresholdsInto(box, fam) {
   if (!box || !fam) return;

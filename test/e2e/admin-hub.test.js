@@ -128,3 +128,37 @@ test('signed out: no hub row on Thêm', { skip }, async () => {
     await s.ctx.close();
   } finally { await browser.close(); }
 });
+
+test('Thành viên: a join request is one dense row (Từ chối, Duyệt); Duyệt opens the role sheet; links are one row; no thresholds here', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const s = await open(browser, { role: 'owner', path: '#members' });
+    const approved = [];
+    await s.page.route('**/api/members**', (route) => {
+      const req = route.request();
+      if (/\/approve/.test(req.url())) { approved.push(req.postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+        { id: 4, email: 'join@example.test', name: 'Lê Văn Xin', role: 'guest', status: 'pending', created_at: new Date().toISOString() }], counts: { pending: 1 }, me: 'owner', family: 'duong' }) });
+    });
+    await s.page.reload(); await waitHub(s.page);
+    await s.page.waitForSelector('.mreq', { timeout: 15000 });
+    assert.deepStrictEqual(await groupTitles(s.page), ['Chờ duyệt · 1', 'Thành viên · 0'], 'section headings with counts');
+    const req = s.page.locator('.mreq');
+    assert.equal(await req.count(), 1, 'one row per request');
+    assert.deepStrictEqual((await req.locator('[data-mact]').allTextContents()).map((t) => t.trim()), ['Từ chối', 'Duyệt']);
+    assert.match(await req.locator('[data-mact="reject"]').getAttribute('class'), /\bgh\b/, 'Từ chối is a ghost button');
+    assert.doesNotMatch(await req.locator('[data-mact="approve"]').getAttribute('class'), /\bgh\b|\bter\b/, 'Duyệt stays primary');
+    assert.match(await req.locator('.calm-s').textContent(), /join@example\.test · gửi .+ · Chưa có trong gia phả/, 'one subtitle line');
+    await req.locator('[data-mact="approve"]').click();
+    await s.page.waitForSelector('dialog[open] select[name="mrl-4"]', { timeout: 8000 });
+    assert.match(await s.page.textContent('dialog[open]'), /Vai trò khi duyệt/, 'Duyệt opens the role sheet');
+    assert.equal(approved.length, 0, 'nothing is sent before the sheet is confirmed');
+    await s.page.locator('dialog[open] button.btn:not(.gh)').click();
+    await s.page.waitForTimeout(400);
+    assert.deepStrictEqual(approved.map((b) => b.role), ['member'], 'the sheet sends the chosen role');
+    const links = await s.page.textContent('#minvrow');
+    assert.match(links, /Liên kết mời/); assert.match(links, /Mỗi người một liên kết riêng/);
+    assert.equal(await s.page.locator('#invbox, #mthr, #g2thr').count(), 0, 'no list box and no thresholds on the members tab');
+    await s.ctx.close();
+  } finally { await browser.close(); }
+});

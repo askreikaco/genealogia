@@ -104,9 +104,15 @@ test('admin: the list shows the link with its status; Thu hồi asks first, then
       return req.url().includes('/api/invites?') && req.method() === 'GET' ? json(route, { items, family: 'duong' }) : route.fallback();
     });
     await s.page.reload();
+    // the members tab shows one row with the count; the list opens in a sheet
+    // the text is read in the step that sees the count (the row is painted again after the list loads)
+    const rowText = await (await s.page.waitForFunction(() => { const t = document.querySelector('#minvrow')?.textContent || ''; return /Liên kết mời · 1/.test(t) ? t : false; }, null, { timeout: 15000 })).jsonValue();
+    assert.equal(await s.page.locator('#invbox').count(), 0, 'no list box on the members tab');
+    assert.match(rowText, /Liên kết mời · 1/); assert.match(rowText, /Mỗi người một liên kết riêng/);
+    await s.page.click('#minvrow');
     await s.page.waitForSelector('[data-inv-revoke="1"]', { timeout: 15000 });
-    // the box can repaint after the button appears: wait for its exact final text and read it in the same step
-    const row = await (await s.page.waitForFunction(() => { const t = document.querySelector('#invbox')?.textContent || ''; return t.includes('Liên kết mời · Họ Dương') && t.includes('Đã dùng 0/1') ? t : false; }, null, { timeout: 15000 })).jsonValue();
+    // the sheet can repaint after the button appears: wait for its exact final text and read it in the same step
+    const row = await (await s.page.waitForFunction(() => { const t = document.querySelector('dialog[open] #invsheet')?.textContent || ''; return t.includes('Liên kết mời · Họ Dương') && t.includes('Đã dùng 0/1') ? t : false; }, null, { timeout: 15000 })).jsonValue();
     assert.match(row, /Liên kết mời · Họ Dương/);
     assert.match(row, /Chú Ba/); assert.match(row, /Đang dùng/); assert.match(row, /Đã dùng 0\/1/);
     assert.match(row, /Liên kết chỉ hiện một lần khi tạo/);
@@ -116,13 +122,13 @@ test('admin: the list shows the link with its status; Thu hồi asks first, then
     await s.page.setViewportSize({ width: 390, height: 844 });
     await s.page.click('[data-inv-revoke="1"]');
     await s.page.waitForSelector('dialog[open] button', { timeout: 8000 });
-    assert.match(await s.page.textContent('dialog[open]'), /Thu hồi liên kết “Chú Ba”/);
+    assert.match(await s.page.locator('dialog[open]').last().textContent(), /Thu hồi liên kết “Chú Ba”/); // the confirm opens over the list sheet
     assert.equal(revoked.length, 0, 'nothing is sent before the confirm');
     await shot(s.page, 'invite-revoke-confirm-390.png');
     await s.page.locator('dialog[open] button', { hasText: 'Thu hồi' }).last().click();
     await s.page.waitForSelector('[data-inv-revoke]', { state: 'detached', timeout: 8000 });
     assert.equal(revoked.length, 1);
-    assert.match(await s.page.textContent('#invbox'), /Đã thu hồi/);
+    assert.match(await s.page.textContent('dialog[open] #invsheet'), /Đã thu hồi/);
     assert.equal(await noOverflow(s.page), true);
     await s.ctx.close();
   } finally { await browser.close(); }

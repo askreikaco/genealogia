@@ -111,7 +111,7 @@ test('Người hiệu đính: the open vote shows its counts; a vote is sent; a 
   } finally { await browser.close(); }
 });
 
-test('Thành viên & quyền: the manager sees the suggestion to invite a member as Biên tập viên, and the thresholds', { skip }, async () => {
+test('Thành viên & quyền: the suggestion is a sub-line on the member row and an item in its ⋯ menu; the thresholds live in Cài đặt dòng họ', { skip }, async () => {
   const browser = await launch();
   try {
     const s = await open(browser, { role: 'admin', path: '#members' });
@@ -123,11 +123,31 @@ test('Thành viên & quyền: the manager sees the suggestion to invite a member
     await s.page.route('**/api/members/7/role**', (route) => { roleCalls.push(route.request().postDataJSON()); return json(route, { ok: true }); });
     await s.page.reload();
     await s.page.waitForSelector('.g2-sug', { timeout: 15000 });
-    assert.match(await s.page.textContent('.g2-sug'), /Gợi ý: mời Trần Văn Mười làm Biên tập viên/);
-    assert.equal(await s.page.locator('#g2thr input[name=editor_at]').inputValue(), '10');
-    await s.page.click('[data-g2-promote="7"]');
+    assert.equal(await s.page.textContent('.g2-sug'), 'Gợi ý: Biên tập viên', 'a sub-line on the member row');
+    assert.equal(await s.page.locator('.mrow .g2-sug').count(), 1, 'the sub-line is inside the member row');
+    assert.equal(await s.page.locator('#g2thr').count(), 0, 'no thresholds on the members tab');
+    assert.equal(await s.page.locator('.msec, [data-g2-promote]').count(), 0, 'no separate block or button for the suggestion');
+    assert.doesNotMatch(await s.page.textContent('main'), /Đây chỉ là gợi ý/, 'the separate note is gone');
+    await s.page.click('[data-mmenu="7"]');
+    await s.page.locator('text=Mời làm Biên tập viên').click();
     await s.page.waitForTimeout(500);
-    assert.deepEqual(roleCalls[0], { role: 'editor' }, 'a manager decides: the click sends the role');
+    assert.deepEqual(roleCalls[0], { role: 'editor' }, 'a manager decides: the menu item sends the role');
+    await s.ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('Cài đặt dòng họ › Thành viên: the thresholds are there, the value is kept', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const s = await open(browser, { role: 'admin', path: '#/duong/cai-dat-dong-ho?tab=thanh-vien' });
+    await s.page.route('**/api/gov/settings**', (route) => json(route, { editor_at: 10, curator_at: 50 }));
+    await s.page.reload(); // the thresholds are read on the tab's first paint: read them again with the mock in place
+    // location and value are read in the same step that sees them: the settings page can repaint after the form is drawn
+    const seen = await (await s.page.waitForFunction(() => {
+      const i = document.querySelector('#mthr #g2thr input[name=editor_at]');
+      return i && i.value === '10' ? { inPanel: !!document.querySelector('#fset-panel #mthr #g2thr'), value: i.value } : false;
+    }, null, { timeout: 15000 })).jsonValue();
+    assert.deepStrictEqual(seen, { inPanel: true, value: '10' }, 'the form sits in the Thành viên panel with the saved value');
     await s.ctx.close();
   } finally { await browser.close(); }
 });

@@ -197,15 +197,16 @@ test('combined members: pending and members of both families with chips; approve
   try {
     const st = fresh();
     const { ctx, page, errors } = await open(b, { st, width: 390, hash: '/tat-ca/members' });
-    await page.waitForFunction(() => document.querySelectorAll('.mem-list .mrow').length === 2 && document.querySelectorAll('.msec .pq').length === 2);
-    const pendChips = await page.locator('.msec .pq .tag-n').allTextContents();
+    await page.waitForFunction(() => document.querySelectorAll('.mem-list .mrow').length === 2 && document.querySelectorAll('.mreq').length === 2);
+    const pendChips = await page.locator('.mreq .tag-n').allTextContents();
     assert.deepStrictEqual(pendChips.sort(), ['Dương', 'Nguyễn']);
     assert.equal(await page.locator('.mem-list .mrow .tag-n').count(), 2);
     await shot(page, 'thanh-vien-tatca-390.png');
     // approve the Nguyễn join request: POST /api/members/2002/approve?family=dong-a
-    const nguyen = page.locator('.msec .pq', { has: page.locator('.tag-n', { hasText: 'Nguyễn' }) });
-    await nguyen.locator('[data-mact="approve"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.msec .pq').length === 1);
+    const nguyen = page.locator('.mreq', { has: page.locator('.tag-n', { hasText: 'Nguyễn' }) });
+    await nguyen.locator('[data-mact="approve"]').click(); // Duyệt opens the role sheet; its Duyệt sends the request
+    await page.locator('dialog[open] button.btn:not(.gh)').click();
+    await page.waitForFunction(() => document.querySelectorAll('.mreq').length === 1);
     const ap = st.calls.filter((c) => /approve$/.test(c.path));
     assert.deepStrictEqual(ap.map((c) => [c.path, c.family]), [['/api/members/2002/approve', 'dong-a']]);
     // the Dương family filter (sheet): only its rows; Dòng họ select is in the sheet

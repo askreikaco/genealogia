@@ -2021,14 +2021,11 @@ function members(host = main) {
     ${toolbar({ id: 'mq2', ph: 'Tìm theo tên hoặc email', val: mst.q, active: (mst.role ? 1 : 0) + (mst.fam ? 1 : 0), extra: `<button type="button" class="fbtn" id="minv" aria-label="Mời thành viên" title="Mời thành viên">${icon('invite')}</button>` })}
     ${fpanel(`${multiHere() ? `<label>Dòng họ${famSelect('mfamp2', mst.fam, famsHere())}</label>` : ''}<fieldset class="fset"><legend>Vai trò</legend>${[['', 'Tất cả'], ...ROLE_DESC.slice(0, n - 1)].map(([v, l]) => `<label class="radio"><input type="radio" name="mrole" value="${v}" ${mst.role === v ? 'checked' : ''}> ${ROLE_LBL[v] || l}</label>`).join('')}</fieldset>`)}
     ${mst.fam && multiHere() ? ltags([['fam', 'Dòng họ: ' + S.familyLabel(mst.fam)]]) : ''}
-    <div id="mbody"><p class="sub pad">Đang tải…</p></div>
-    <section id="invbox" class="stack"></section>
-    ${card(`${calmRow({ href: hf('vai-tro'), title: 'Vai trò và quyền', dense: true })}`)}
-    ${S.isAll() ? '' : '<div id="mthr"></div>'}`;
+    <div id="mbody" class="mbody"><p class="sub pad">Đang tải…</p></div>
+    <div class="mg-g">${calmRow({ attrs: 'id="minvrow"', title: 'Liên kết mời', badge: ' · <span id="invn"></span>', subtitle: 'Mỗi người một liên kết riêng', dense: true })}${calmRow({ href: hf('vai-tro'), title: 'Vai trò và quyền', dense: true })}</div>`;
   setUntag((k) => { if (k === '*' || k === 'role') mst.role = ''; if (k === '*' || k === 'fam') mst.fam = ''; render(); });
   if (membersData) paintMembers();
   loadMembers();
-  if (!S.isAll()) GG2.thresholdsInto($('#mthr'), S.curFamily()); // G2: the thresholds (owners and admins)
 }
 // Members and join requests of every family on screen (one family, or every admin family in "Tất cả"); rows keep their family.
 async function loadMembers() {
@@ -2039,21 +2036,25 @@ async function loadMembers() {
   }
   catch (e) { if ($('#mbody')) $('#mbody').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
+const canMenuOf = (m) => m.role !== 'owner' && (S.roleIn(m.fam) === 'owner' || !isTopRole(m.role));
+// A join request: one dense row; Duyệt opens the role sheet, Từ chối asks first (as before).
+const reqRow = (m) => `<div class="calm-row mreq"><div class="calm dense"><span class="calm-t"><b class="calm-n">${esc(m.name || m.email)}${chipOf(m.fam)}</b>`
+  + `<span class="calm-s">${esc(m.email)} · gửi ${sinceDate(m.created_at)} · ${claimText(m)}${m.join_note ? ' · Lời nhắn: ' + esc(m.join_note) : ''}</span></span></div>`
+  + `<div class="mreq-acts"><button class="btn gh sm" type="button" data-mact="reject" data-id="${m.id}" data-fam="${esc(m.fam)}">Từ chối</button>`
+  + `<button class="btn sm" type="button" data-mact="approve" data-id="${m.id}" data-fam="${esc(m.fam)}">Duyệt</button></div></div>`;
+// A member: name, email, role tag and the ⋯ menu. A managers' suggestion shows as a sub-line; its action is in the menu.
+const memRow = (m) => `<div class="calm-row mrow"><div class="calm dense"><span class="calm-t"><b class="calm-n">${esc(m.name || m.email)}${chipOf(m.fam)}</b>`
+  + `<span class="calm-s">${esc(m.email)}${m.person_name ? ' · đã gắn với ' + esc(m.person_name) : ''}</span>`
+  + `${m.editor_suggest ? `<span class="sub g2-sug">${esc(GOVV.sug_editor_tag)}</span>` : ''}</span>${roleTag(m.role)}</div>`
+  + `${canMenuOf(m) || m.editor_suggest ? calmAct({ icon: cic('more', 20), label: `Tùy chọn cho ${m.name || m.email}`, attrs: `data-mmenu="${m.id}" aria-haspopup="menu"` }) : ''}</div>`;
 function paintMembers() {
   const box = $('#mbody'); if (!box || !membersData) return;
   const q = fold(mst.q).trim();
   const keep = (m) => (!mst.role || m.role === mst.role) && (!mst.fam || m.fam === mst.fam) && (!q || fold(`${m.name || ''} ${m.first_name || ''} ${m.last_name || ''} ${m.email}`).includes(q));
   const pend = membersData.items.filter((m) => m.status === 'pending' && keep(m));
   const act = membersData.items.filter((m) => m.status === 'active' && keep(m));
-  const canMenu = (m) => m.role !== 'owner' && (S.roleIn(m.fam) === 'owner' || !isTopRole(m.role));
-  box.innerHTML = `${pend.length ? section(`Chờ duyệt (${pend.length})`, `
-    ${pend.map((m) => `${card(`${chipOf(m.fam)}<div class="pq-h"><div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)} · gửi ${sinceDate(m.created_at)}</span></div></div>
-      <p class="claim">${claimText(m)}</p>
-      ${m.join_note ? `<p class="sub">Lời nhắn: ${esc(m.join_note)}</p>` : ''}
-      <label class="fld">Vai trò khi duyệt ${roleSelect('mrl-' + m.id, 'member', m.fam)}</label>
-      <div class="row end"><button class="btn ter sm" type="button" data-mact="reject" data-id="${m.id}" data-fam="${esc(m.fam)}">Từ chối</button><button class="btn sm" type="button" data-mact="approve" data-id="${m.id}" data-fam="${esc(m.fam)}">Duyệt</button></div>`, { tag: 'article', cls: 'hl pq' })}`).join('')}`, { variant: 'members', id: 'h-pend' }) : ''}
-    ${section(`Thành viên (${act.length})`, `${card(`${act.map((m) => `<div class="li mrow">${chipOf(m.fam)}<div class="grow"><span class="mname">${esc(m.name || m.email)}</span><span class="sub">${esc(m.email)}${m.person_name ? ' · đã gắn với ' + esc(m.person_name) : ''}</span></div>${roleTag(m.role)}
-      ${canMenu(m) ? `${iconButton({ icon: 'more', label: `Tùy chọn cho ${m.name || m.email}`, attrs: `data-mmenu="${m.id}"` })}` : ''}</div>${GG2.editorSuggestRow({ ...m, fam: m.fam })}`).join('') || emptyState('Không có thành viên nào khớp.')}`, { cls: 'mem-list' })}`, { variant: 'members', id: 'h-mem' })}`;
+  box.innerHTML = `${pend.length ? section(`Chờ duyệt · ${pend.length}`, `<div class="mg-g mreq-list">${pend.map(reqRow).join('')}</div>`) : ''}
+    ${section(`Thành viên · ${act.length}`, act.length ? `<div class="mg-g mem-list">${act.map(memRow).join('')}</div>` : emptyState('Không có thành viên nào khớp.'))}`;
 }
 const isTopRole = (r) => r === 'owner' || r === 'admin';
 function memberById(id) { return membersData?.items.find((m) => String(m.id) === String(id)); }
@@ -2067,11 +2068,30 @@ function inviteLinkDialog() {
   const fams = famsHere().map((f) => ({ id: f, name: S.familyName(f) }));
   if (fams.length) INV.createInviteSheet({ fams, def: mst.fam || fams[0].id, onDone: loadInviteBox });
 }
-// The list follows the family filter when one is picked; otherwise every family the admin manages, grouped by family.
+// The row's count: active links of the family the page shows (or every family the admin manages).
 function loadInviteBox() {
-  const box = $('#invbox'); if (!box || !canAdminHere()) return;
+  if (!$('#invn') || !canAdminHere()) return;
   const ids = mst.fam ? [mst.fam] : famsHere();
-  if (ids.length) INV.loadInvites(box, ids.map((f) => ({ id: f, name: S.familyName(f) })));
+  Promise.all(ids.map((f) => S.listInvites(f).then((j) => (j.items || []).filter((x) => x.status === 'active').length).catch(() => 0)))
+    .then((ns) => { const el = $('#invn'); if (el) el.textContent = String(ns.reduce((a, b) => a + b, 0)); });
+}
+// The links themselves: one sheet, grouped by family (the same list as before, Thu hồi inside).
+function invitesSheet() {
+  const fams = mst.fam ? [mst.fam] : famsHere();
+  const d = dialog(`<h2>Liên kết mời</h2><div id="invsheet"></div><div class="row end"><button type="button" class="btn gh" data-cancel>Đóng</button></div>`, async () => {});
+  if (fams.length) INV.loadInvites(d.querySelector('#invsheet'), fams.map((f) => ({ id: f, name: S.familyName(f) })));
+}
+// Duyệt: the role sheet (the role is chosen here, then the request is approved).
+function approveSheet(m) {
+  dialog(`<h2>Duyệt yêu cầu</h2><p class="sub">${esc(m.name || m.email)} · ${esc(m.email)}</p>
+    <label class="fld">Vai trò khi duyệt ${roleSelect('mrl-' + m.id, 'member', m.fam)}</label>
+    <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn">Duyệt</button></div>`,
+    async (f) => { await S.approveMember(m.id, { role: f.get('mrl-' + m.id) }, m.fam); loadMembers(); });
+}
+// The managers' suggestion (⋯ item): make the member an editor.
+async function promoteEditor(m) {
+  try { await S.setMemberRole(m.id, 'editor', m.fam); toast('Đã đổi vai trò.'); await loadMembers(); }
+  catch (err) { alert(err.message); }
 }
 function inviteDialog() {
   const fams = famsHere(); const def = mst.fam || fams[0];
@@ -2092,16 +2112,19 @@ document.addEventListener('change', (e) => {
 });
 main.addEventListener('click', async (e) => {
   if (e.target.closest('#minv')) return popMenu(e.target.closest('#minv'), [['Mời qua email', () => inviteDialog()], ['Tạo liên kết mời', () => inviteLinkDialog()]], '', { title: 'Mời thành viên' });
+  if (e.target.closest('#minvrow')) return invitesSheet();
   const mm = e.target.closest('[data-mmenu]');
-  if (mm) { const m = memberById(mm.dataset.mmenu); if (m) popMenu(mm, [['Đổi vai trò', () => roleDialog(m)], dangerItem('Gỡ khỏi họ', () => confirmDanger({ title: `Gỡ ${m.name || m.email} khỏi họ?`, lose: 'Người này không còn đăng nhập được với quyền thành viên.', restore: 'Có thể mời lại sau.', confirm: 'Gỡ khỏi họ', onConfirm: async () => { await S.removeMember(m.id, m.fam); loadMembers(); } }))]); return; }
-  const pro = e.target.closest('[data-g2-promote]'); // G2: a manager invites the member as Biên tập viên (the suggestion's button)
-  if (pro) { pro.disabled = true; try { await S.setMemberRole(pro.dataset.g2Promote, 'editor', pro.dataset.fam); toast('Đã đổi vai trò.'); await loadMembers(); } catch (err) { alert(err.message); pro.disabled = false; } return; }
+  if (mm) {
+    const m = memberById(mm.dataset.mmenu); if (!m) return;
+    const items = [];
+    if (m.editor_suggest) items.push([GOVV.sug_editor_item, () => promoteEditor(m)]);
+    if (canMenuOf(m)) items.push(['Đổi vai trò', () => roleDialog(m)], dangerItem('Gỡ khỏi họ', () => confirmDanger({ title: `Gỡ ${m.name || m.email} khỏi họ?`, lose: 'Người này không còn đăng nhập được với quyền thành viên.', restore: 'Có thể mời lại sau.', confirm: 'Gỡ khỏi họ', onConfirm: async () => { await S.removeMember(m.id, m.fam); loadMembers(); } })));
+    popMenu(mm, items); return;
+  }
   const b = e.target.closest('[data-mact]'); if (!b) return;
   const id = b.dataset.id; const fam = b.dataset.fam;
   if (b.dataset.mact === 'reject') return confirmDialog('Từ chối yêu cầu?', 'Người này có thể gửi yêu cầu lại sau.', 'Từ chối', async () => { await S.rejectMember(id, fam); loadMembers(); });
-  b.disabled = true;
-  try { await S.approveMember(id, { role: $('#mrl-' + id)?.value || 'member' }, fam); await loadMembers(); }
-  catch (err) { alert(err.message); b.disabled = false; }
+  const m = memberById(id); if (m) approveSheet(m);
 });
 
 // ---------- join the family (signed-in Google user, not yet a member) ----------
@@ -4009,6 +4032,7 @@ function famSettings() {
     'thanh-vien': `${admin
       ? section('Thành viên', `<div id="fset-mem">${memCounts.get(f.id) || '<p class="sub">Đang đếm…</p>'}</div>${calmRow({ href: S.famHash(f.id, 'members'), title: 'Thành viên & quản trị', dense: true })}`, { variant: 'card' })
       : section('Thành viên', '<p class="sub">Chỉ Chủ họ và Người quản lý xem được danh sách thành viên.</p>', { variant: 'card' })}
+    ${admin ? '<div id="mthr"></div>' : ''}
     ${NW.postersCard(S.isOwner())}
     ${section('Theo dõi', `
       ${own ? '<p class="sub">Chủ họ cần giao quyền Chủ họ cho người khác trước khi rời dòng họ.</p>'
@@ -4027,7 +4051,7 @@ function famSettings() {
   main.innerHTML = `<h1>Cài đặt dòng họ</h1>
     <nav class="ptabs" role="tablist" aria-label="Cài đặt dòng họ">${FSET_TABS.map(([k, l]) => `<a class="ptab${k === tab ? ' on' : ''}" role="tab" aria-selected="${k === tab}" href="${famSettingsHref(slug, k)}">${l}</a>`).join('')}</nav>
     <div id="fset-panel">${panels[tab]}</div>`;
-  if (tab === 'thanh-vien' && admin) fsetMembers(slug);
+  if (tab === 'thanh-vien' && admin) { fsetMembers(slug); GG2.thresholdsInto($('#mthr'), slug); } // G2: the thresholds (owners and admins)
   if (admin) {
     bindEmblem(f, async (m) => { toast(m); await S.fetchFamily(slug, { fresh: true }); render(); });
     bindInfoTab(f, slug, bindClan(f, slug));

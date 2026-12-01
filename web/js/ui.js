@@ -63,11 +63,9 @@ export const tag = (label, { kind = 'tag', tone = '', sm = false, on = false, hr
 export const card = (body, { tag = 'div', cls = '', attrs = '' } = {}) => `<${tag} class="cd${cls ? ' ' + cls : ''}"${attrs ? ' ' + attrs : ''}>${body}</${tag}>`;
 // Section: one labelled block of a page. variant 'card': a .cd panel whose heading (level: 2 or 3, default 3) sits in a
 // .relhead row with extra html after it; no heading element when title is empty. cls adds hooks (relsec, consec, pl-sec).
-// 'group' (Thêm and account lists: .mg, optional heading, a grid of rows) or 'members' (members page: .msec with its own
-// heading id, for aria-labelledby).
+// 'group' (Thêm, account and members lists: .mg, optional heading .mg-h, a grid of rows).
 export const section = (title, body, { variant = 'group', id = '', label = '', cls = '', extra = '', level = 3, attrs = '', hcls = '' } = {}) => {
   if (variant === 'card') { const h = `h${level === 2 ? 2 : 3}`; return `<section class="cd${cls ? ' ' + cls : ''}"${label ? ` aria-label="${esc(label)}"` : ''}${attrs ? ' ' + attrs : ''}>${title || extra ? `<div class="relhead">${title ? `<${h}${hcls ? ` class="${hcls}"` : ''}>${title}</${h}>` : ''}${extra}</div>` : ''}${body}</section>`; }
-  if (variant === 'members') return `<section class="msec" aria-labelledby="${id}"><h2 id="${id}">${title}</h2>${body}</section>`;
   return `<section class="mg">${title ? `<h2 class="mg-h">${title}</h2>` : ''}${body}</section>`;
 };
 export const ltags = (tags) => tags.length ? `<div class="ltags">${tags.map(([k, l]) => tag(esc(l), { kind: 'remove', attrs: `data-untag="${k}"` })).join('')}${tags.length > 1 ? '<button type="button" class="btn gh sm" data-untag="*">Xóa lọc</button>' : ''}</div>` : '';

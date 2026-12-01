@@ -299,16 +299,16 @@ main>:first-child{margin-top:0!important}
 .mpop{margin:var(--sp-2) 0 0;padding-left:18px}
 
 /* ---- members,roles and join (see app.js members/join) ---- */
-.msec{display:flex;flex-direction:column;gap:var(--sp-3)}.msec>h2{margin:0}
 .mname{display:block;font-weight:600;overflow-wrap:anywhere}
-.pq{border-left:3px solid var(--c-warn)}
 .pq-h{display:flex;align-items:flex-start;gap:var(--sp-4)}
-.pq .claim{font-size:var(--fs-2);margin:0}
-.pq .fld select{width:100%}
-.mem-list{padding:0 var(--sp-5)}
-.mem-list .li,.mrow{min-height:56px;padding:var(--sp-4) 0}
-.mrow .grow{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0;flex:1}
-.mrow .tag{flex:none}
+.pq{border-left:3px solid var(--c-warn)} /* invite link cards (invite.js) */
+.mbody{margin-top:var(--sp-5)}
+/* members rows: dense calm rows in a group card; a request's subtitle is one line */
+.mreq-acts{display:flex;gap:var(--sp-3);align-items:center;flex:none;padding-inline-end:var(--sp-4)}
+.mreq .calm-t,.mrow .calm-t{min-width:0;flex:1}
+.mreq .calm-s{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mreq .calm:hover,.mrow .calm:hover{background:transparent}
+.mreq-list .calm-row:last-child,.mem-list .calm-row:last-child{border-bottom:0}
 .rl{display:flex;flex-direction:column}
 .rl>div{display:grid;grid-template-columns:104px 1fr;gap:var(--sp-4);align-items:start;padding:10px 0;border-bottom:1px solid var(--c-border);font-size:var(--fs-2)}
 .rl>div:last-child{border-bottom:0}
@@ -1113,7 +1113,7 @@ body:has(.fp-bar) .updnote{bottom:calc(56px + var(--fp-bar-h) + env(safe-area-in
 .trust-row .grow{display:grid;min-width:0}
 .g2-rep{display:grid;gap:var(--sp-1);margin:var(--sp-3) 0}
 .g2-rep-n{margin:0}
-.g2-sug{margin:var(--sp-1) 0 var(--sp-2) var(--sp-4)}
+.g2-sug{display:block;margin:0}
 .g2-motion{display:grid;gap:var(--sp-2);margin:var(--sp-2) 0}
 .g2-motion h3{margin:0}
 .g2-vote{margin-top:var(--sp-1)}
