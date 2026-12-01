@@ -11,8 +11,7 @@ const SCOPES = ['read', 'suggest', 'write', 'admin'];
 const SCOPE_CEILING = { read: 'member', suggest: 'member', write: 'editor', admin: 'admin' };
 // A broader scope includes the narrower ones (write includes suggest and read).
 const SCOPE_IMPLIES = { read: ['read'], suggest: ['read', 'suggest'], write: ['read', 'suggest', 'write'], admin: SCOPES };
-// Each tool needs one scope and a minimum effective role. Member admin tools (invite/role/remove) create a request; the
-// trash tools run the web's own service (trash.js) with the same role checks and its history/trash_audit rows.
+// Each tool needs one scope and a minimum effective role. Admin tools never run directly: they create a request.
 const TOOL_POLICY = {
   search_people: { scope: 'read', min: 'guest' },
   get_person: { scope: 'read', min: 'guest' },
@@ -28,11 +27,6 @@ const TOOL_POLICY = {
   invite_member: { scope: 'admin', min: 'admin' },
   change_role: { scope: 'admin', min: 'admin' },
   remove_member: { scope: 'admin', min: 'admin' },
-  list_trash: { scope: 'write', min: 'editor' },
-  restore_trash_item: { scope: 'admin', min: 'admin' },
-  approve_trash_request: { scope: 'admin', min: 'admin' },
-  reject_trash_request: { scope: 'admin', min: 'admin' },
-  archive_trash_items: { scope: 'admin', min: 'admin' },
 };
 
 // Keeps only known scopes, in SCOPES order, without duplicates. Empty or unknown -> null.
