@@ -3,6 +3,7 @@
 // touched; no living people. Builder rules (scripts/build-reference-specs.js) on a synthetic dataset.
 // Needs GP_TEST_DATABASE_URL (scratch DB); skipped otherwise.
 'use strict';
+process.env.NODE_ENV = 'test'; // the app's test-only session route (POST /api/test/session) is registered at require time
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
@@ -771,4 +772,81 @@ test('events: an undated event with a title and sources is created (date_kind nu
   const up = await run(['scripts/seed-reference.js', oneEv(evBase({ title: 'Tổng thống Việt Nam Cộng hòa', date_text: '', sources: [{ title: 'Sách X', url: 'https://example.test/y', page: 'tr. 12' }] })), '--apply']);
   assert.match(up.out, /events        create 0 \| update 1 \| skip 0/);
   assert.strictEqual((await pool.query('select sources->0->>\'url\' as u from events where person_id = $1 and legacy_key = $2', [pid, 'seed:chuc-vu'])).rows[0].u, 'https://example.test/y');
+});
+
+// ---- orphans: a seeded event the spec no longer plans is reported (dry run, apply, JSON) and never deleted ---------------
+const SLUGO = `ref-orphan-${TAG}`; const OQO = qid(70);
+const orphanSpec = (keys) => tmpSpec({ trees: [{ slug: SLUGO, name: `Họ Thử 6 ${TAG}`, visibility: 'public', tags: [], source: 'test',
+  persons: [{ ref: OQO, name: 'Người mồ côi', born: '1900', died: '1970', events: keys.map((k) => ({ key: k, type: 'nghe', date_text: '1960', description: `Việc ${k}`, source_url: srcUrl(OQO) })) }],
+  links: [] }] });
+
+test('orphans: a seeded event missing from the spec is reported by dry run and apply, listed in --orphans-json, and not deleted', { skip }, async () => {
+  const ap = await run(['scripts/seed-reference.js', orphanSpec(['ka', 'kb']), '--apply']);
+  assert.strictEqual(ap.code, 0, ap.out);
+  const pid = (await pool.query("select id from persons where family_id = $1 and data->'ext'->>'wikidata' = $2", [SLUGO, OQO])).rows[0].id;
+  const onlyA = orphanSpec(['ka']);
+  const json = path.join(dir, 'orphans.json');
+  const dry = await run(['scripts/seed-reference.js', onlyA, '--orphans-json', json]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /orphans \(seeded, not in spec\): events 1 \| stories 0 \| photos 0/);
+  assert.match(dry.out, new RegExp(`${OQO} \\| events \\| kb \\| 1960`));
+  assert.match(dry.out, /orphans=1\b/);
+  assert.match(dry.out, /DRY RUN: nothing written/);
+  const doc = JSON.parse(fs.readFileSync(json, 'utf8'));
+  assert.deepStrictEqual([doc.orphans, doc.events, doc.stories, doc.photos], [1, 1, 0, 0]);
+  assert.deepStrictEqual(doc.list.map((o) => [o.tree, o.table, o.key, o.ref]), [[SLUGO, 'events', 'kb', OQO]]);
+  assert.strictEqual(await count("select count(*)::int n from events where person_id = $1 and legacy_key = 'seed:kb'", [pid]), 1, 'dry run deletes nothing');
+  const ap2 = await run(['scripts/seed-reference.js', onlyA, '--apply']);
+  assert.strictEqual(ap2.code, 0, ap2.out);
+  assert.match(ap2.out, /orphans \(seeded, not in spec\): events 1 \| stories 0 \| photos 0/);
+  assert.match(ap2.out, /orphans=1\b/);
+  assert.strictEqual(await count("select count(*)::int n from events where person_id = $1 and legacy_key = 'seed:kb'", [pid]), 1, 'apply deletes nothing');
+  assert.strictEqual(await count("select count(*)::int n from events where person_id = $1 and legacy_key = 'seed:ka'", [pid]), 1, 'planned key ka stays');
+  assert.match(ap2.out, /events        create 0 \| update 0 \| skip 1/);
+});
+
+// ---- --trash-orphans: a listed orphan goes to the app trash (full row kept), restores through the API; a non-orphan refuses the run
+test('trash-orphans: dry run lists, apply moves the orphan to trash with its full row, a non-orphan in the list refuses the run, the trash API restores it', { skip }, async () => {
+  const TEDITOR = `seed-editor.${TAG}@example.test`;
+  await pool.query("insert into members (email, name, family_id, role, status) values ($1, 'editor', $2, 'editor', 'active')", [TEDITOR, SLUGO]);
+  const onlyA = orphanSpec(['ka']);
+  const idB = (await pool.query("select id from events where family_id = $1 and legacy_key = 'seed:kb'", [SLUGO])).rows[0].id;
+  const bad = await run(['scripts/seed-reference.js', onlyA, '--apply', '--trash-orphans', `${OQO}:kb,${OQO}:ka`]);
+  assert.notStrictEqual(bad.code, 0, bad.out);
+  assert.match(bad.out, new RegExp(`not an orphan.*${OQO}:ka`));
+  assert.strictEqual(await count('select count(*)::int n from events where id = $1', [idB]), 1, 'refused run writes nothing');
+  assert.strictEqual(await count('select count(*)::int n from trash where family_id = $1', [SLUGO]), 0);
+  const dry = await run(['scripts/seed-reference.js', onlyA, '--trash-orphans', `${OQO}:kb`]);
+  assert.strictEqual(dry.code, 0, dry.out);
+  assert.match(dry.out, /WOULD TRASH .* \| events \| kb \| id /);
+  assert.strictEqual(await count('select count(*)::int n from trash where family_id = $1', [SLUGO]), 0, 'dry run trashes nothing');
+  const ap = await run(['scripts/seed-reference.js', onlyA, '--apply', '--trash-orphans', `${OQO}:kb`]);
+  assert.strictEqual(ap.code, 0, ap.out);
+  assert.match(ap.out, /TRASHED 1 orphan row/);
+  assert.strictEqual(await count('select count(*)::int n from events where id = $1', [idB]), 0, 'source row is gone');
+  const t = (await pool.query("select * from trash where family_id = $1 and kind = 'event' and item_id = $2", [SLUGO, idB])).rows[0];
+  assert.ok(t, 'trash row written');
+  assert.strictEqual(t.state, 'trash');
+  assert.strictEqual(t.reason, 'seed orphan');
+  assert.strictEqual(t.deleted_key, 'reference@giapha.invalid', 'actor is the reference account');
+  assert.deepStrictEqual([t.payload.rows[0].id, t.payload.rows[0].legacy_key, t.payload.rows[0].description], [idB, 'seed:kb', 'Việc kb'], 'full row in the payload');
+  // restore through the app's trash API (the same route the app's undo uses)
+
+  process.env.DATABASE_URL = URL_;
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex');
+  const { app } = require('../server');
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.on('listening', r));
+  try {
+    const base = `http://127.0.0.1:${srv.address().port}`;
+    const login = await fetch(`${base}/api/test/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: TEDITOR, name: 'editor' }) });
+    assert.strictEqual(login.status, 200, await login.clone().text());
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const r = await fetch(`${base}/api/trash/${t.id}/restore?family=${SLUGO}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: '{}' });
+    assert.strictEqual(r.status, 200, await r.text());
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+  assert.strictEqual(await count('select count(*)::int n from events where id = $1 and legacy_key = $2', [idB, 'seed:kb']), 1, 'restored by the API');
+  assert.strictEqual((await pool.query('select state from trash where id = $1', [t.id])).rows[0].state, 'restored');
 });

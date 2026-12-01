@@ -1,7 +1,13 @@
 // Seed PUBLIC REFERENCE TREES (tham khảo) from a spec JSON: families, persons and relations, all owned by one
 // reference account. A re-run matches persons by their ref: a Wikidata QID (persons.data.ext.wikidata) or a book
 // source key (persons.data.ext.src_ref, 'src:<a-z0-9->'), so nothing is duplicated. Links may mix both kinds.
-// Usage (from server/): node scripts/seed-reference.js <spec.json> [--apply]
+// Usage (from server/): node scripts/seed-reference.js <spec.json> [--apply] [--orphans-json <path>] [--trash-orphans <ref:key,...>]
+// Orphans (report only, nothing is deleted): rows the seed wrote in a tree that are no longer in its spec, i.e. an event or
+// story with a legacy_key 'seed:<key>' whose (person, key) is not planned, or a person_photos row created_by 'seed-reference'
+// whose id is not planned (a photo's key is not stored, so its id is shown). Printed by the dry run and the apply, counted
+// in TOTAL orphans=; --orphans-json writes the full list. A removed person's rows are orphans too. --trash-orphans (apply only)
+// moves the listed event/story orphans to the app trash (events.deleteEvent / deleteStory + trash.put, one transaction);
+// a listed item that is not an orphan refuses the whole run.
 // Dry run (default) prints the plan and writes nothing. --apply writes in ONE transaction; a tree with a conflict is
 // skipped as a whole. Never modifies a person that lacks the matching QID, never touches a non-reference family.
 // A field written in the spec overwrites the person's value; a field left out of the spec is never cleared.
@@ -542,23 +548,80 @@ async function applyTree(c, plan, t, accountId, hasCountry) {
   }
 }
 
+// ---- orphans (report only) -----------------------------------------------------------------------------------------
+// Seeded rows of this tree that the spec no longer plans: an event/story whose (person, key) is not planned, a photo
+// whose id is not planned. A person in conflict has no planned rows, so its seeded rows would show here too.
+async function findOrphans(q, t, plan) {
+  const evKeys = new Set(plan.events.map((e) => `${e.personId}\u0000${e.key}`));
+  const stKeys = new Set(plan.stories.map((s) => `${s.personId}\u0000${s.key}`));
+  const phIds = new Set(plan.photos.map((x) => x.id));
+  const out = [];
+  const evRows = (await q.query("select id, person_id, legacy_key, title, date_text from events where family_id = $1 and legacy_key like 'seed:%' order by person_id, legacy_key", [t.slug])).rows;
+  for (const r of evRows) {
+    const key = r.legacy_key.slice('seed:'.length);
+    if (!evKeys.has(`${r.person_id}\u0000${key}`)) out.push({ table: 'events', id: r.id, person_id: r.person_id, key, title: r.title || r.date_text || '' });
+  }
+  const stRows = (await q.query("select id, person_id, legacy_key, title from stories where family_id = $1 and legacy_key like 'seed:%' order by person_id, legacy_key", [t.slug])).rows;
+  for (const r of stRows) {
+    const key = r.legacy_key.slice('seed:'.length);
+    if (!stKeys.has(`${r.person_id}\u0000${key}`)) out.push({ table: 'stories', id: r.id, person_id: r.person_id, key, title: r.title || '' });
+  }
+  const phRows = (await q.query('select id, person_id, caption, year from person_photos where family_id = $1 and created_by = $2 order by person_id, position', [t.slug, WHO])).rows;
+  for (const r of phRows) {
+    if (!phIds.has(r.id)) out.push({ table: 'person_photos', id: r.id, person_id: r.person_id, key: r.id, title: photoLabel(r) });
+  }
+  const pids = [...new Set(out.map((o) => o.person_id))];
+  const refs = pids.length ? (await q.query("select id, coalesce(data->'ext'->>'wikidata', data->'ext'->>'src_ref') ref from persons where id = any($1)", [pids])).rows : [];
+  const refOf = new Map(refs.map((r) => [r.id, r.ref || r.id]));
+  return out.map((o) => ({ tree: t.slug, ...o, ref: refOf.get(o.person_id) || o.person_id }));
+}
+const ORPHAN_LINES = 20; // per tree, on screen; --orphans-json has all of them
+
 // ---- main ----------------------------------------------------------------------------------------------------------
 async function main() {
-  const [file, flag] = process.argv.slice(2);
-  if (!file) { console.error('usage: node scripts/seed-reference.js <spec.json> [--apply]'); process.exit(2); }
-  const apply = flag === '--apply';
+  const argv = process.argv.slice(2);
+  const oj = argv.indexOf('--orphans-json');
+  const jsonPath = oj >= 0 ? argv[oj + 1] : null;
+  const tr = argv.indexOf('--trash-orphans');
+  const trashArg = tr >= 0 ? argv[tr + 1] : null;
+  const VALUE_AT = new Set([oj >= 0 ? oj + 1 : -1, tr >= 0 ? tr + 1 : -1]);
+  const rest = argv.filter((a, i) => !['--apply', '--orphans-json', '--trash-orphans'].includes(a) && !VALUE_AT.has(i));
+  const file = rest[0];
+  // --trash-orphans <ref:key,...>: each item is split at its LAST colon (a src key holds a colon, a seed key never does)
+  const trashList = trashArg === null ? null : trashArg.split(',').map((s) => s.trim()).filter(Boolean).map((s) => ({ ref: s.slice(0, s.lastIndexOf(':')), key: s.slice(s.lastIndexOf(':') + 1), raw: s }));
+  const badTrash = trashList && (!trashList.length || trashList.some((x) => !x.ref || !x.key));
+  if (rest.length !== 1 || (oj >= 0 && !jsonPath) || (tr >= 0 && (!trashArg || badTrash))) {
+    console.error('usage: node scripts/seed-reference.js <spec.json> [--apply] [--orphans-json <path>] [--trash-orphans <ref:key,...>]'); process.exit(2);
+  }
+  const apply = argv.includes('--apply');
   const trees = loadSpec(file);
   await checkSeedContent(trees);
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const c = await pool.connect();
-  const tot = { create: 0, update: 0, skip: 0, conflict: 0 };
+  const tot = { create: 0, update: 0, skip: 0, conflict: 0, orphans: 0 };
+  const allOrphans = [];
   try {
     console.log(`reference seed: ${trees.length} tree(s), mode ${apply ? 'APPLY' : 'DRY RUN'}`);
     const acc = await accountPlan(c);
     console.log(`account ${REF_EMAIL}: ${acc.action === 'create' ? 'would create' : 'exists'}`);
     const hasCountry = await hasCountryColumn(c);
     const plans = [];
-    for (const t of trees) plans.push({ t, plan: await planTree(c, t, hasCountry) });
+    for (const t of trees) {
+      const plan = await planTree(c, t, hasCountry);
+      plan.orphans = await findOrphans(c, t, plan);
+      allOrphans.push(...plan.orphans);
+      plans.push({ t, plan });
+    }
+    // --trash-orphans: every listed ref:key must be an event or story orphan, or nothing is written (throws before begin)
+    const toTrash = [];
+    if (trashList) {
+      for (const x of trashList) {
+        const m = allOrphans.filter((o) => o.ref === x.ref && o.key === x.key && o.table !== 'person_photos');
+        if (!m.length) throw new Error(`not an orphan (a seeded event or story no longer in the spec): ${x.raw}`);
+        toTrash.push(...m);
+      }
+    }
+    const conflictSlugs = new Set(plans.filter(({ plan }) => plan.conflicts.length).map(({ t }) => t.slug));
 
     for (const { t, plan } of plans) {
       const count = (arr) => ({ create: arr.filter((x) => x.action === 'create').length, update: arr.filter((x) => x.action === 'update').length, skip: arr.filter((x) => x.action === 'skip').length, conflict: arr.filter((x) => x.action === 'conflict').length });
@@ -581,12 +644,27 @@ async function main() {
       console.log(`  stories       create ${ST.create} | update ${ST.update} | skip ${ST.skip}`);
       console.log(`  photos        create ${PH.create} | update ${PH.update} | skip ${PH.skip}`);
       if (E) console.log(`  emblem        ${E}`);
+      const O = plan.orphans; const cnt = (tb) => O.filter((o) => o.table === tb).length;
+      tot.orphans += O.length;
+      console.log(`  orphans (seeded, not in spec): events ${cnt('events')} | stories ${cnt('stories')} | photos ${cnt('person_photos')}`);
+      for (const o of O.slice(0, ORPHAN_LINES)) console.log(`    ${o.ref} | ${o.table} | ${o.key} | ${o.title.slice(0, 80)}`);
+      if (O.length > ORPHAN_LINES) console.log(`    ... ${O.length - ORPHAN_LINES} more${jsonPath ? ` (in ${jsonPath})` : ' (use --orphans-json <path> for all)'}`);
       for (const w of plan.warnings) console.log(`  WARN ${w}`);
       for (const x of plan.conflicts) console.log(`  CONFLICT ${x}`);
       if (plan.conflicts.length && apply) console.log('  -> tree skipped (conflicts): nothing written for it');
     }
-    console.log(`\nTOTAL create=${tot.create} update=${tot.update} skip=${tot.skip} conflict=${tot.conflict}`);
+    console.log(`\nTOTAL create=${tot.create} update=${tot.update} skip=${tot.skip} conflict=${tot.conflict} orphans=${tot.orphans}`);
+    if (jsonPath) {
+      const doc = { orphans: allOrphans.length, events: allOrphans.filter((o) => o.table === 'events').length,
+        stories: allOrphans.filter((o) => o.table === 'stories').length, photos: allOrphans.filter((o) => o.table === 'person_photos').length, list: allOrphans };
+      fs.writeFileSync(jsonPath, `${JSON.stringify(doc, null, 2)}\n`);
+      console.log(`orphans written: ${jsonPath} (${allOrphans.length})`);
+    }
 
+    if (trashList) {
+      console.log(`trash (--trash-orphans): ${toTrash.length} row(s)`);
+      for (const o of toTrash) console.log(`  ${conflictSlugs.has(o.tree) ? 'NOT TRASHED (tree has conflicts)' : apply ? 'TRASH' : 'WOULD TRASH'} ${o.ref} | ${o.table} | ${o.key} | id ${o.id}`);
+    }
     if (!apply) { console.log('DRY RUN: nothing written'); return; }
     await c.query('begin');
     const accountId = await ensureAccount(c, acc);
@@ -595,6 +673,26 @@ async function main() {
       if (plan.conflicts.length) continue;
       await applyTree(c, plan, t, accountId, hasCountry);
       done++;
+    }
+    if (toTrash.length) { // the app's own delete + trash path (server.js: POST /api/events/:id/delete, /api/stories/:id/delete)
+      const EV = require('../events'); const TRASH = require('../trash');
+      const w = { email: REF_EMAIL };
+      let n = 0;
+      for (const o of toTrash) {
+        if (conflictSlugs.has(o.tree)) continue;
+        const full = (await c.query(`select * from ${o.table} where id = $1`, [o.id])).rows[0];
+        if (!full) continue;
+        if (o.table === 'events') {
+          await EV.deleteEvent(c, o.tree, o.id, WHO);
+          const label = [full.date_text, full.place, (full.description || '').slice(0, 60)].filter(Boolean).join(' · ') || 'Sự kiện';
+          await TRASH.put(c, { famId: o.tree, kind: 'event', itemId: full.id, personId: full.person_id, label, reason: 'seed orphan', rows: [full], w, by: WHO });
+        } else {
+          await EV.deleteStory(c, o.tree, o.id, WHO);
+          await TRASH.put(c, { famId: o.tree, kind: 'story', itemId: full.id, personId: full.person_id, label: full.title || 'Câu chuyện', reason: 'seed orphan', rows: [full], w, by: WHO });
+        }
+        n++;
+      }
+      console.log(`TRASHED ${n} orphan row(s) (in the trash, restorable)`);
     }
     await c.query('commit');
     console.log(`APPLIED: ${done} of ${plans.length} tree(s)`);
