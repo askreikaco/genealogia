@@ -11,13 +11,11 @@
   "z": 1
  },
  "web/book.css": {
-  "space": 73,
-  "z": 2,
-  "size": 18,
-  "type": 50,
-  "other": 10,
-  "colour": 6,
-  "shadow": 2,
+  "z": 1,
+  "type": 44,
+  "space": 59,
+  "other": 4,
+  "size": 13,
   "radius": 1
  },
  "web/fields.css": {
