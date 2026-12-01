@@ -2,6 +2,8 @@ import { isDead } from './model.js';
 import { listOf } from './contacts-model.js';
 import { branchesOf, branchGen } from './branches.js';
 import { parentPair, fanSlots } from './fan-geom.js';
+import { locate } from './geo.js';
+import { countryName } from './countries.js';
 const FAN_BOOK_GENS = 4; // generations of the book's fan (Biểu đồ quạt)
 // Book plan: the page list of the printed family book, computed from the person list alone (no DOM, no network).
 // The server (GET /api/book/outline) and the browser (book.js) both import this module, so the page count and the
@@ -317,11 +319,30 @@ function flowPages(b) {
   return pages;
 }
 
+// Bản đồ (book): the people of the family per country. A person counts once in each country of their places (the place
+// of residence and the birthplace, read by geo.js). Vietnam first, then by people. people: the distinct people located.
+export function countsByCountry(people) {
+  const byCode = new Map(); const located = new Set();
+  for (const p of people) {
+    const codes = new Set();
+    for (const text of [p.data.place, p.data.birth_place]) { const l = text ? locate({ place: text }) : null; if (l) codes.add(l.country); }
+    for (const code of codes) { if (!byCode.has(code)) byCode.set(code, new Set()); byCode.get(code).add(p.id); located.add(p.id); }
+  }
+  const rows = [...byCode].map(([code, ids]) => ({ code, name: countryName(code), people: ids.size }))
+    .sort((a, b) => (b.code === 'VN') - (a.code === 'VN') || b.people - a.people || a.name.localeCompare(b.name, 'vi'));
+  return { rows, people: located.size };
+}
+
 // ---- the section registry: one entry per printed section, in print order (defaults; book_config overrides on/order) ----
 // Adding a section (e.g. a pie chart or a map from another PR): add one entry here with render(c) returning page blocks
 // (fixed pages {fixed:true, kind,...} or flows {fixed:false, items, head, run, toc, ncols}). The TOC and the page numbers
 // follow the enabled sections in order, and the settings and the server validation read the ids from this list.
 export const SECTIONS = [
+  // Bản đồ: people per country (the Hành trình map lives in the app's profile only). Fixed page, no people images.
+  { id: 'map', title: 'Bản đồ', defaultOn: true, order: 25, render: (c) => {
+    const { rows, people } = countsByCountry(c.people);
+    return rows.length ? [{ fixed: true, kind: 'map', cls: 'mapg', run: 'Bản đồ', toc: 'Bản đồ', ids: [], countries: rows, people }] : [];
+  } },
   { id: 'cover', title: 'Bìa', defaultOn: true, order: 10, render: (c) => [{ fixed: true, kind: 'cover', cls: 'cv', run: '', ids: [c.root, c.scope].filter(Boolean).map((p) => p.id), gen: Math.max(0, ...c.people.map((p) => p.data.gen || 0)), people: c.narrowed ? c.scopeCount : c.M.all.length, scope: !!c.scope, title: c.cfg.title || 'HỌ DƯƠNG', subtitle: c.cfg.subtitle || '', qr: c.cfg.qr !== false ? c.qr : '', url: c.url }] },
   { id: 'lead', title: 'Lời tựa', defaultOn: true, order: 20, render: (c) => [{ fixed: true, kind: 'lead', cls: '', run: 'Gia phả họ Dương', toc: 'Lời đầu sách', ids: c.root ? [c.root.id] : [] }] },
   { id: 'toc', title: 'Mục lục', defaultOn: true, order: 30, render: () => [{ fixed: true, kind: 'toc', cls: '', run: 'Mục lục', ids: [] }] },

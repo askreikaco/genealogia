@@ -1245,6 +1245,13 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .fan .fan-plus{stroke:var(--c-text-3);stroke-width:1.5;fill:none}
 
 
+/* Hành trình (profile Dòng đời): the year-dot map wraps at 390 px; the stops are one line each; tokens only */
+.hanh{max-width:100%}
+.hanh-map{width:100%;aspect-ratio:4/3}
+.hanh-ov{margin:var(--sp-2) 0 0}
+.hanh-l{list-style:none;margin:var(--sp-2) 0 0;padding:0;font-size:var(--fs-1);color:var(--c-text-2)}
+.hanh-l li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* Redaction bar: a hidden person's name place (censored-document look). Fixed width; no text inside. Shared with the private-label PR. */
 .redact{display:inline-flex;align-items:center;justify-content:center;width:calc(var(--sz-field) * 3);max-width:100%;height:var(--sz-icon);margin:var(--sp-2) 0;border-radius:var(--r-icon);background:var(--c-layer-2);color:var(--c-text-2)}
 .redact svg{fill:currentColor}

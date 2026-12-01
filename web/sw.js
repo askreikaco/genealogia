@@ -63,6 +63,8 @@ const SHELL = [
   '/oauth-consent.html',
   '/js/emblem.js',
   '/js/geo.js',
+  '/js/migration.js',
+  '/js/yearmap.js',
   '/js/kin/engine.js',
   '/js/kin/index.js',
   '/js/kin/packs/direct.js',

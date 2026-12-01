@@ -565,6 +565,25 @@
         "test/e2e/fan-chart.test.js"
       ]
     },
+    "migration-map": {
+      "paths": [
+        "web/js/migration.js",
+        "web/js/yearmap.js",
+        "web/js/geo.js",
+        "web/js/bookplan.js",
+        "web/js/book.js",
+        "web/js/app.js",
+        "web/app.css",
+        "web/book.css",
+        "web/sw.js",
+        "server/test/book-map.test.js",
+        "test/e2e/migration-map.test.js",
+        "test/e2e/_maplibre-stub.js"
+      ],
+      "e2e": [
+        "test/e2e/migration-map.test.js"
+      ]
+    },
     "relpath": {
       "paths": [
         "web/js/relpath*.js",

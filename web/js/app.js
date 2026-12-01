@@ -76,6 +76,8 @@ import { estimateFamilyCached, ageAtDeathOf } from './estimate-graph.js';
 import { estItems, estHtml, estPlain, estLabel, basisText } from './est-years.js';
 import { NEEDS_VI } from './needs-vi.js';
 import { HISTORY_ALL } from './events-history.js';
+import { yearOf as yearOfDate, yearPoints, overseasText } from './migration.js'; // Hành trình: year dots and their line
+import { createYearMap } from './yearmap.js';
 import { index as relIndex } from './relgraph.js';
 import { evIcon, typeIcon, headline, tlLoad, tlSave, tlTags, tlApplyUntag, tlToolbar, tlSheetDialog, tlEntries, tlMatch, tlList, tlCount, storiesBodyHtml, stLoad, stSave, stBarHtml, stSheetDialog, stApplyUntag, approxHtml,
   evEditorHtml, readEvx, wireEvx, storyEditorHtml, readStx, photoRow, PHOTO_PREVIEW } from './events-ui.js';
@@ -978,6 +980,48 @@ let LIFE = null; // the person whose timeline is on screen: { p }
 function profTabsHtml() {
   return `<nav class="ptabs" role="tablist" aria-label="Hồ sơ">${PTABS.map(([k, l]) => `<button type="button" role="tab" class="ptab${profTab === k ? ' on' : ''}" data-ptab="${k}" aria-selected="${profTab === k}">${l}</button>`).join('')}</nav>`;
 }
+// Hành trình (top of Dòng đời): the person's places as year dots (faded by age) on a small map in the app's style, two fingers
+// to move so the card does not take the page scroll. Overseas places are a line of text; one line per stop ("1 Huế · 1960").
+// Shown from two places with a place and a year; never for a hidden person.
+const HT_TYPES = ['sinh', 'chuyen_nha', 'mat', 'an_tang'];
+const HANH = new Map(); let hanhSeq = 0; let HANH_M = null;
+const atOf = (l) => ({ lat: l.lat, lon: l.lon, key: `${l.lat},${l.lon}` });
+function hanhTrinhHtml(p, ev) {
+  if (ev.hidden) return '';
+  const ent = [];
+  const add = (place, year) => { const l = place ? locate({ place }) : null; if (l) ent.push({ at: atOf(l), name: place, year, person: p.id }); };
+  if (p.data.birth_place) add(p.data.birth_place, yearOfDate(p.data.born));
+  if (p.data.burial) add(p.data.burial, yearOfDate(p.data.died));
+  for (const e of ev.items || []) if (HT_TYPES.includes(e.type)) add(e.place, yearOfDate(e.date_from) ?? yearOfDate(e.date_text));
+  if (ent.length < 2) return '';
+  const pts = yearPoints(ent);
+  const list = [...ent].sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  const ov = overseasText(pts);
+  const id = `hanh-${++hanhSeq}`; HANH.set(id, pts);
+  requestAnimationFrame(mountHanh);
+  return card(`<h3 class="tl-lbl">Hành trình</h3><div class="hanh"><div class="hanh-map" id="${id}" role="img" aria-label="Bản đồ hành trình"></div></div>${ov ? `<p class="sub hanh-ov">${esc(ov)}</p>` : ''}`
+    + `<ul class="hanh-l">${list.map((e, i) => `<li>${i + 1} ${esc(e.name)} · ${e.year ?? '?'}</li>`).join('')}</ul>`);
+}
+// A tap on a dot: its place and year.
+function hanhPopup(m, pts, e) {
+  const f = e.features[0].properties; const pt = pts.find((x) => x.key === f.key); if (!pt) return;
+  m.hanhPop?.remove();
+  m.hanhPop = new maplibregl.Popup({ maxWidth: '220px', offset: 10 }).setLngLat(e.lngLat)
+    .setHTML(`<b>${esc(pt.name)}</b><br><span class="sub">${pt.years.length ? `Năm ${esc(pt.years.join(', '))}` : 'Chưa rõ năm'}</span>`).addTo(m);
+}
+// The Hành trình map is drawn once its element is in the page. One at a time: the last one replaces the one before.
+function mountHanh() {
+  for (const el of document.querySelectorAll('.hanh-map:not([data-m])')) {
+    const pts = HANH.get(el.id); if (!pts) continue;
+    el.dataset.m = '1';
+    if (HANH_M) { try { HANH_M.remove(); } catch {} HANH_M = null; }
+    createYearMap(el, { points: pts, dark: isDark(), radius: 4, cooperative: true, padding: 32 }).then((m) => {
+      if (!m) { el.innerHTML = '<p class="sub">Bản đồ cần mạng để tải. Danh sách bên dưới vẫn xem được.</p>'; return; }
+      HANH_M = m;
+      m.on('click', 'yr-dot', (ev) => hanhPopup(m, pts, ev));
+    });
+  }
+}
 // Dòng đời: toolbar, the list, the summary and the stories. #tl-body is the part that repaints on filter changes.
 function lifePanelHtml(p) {
   const { ev } = lifeModel(p);
@@ -985,7 +1029,7 @@ function lifePanelHtml(p) {
   if (ev.error && !(ev.items || []).length) return `<p class="sub">${esc(ev.error)}</p>`;
   if (ev.hidden) return `${card(`<p class="sub">Thông tin của người đang sống chỉ thành viên xem được.</p>${S.signedIn() ? '' : '<p><button type="button" class="btn sm" data-acct="in">Đăng nhập</button></p>'}`)}`;
   LIFE = { p };
-  return (ev.cached ? '<p class="sub" role="status">Không có mạng: đang xem dữ liệu đã lưu trên máy này.</p>' : '') + `<div class="tl-bar stk" id="tl-bar">${lifeBarHtml()}</div><div id="tl-body">${lifeBodyHtml(p)}</div>${tlSheetDialog(tlLoad())}`;
+  return hanhTrinhHtml(p, ev) + (ev.cached ? '<p class="sub" role="status">Không có mạng: đang xem dữ liệu đã lưu trên máy này.</p>' : '') + `<div class="tl-bar stk" id="tl-bar">${lifeBarHtml()}</div><div id="tl-body">${lifeBodyHtml(p)}</div>${tlSheetDialog(tlLoad())}`;
 }
 function lifeBarHtml() { return tlToolbar(tlLoad(), isWide()); } // the sheet is outside this part: it stays open while its checkboxes repaint the bar
 function lifeBodyHtml(p) {

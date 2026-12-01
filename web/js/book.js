@@ -165,6 +165,12 @@ function bodyHtml(pg) {
     ${pg.qr ? `<div class="coverqr">${pg.qr}<p>${esc(pg.url || '')}</p></div>` : ''}
     <div class="ed">${T('printedOn')} ${new Date().toLocaleDateString(PREF.lang === 'en' ? 'en-GB' : 'vi-VN')} · ${esc(location.host)}</div></div>`;
   }
+  if (pg.kind === 'map') {
+    // Bản đồ: the family's people per country (bookplan.js countsByCountry); a count, not a map, so it prints as text
+    const rows = (pg.countries || []).map((c) => `<li><span>${esc(c.name)}</span><b>${c.people} người</b></li>`).join('');
+    return `<h2 class="ch">Bản đồ</h2><p class="note">Số người của dòng họ ở mỗi nước. Một người được tính ở mỗi nước có nơi sống hoặc nơi sinh.</p>`
+      + `<ul class="ctry">${rows}</ul><p class="mapkey"><span>${pg.people} người có nơi ở</span></p>`;
+  }
   if (pg.kind === 'lead') {
     const root = P(plan.root?.id);
     return `<h2 class="ch">${T('foreword')}</h2>${root?.note ? `<p class="lead">${esc(root.name)}: ${esc(root.note)}.</p>` : ''}
