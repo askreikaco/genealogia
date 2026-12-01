@@ -31,13 +31,5 @@
  },
  "web/js/book.js": {
   "js-style": 1
- },
- "web/listui.css": {
-  "size": 25,
-  "space": 4,
-  "other": 9,
-  "radius": 2,
-  "type": 1,
-  "colour": 2
  }
 }
