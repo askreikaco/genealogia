@@ -25,10 +25,9 @@ const SHELF_ROW_GAP = 8.02; // .shelf row gap
 const CW = 0.55; // mean glyph width in em, Vietnamese serif text (overestimates)
 
 // Column geometry: flows are grids of equal columns (book.css .cols).
-const COLS4_FS = 0.905 * BODY; // .cols.idx3 font size
 // Khổ: landscape A4 (the reference page) or portrait A4 (595 x 842, same margins). Geometry of the page in use.
 export const PAGES = { land: PAGE, port: { w: 595, h: 842, padX: 34, padT: 44, padB: 36 } };
-const geoOf = (orient) => { const P = PAGES[orient] || PAGE; const CW = P.w - 2 * P.padX; const CH = P.h - P.padT - P.padB; return { CH, CW, COLS3: { n: 3, w: (CW - 2 * 2.095 * BODY) / 3 }, COLS4: { n: 4, w: (CW - 3 * 1.524 * COLS4_FS) / 4 } }; };
+const geoOf = (orient) => { const P = PAGES[orient] || PAGE; const CW = P.w - 2 * P.padX; const CH = P.h - P.padT - P.padB; return { CH, CW, COLS3: { n: 3, w: (CW - 2 * 2.095 * BODY) / 3 } }; };
 let GEO = geoOf('land'); // the page in use: set at the start of planBook (the planner is synchronous)
 
 // ---- pure helpers (same rules as the book) ----
@@ -371,7 +370,7 @@ export const SECTIONS = [
     return out;
   } },
   { id: 'gio', title: 'Lịch giỗ âm lịch', defaultOn: true, order: 80, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.gs.map(({ p, g }) => ({ t: 'gio', id: p.id, pid: p.data.parent || null, label: g.label, h: ieH(`${rank(p.data)} ${p.data.name} · Đời ${p.data.gen} · ${relation(c.M, p)}`.length, GEO.COLS3.w, BODY) })), head: { type: 'gio', count: c.gs.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Lịch giỗ âm lịch', cls: '', ncols: GEO.COLS3.n }]) },
-  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: 'idx3', ncols: GEO.COLS4.n }] },
+  { id: 'index', title: 'Tra tên theo vần', defaultOn: true, order: 90, render: (c) => [{ fixed: false, items: c.idxItems, head: { type: 'index', parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Tra tên theo vần', cls: '', ncols: GEO.COLS3.n }] },
   { id: 'verify', title: 'Cần bổ sung, xác minh', defaultOn: true, order: 100, render: (c) => (c.layout === 'summary' ? [] : [{ fixed: false, items: c.vf.map((p) => ({ t: 've', id: p.id, reg: c.M.reg.get(p.id) || null, h: ieH(`${rank(p.data)} ${p.data.name}: ${p.data.verify}`.length, GEO.COLS3.w, BODY) })), head: { type: 'verify', count: c.vf.length, parts: [HEAD_H, NOTE_H] }, run: 'Phụ lục', toc: 'Cần bổ sung, xác minh', cls: '', ncols: GEO.COLS3.n }]) },
   { id: 'refs', title: 'Tài liệu tham khảo', defaultOn: true, order: 110, render: (c) => {
     const rows = c.o.refs || [];
@@ -484,7 +483,7 @@ export function planBook(M, opts = '') {
     const L = q.data.name.split(' ').pop()[0].toUpperCase();
     if (L !== cur) { cur = L; idxItems.push({ t: 'il', L, h: 21 }); }
     // a spouse's row shows the partner's entry number, linked to the partner's entry
-    idxItems.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS4.w, COLS4_FS) }); // 8: the code (.pcode) after the name
+    idxItems.push({ t: 'ie', id: q.id, reg: M.reg.get(target || q.id) || null, target, h: ieH(q.data.name.length + 4 + (q.data.sid ? 8 : 0), GEO.COLS3.w, BODY) }); // 8: the code (.pcode) after the name
   }
   const vf = people.filter((p) => p.data.verify);
   const c = { o, M, scope, dir, layout, flat, chartsOn, narrowed, scopeCount, people, root, early, branches, inPeople, gen, entryItem, gs, idxItems, vf, cfg: o.cfg || {}, qr: o.qr || '', url: o.url || '' };

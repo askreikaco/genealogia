@@ -172,3 +172,25 @@ test('khổ: portrait A4 is planned on its own page size (more pages, every page
   assert.equal(planBook(M, { orient: 'land' }).pages.length, land.pages.length, 'landscape is unchanged after a portrait plan');
   for (const pg of port.pages) if (pg.kind === 'chart') for (const f of pg.figs) assert.ok(!f.s || f.s <= 1.5, 'chart scale is sane');
 });
+
+// One column grid for every list section (index, verification, giỗ calendar, member lists): 3 columns, no 4.
+test('every list section is a 3-column flow; no section uses 4 columns', async () => {
+  const { bookModel, planBook, PAGES } = await lib();
+  const M = bookModel(persons());
+  for (const opts of ['', { orient: 'port' }, { layout: 'gen' }]) {
+    const plan = planBook(M, opts);
+    const flows = plan.pages.filter((pg) => pg.kind === 'flow');
+    assert.ok(flows.length > 0, 'the plan has list sections');
+    for (const pg of flows) {
+      assert.equal(pg.ncols, 3, `page ${pg.n} (${pg.run}): ncols ${pg.ncols}`);
+      assert.equal(pg.cols.length, 3, `page ${pg.n} (${pg.run}): ${pg.cols.length} column boxes`);
+      assert.ok(!pg.cls || !/idx3|col4/.test(pg.cls), `page ${pg.n}: 4-column class ${pg.cls}`);
+    }
+    for (const label of ['Tra tên theo vần', 'Cần bổ sung, xác minh', 'Lịch giỗ âm lịch']) {
+      const hit = plan.toc.find(([t]) => t === label);
+      assert.ok(hit, `section "${label}" is in the plan`);
+      assert.equal(plan.pages[hit[1] - 1].ncols, 3, `"${label}" is 3 columns`);
+    }
+  }
+  assert.equal(PAGES.land.w, 842, 'the reference page is unchanged');
+});
