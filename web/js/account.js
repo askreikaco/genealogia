@@ -5,7 +5,7 @@
 // Google again (/api/auth/google?mode=reauth) and comes back here.
 import { famHash } from './store.js';
 import { esc } from './model.js';
-import { calmRow, calmAct, cic, popMenu, toast, confirmModal, fmtTime, fmtDate, moreFold } from './ui.js';
+import { calmRow, calmAct, cic, popMenu, toast, confirmModal, fmtTime, fmtDate, moreFold, tag as uiTag } from './ui.js';
 import { dangerItem, dangerLabel, confirmDanger, dangerButton, dangerZone } from './danger.js';
 import { addPasskey, canAddPasskey } from './passkey.js';
 
@@ -26,7 +26,7 @@ const EVENT = {
   totp_enabled: 'Bật xác minh 2 bước', totp_disabled: 'Tắt xác minh 2 bước', totp_failed: 'Nhập sai mã xác minh 2 bước',
   recovery_regenerated: 'Tạo mã khôi phục mới',
 };
-const tag = (t, tone = 'gray') => ` <span class="tag sm ${tone}">${esc(t)}</span>`;
+const tag = (t, tone = 'gray') => ` ${uiTag(esc(t), { tone, sm: true })}`;
 const more = (label, attrs) => calmAct({ icon: cic('more', 20), label, attrs });
 const group = (title, rows, hint = '') => `<section class="mg acc-g"><h2 class="mg-h">${esc(title)}</h2>${rows.length ? `<div class="mg-g">${rows.join('')}</div>` : ''}${hint ? `<p class="sub acc-hint">${hint}</p>` : ''}</section>`;
 const sub = (title, rows, hint = '') => `<div class="acc-sub"><h3 class="mg-h acc-sub-h">${esc(title)}</h3><div class="mg-g">${rows.join('')}</div>${hint ? `<p class="sub acc-hint">${hint}</p>` : ''}</div>`;

@@ -96,7 +96,7 @@ const visibleNames = async (page) => {
   return [...out].sort();
 };
 const foldOf = (page) => page.locator('#fpform [data-fp-fold] > details');
-const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
 const shot = async (page, name) => {
   if (!SHOT) return;
   fs.mkdirSync(SHOT, { recursive: true });

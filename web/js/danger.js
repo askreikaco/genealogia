@@ -45,20 +45,17 @@ export function confirmDanger({ title, lose = '', restore = '', confirm = 'Xóa 
   return document.getElementById('dcf');
 }
 
-// After a delete: the item is in Thùng rác; "Hoàn tác" restores it for 10 s.
-export function undoToast(msg, onUndo, { ms = 10000 } = {}) {
-  document.querySelectorAll('.toast.undo').forEach((x) => x.remove());
-  const t = document.createElement('div'); t.className = 'toast undo'; t.setAttribute('role', 'status');
-  t.innerHTML = `<span data-undo-msg>${esc(msg)}</span><button type="button" class="undo-b" data-undo>Hoàn tác</button>`;
-  document.body.append(t);
-  let end = setTimeout(() => t.remove(), ms);
-  const b = t.querySelector('[data-undo]'); const m = t.querySelector('[data-undo-msg]');
-  b.onclick = async () => {
-    clearTimeout(end); b.disabled = true;
-    try { await onUndo(); m.textContent = 'Đã hoàn tác'; } catch (e) { m.textContent = e?.message || String(e); }
-    b.remove(); end = setTimeout(() => t.remove(), 3000);
-  };
-  return t;
+// After a delete: the item is in Thùng rác; "Hoàn tác" restores it for 10 s (the DS toast action, ui.js toast()).
+// Undo success: a plain "Đã hoàn tác" toast. Undo failure: the error text as a toast.
+// ui.js is loaded on first use: it touches document at load, and this module is also imported by the Node test fixtures.
+export async function undoToast(msg, onUndo, { ms = 10000 } = {}) {
+  const { toast } = await import('./ui.js');
+  return toast(msg, {
+    label: 'Hoàn tác',
+    onClick: async () => {
+      try { await onUndo(); toast('Đã hoàn tác'); } catch (e) { toast(e?.message || String(e)); }
+    },
+  }, { ms });
 }
 export async function restoreTrash(fam, id) {
   const r = await fetch(`/api/trash/${encodeURIComponent(id)}/restore?family=${encodeURIComponent(fam)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });

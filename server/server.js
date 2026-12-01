@@ -40,9 +40,6 @@ const TOTP_RULES = require('./totp-rules');
 const EV = require('./events');
 const { mountOAuth } = require('./ai-oauth');
 const { mountMcp } = require('./ai-mcp');
-const HC = require('./http-cache'); // ETag + revalidation for per-user reads, immutable versioned assets
-const RL = require('./rate-limit'); // per-account token buckets on /api/ writes, exports and searches
-const JOBS = require('./jobs'); // export job queue (GEDCOM, package), one at a time
 
 const PORT = Number(process.env.PORT || 3090);
 const SECRET = process.env.SESSION_SECRET || '';
@@ -75,12 +72,6 @@ app.use(async (req, res, next) => {
   try { const s = readSessionAll(req); const sids = s ? s.accs.map((x) => x.sid).filter(Boolean) : []; if (sids.length) req._goneSids = await ACC.revokedOf(pool, sids); } catch (e) { console.error('session gate', e.message); }
   next();
 });
-// The account a request acts as, for rate limits and export jobs: account id, else email, device or editor code; null = guest.
-const actorOf = (req) => { const s = readSession(req); return s ? (s.aid || s.email || (s.dev ? 'd:' + s.dev : 'c:' + s.name)) : null; };
-app.use(RL.middleware(actorOf));
-// Per-user reads: a strong ETag and `private, no-cache`, 304 when unchanged (http-cache.js). Tokens and secrets keep no-store.
-app.get(['/api/me', '/api/me/prefs', '/api/persons', '/api/events', '/api/events/titles', '/api/families', '/api/families/:ref'], HC.revalidate);
-app.use('/api/cal-token', HC.noStore); // the private calendar link is a secret: never stored by any cache
 
 // ---- session (HMAC-signed cookie, 30 days, httpOnly) ----
 // One cookie holds every account signed in on this device: accs = [{k:'g', email, name, gn, fn} | {k:'c', name}]
@@ -428,6 +419,7 @@ app.post('/api/logout', async (req, res) => {
 app.get('/api/me', async (req, res, next) => {
   try {
     const w = await who(req);
+    res.set('Cache-Control', 'no-store');
     const sess = readSession(req);
     const all = readSessionAll(req);
     // accounts in this cookie whose session was revoked elsewhere: the device wipes their data at once (store.js goneCheck)
@@ -596,6 +588,7 @@ app.get('/api/persons', H(async (req, res) => {
   const managed = w.email && !w.code ? await PM.managedIds(pool, famId, w.email) : new Set();
   const items = (await withRel(rel, rows, full)).map((r) => ({ id: r.id, v: Number(r.version), deleted: r.deleted, data: r.deleted ? null : withSid(full || (managed.has(r.id) && !isDead(r.data)) ? withContacts(r.data) : publicView(r.data, { flag: true, living: effectiveLiving(famLiv, r.self_visibility) }), r.short_id) }));
   const next_since = items.length ? items[items.length - 1].v : since;
+  res.set('Cache-Control', 'no-store');
   // rel: the family's relations as the viewer may see them; source 'legacy' = derived from the person fields (no backfill yet)
   res.json({ items, next_since, role: w.role, family: f.id, branch: !!br, rel: { source: rel.source, parent_child: rel.pc, couple: rel.cp } });
 }));
@@ -618,15 +611,13 @@ app.get('/api/book/outline', H(async (req, res) => {
   // scope params: root (or legacy chi), dir down|up|both, gen N (0 = all), spouses 0|1, daughters full|name, status all|living|dead
   const pid = (k) => (typeof req.query[k] === 'string' && isPersonId(req.query[k]) ? req.query[k] : '');
   const q = req.query;
-  // the quick filters of the viewer's preset apply when the address does not name them
-  const pf = (await presetOf(req, f.id, q.pc) || {}).filters || {};
   const opts = {
     root: pid('root') || pid('chi'),
     dir: ['up', 'both'].includes(q.dir) ? q.dir : 'down',
-    maxGen: Math.max(0, parseInt(q.gen ?? pf.gen, 10) || 0),
+    maxGen: Math.max(0, parseInt(q.gen, 10) || 0),
     spouses: q.spouses !== '0',
     daughters: q.daughters === 'name' ? 'name' : 'full',
-    status: ['living', 'dead'].includes(q.status) ? q.status : (['living', 'dead'].includes(pf.status) ? pf.status : 'all'),
+    status: ['living', 'dead'].includes(q.status) ? q.status : 'all',
     layout: ['gen', 'summary'].includes(q.layout) ? q.layout : 'branch',
     orient: q.orient === 'port' ? 'port' : 'land',
     fan: q.fan !== '0',
@@ -650,9 +641,7 @@ app.get('/api/book/outline', H(async (req, res) => {
   const blib = await bookPlanLib();
   const stored = (await pool.query('select book_config from families where id = $1', [view.famId])).rows[0]?.book_config || {};
   const parsedCfg = BX.parseBookConfig(stored, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
-  const bookNewer = (parsedCfg.warnings || []).includes('newer_version');
-  const preset = await presetOf(req, view.famId, q.pc, blib);
-  const bcfg = BX.effectiveConfig(parsedCfg.value || {}, preset); // family default, then the viewer's preset on top
+  const bcfg = parsedCfg.value || {}; const bookNewer = (parsedCfg.warnings || []).includes('newer_version');
   const evIds = new Set(allRows.filter((r) => !r.deleted && r.data).map((r) => r.id));
   const { rows: srcRows } = await pool.query('select id, title, author, year, url from sources where family_id = $1 and deleted_at is null', [view.famId]);
   const { rows: evRows } = await pool.query('select person_id, sources from events where family_id = $1 and jsonb_array_length(sources) > 0', [view.famId]);
@@ -683,7 +672,7 @@ app.get('/api/book/outline', H(async (req, res) => {
   }
   const emblem = (await emblemFlags(f.id)).has(f.id);
   res.set('Cache-Control', 'no-store');
-  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem, book: { config: bcfg, signed: !!readSession(req)?.aid, newer_version: bookNewer, sections: blib.SECTIONS.map((x) => ({ id: x.id, title: x.title, group: x.group, defaultOn: x.defaultOn, order: x.order })) } });
+  res.json({ family: f.id, name: f.name, han: f.han || '', role: w.role, v: ver, plan, emblem, book: { config: bcfg, newer_version: bookNewer, sections: blib.SECTIONS.map((x) => ({ id: x.id, title: x.title, defaultOn: x.defaultOn, order: x.order })) } });
 }));
 // Tùy chỉnh sách: the family's book settings (owner, admin or editor). Validated against the section registry (book-extras.js).
 app.patch('/api/families/:ref/book-config', sameSite, H(async (req, res) => {
@@ -699,49 +688,6 @@ app.patch('/api/families/:ref/book-config', sameSite, H(async (req, res) => {
   await pool.query('update families set book_config = $2::jsonb where id = $1', [f.id, JSON.stringify(next)]);
   bookCache.clear();
   res.json({ ok: true, config: next, warnings: r.warnings });
-}));
-// The viewer's own book preset (Tùy chỉnh sách): a signed-in account reads its row; a guest's rides on ?pc= (localStorage on
-// the device). null when there is none. Validated like the family default (parseBookConfig).
-async function presetOf(req, famId, pc, blib) {
-  const aid = readSession(req)?.aid;
-  const ids = (blib || await bookPlanLib()).SECTIONS.map((x) => x.id);
-  if (!aid) return BX.presetFromParam(pc, ids, (blib || await bookPlanLib()).SECTION_ALIASES);
-  const { rows } = await pool.query('select config from book_presets where account_id = $1 and family_id = $2', [aid, famId]);
-  return rows[0] ? (BX.parseBookConfig(rows[0].config, ids, (blib || await bookPlanLib()).SECTION_ALIASES).value || null) : null;
-}
-// Tùy chỉnh sách: the page's data. The family default, the viewer's preset and the config the book uses (effective).
-app.get('/api/families/:ref/book/preset', H(async (req, res) => {
-  const f = await findFamily(req.params.ref);
-  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
-  const w = await who(req, f.id);
-  if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
-  const blib = await bookPlanLib();
-  const famCfg = BX.parseBookConfig((await pool.query('select book_config from families where id = $1', [f.id])).rows[0]?.book_config || {}, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES).value || {};
-  const preset = await presetOf(req, f.id, req.query.pc, blib);
-  res.set('Cache-Control', 'no-store');
-  res.json({ family: f.id, slug: f.slug || '', signed: !!readSession(req)?.aid, canDefault: ROLE_RANK[w.role] >= ROLE_RANK.editor, preset, family_default: famCfg, effective: BX.effectiveConfig(famCfg, preset) });
-}));
-// Tùy chỉnh sách: the viewer's own preset, autosaved. Signed-in accounts only (a guest's is kept on the device). Same schema and
-// the 32 KB cap as every book config (parseBookConfig). {} resets the preset to the family default.
-app.put('/api/families/:ref/book/preset', sameSite, H(async (req, res) => {
-  const f = await findFamily(req.params.ref);
-  if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
-  const w = await who(req, f.id);
-  if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
-  const aid = readSession(req)?.aid;
-  if (!aid) throw new HttpError(401, 'Đăng nhập để lưu tùy chỉnh trên máy chủ.');
-  const blib = await bookPlanLib();
-  const r = BX.parseBookConfig(req.body, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
-  if (r.error) throw new HttpError(400, r.error);
-  const { rows } = await pool.query('insert into book_presets (account_id, family_id, config, updated_at) values ($1, $2, $3::jsonb, now()) on conflict (account_id, family_id) do update set config = excluded.config, updated_at = now() returning updated_at', [aid, f.id, JSON.stringify(r.value)]);
-  res.json({ ok: true, preset: r.value, warnings: r.warnings, updated_at: rows[0].updated_at });
-}));
-// Tùy chỉnh sách: validate a book config file without saving it (import). The same parser as the PUT and the family default.
-app.post('/api/book/config/check', sameSite, H(async (req, res) => {
-  const blib = await bookPlanLib();
-  const r = BX.parseBookConfig(req.body, blib.SECTIONS.map((x) => x.id), blib.SECTION_ALIASES);
-  if (r.error) throw new HttpError(400, r.error);
-  res.json({ config: r.value, warnings: r.warnings });
 }));
 // Hiện liên hệ trong sách gia phả: the member's own opt-in for this family (default off). Only a signed-in member.
 app.get('/api/families/:ref/book-contact', H(async (req, res) => {
@@ -812,6 +758,7 @@ app.get('/api/events', H(async (req, res) => {
   const p = await evPersonFor(view.famId, String(req.query.person || ''));
   if (!p || (view.ids && !view.ids.includes(p.id))) throw new HttpError(404, 'Không tìm thấy người này.');
   const R = await EV.rules();
+  res.set('Cache-Control', 'no-store');
   if (!R.canSeeEventsOf(p.data, { member: canSeePrivate(w), familyReadable: true })) return res.json({ hidden: true, items: [], stories: [], role: w.role });
   const stories = await EV.forViewer(pool, view.famId, await EV.listStories(pool, view.famId, p.id), canSeePrivate(w));
   res.json({ hidden: false, items: await EV.listEvents(pool, view.famId, p.id), stories, role: w.role });
@@ -824,6 +771,7 @@ app.get('/api/events/titles', H(async (req, res) => {
   if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
   const view = await BRN.viewOf(pool, f, canSeePrivate(w));
   const R = await EV.rules();
+  res.set('Cache-Control', 'no-store');
   res.json({ titles: await EV.titleSuggestions(pool, view.famId, (pid, data) => (!view.ids || view.ids.includes(pid))
     && R.canSeeEventsOf(data, { member: canSeePrivate(w), familyReadable: true })) });
 }));
@@ -1447,6 +1395,7 @@ function cleanPrefs(b) {
 app.get('/api/me/prefs', H(async (req, res) => {
   const email = await requireGoogle(req);
   const { rows } = await pool.query('select prefs from user_prefs where email=$1', [email]);
+  res.set('Cache-Control', 'no-store');
   res.json({ prefs: rows[0]?.prefs || {} });
 }));
 app.put('/api/me/prefs', H(async (req, res) => {
@@ -1715,6 +1664,7 @@ app.get('/api/families', H(async (req, res) => {
     return qt.every((t) => hay.some((h) => fz.tokenScore(t, h) > 0));
   });
   const em = await emblemFlags();
+  res.set('Cache-Control', 'no-store');
   res.json({ items: hits.map((r) => famView({ ...r, ...(em.get(r.id) || { has_emblem: false, emblem_v: 0 }) })) });
 }));
 // One family by id or slug. A link family opens by slug; a private one only for its members.
@@ -1724,6 +1674,7 @@ app.get('/api/families/:ref', H(async (req, res) => {
   const w = await who(req, f.id);
   if (!canRead(f, w)) throw new HttpError(403, 'Dòng họ này là riêng tư.');
   const { rows } = await pool.query(`${FAM_SELECT} where f.id = $2`, [w.email, f.id]);
+  res.set('Cache-Control', 'no-store');
   const em = (await emblemFlags(f.id)).get(f.id) || { has_emblem: false, emblem_v: 0 };
   const myRole = w.code ? 'admin' : (w.role === 'guest' ? null : w.role);
   res.json({ ...famView({ ...rows[0], ...em, my_role: myRole }), my_role: myRole });
@@ -1966,9 +1917,8 @@ const aiDeps = { pool, whoFor, readSession, findFamily, canRead, actorName, appl
 mountOAuth(app, aiDeps);
 mountMcp(app, aiDeps);
 // GEDCOM export and import (gedcom-routes.js): same gates as the rest of the API.
-mountGedcom(app, { pool, need, famOf, who, canSeePrivate, ownerOf: actorOf, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
-mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who, ownerOf: actorOf });
-JOBS.mount(app, { ownerOf: actorOf, HttpError });
+mountGedcom(app, { pool, need, famOf, who, HttpError, applyOp, actorName, clearBookCache: () => bookCache.clear() });
+mountPackage(app, { pool, HttpError, canSeePrivate, readSession, who });
 // Federation F0: GET /.well-known/giapha (public key, moved notice) and the manager's moved action (federation-routes.js).
 require('./federation-routes').mount(app, { pool, who, findFamily, H, HttpError, getVersion: () => SW_BUILD });
 require('./fed-follow-routes').mount(app, { pool, readSession, findFamily, H, HttpError }); // F1b: follow a tree on another server
@@ -2085,8 +2035,10 @@ app.get('/', async (req, res, next) => {
     res.set('Cache-Control', 'no-store'); res.redirect(302, famPath('', rows[0], 'tree'));
   } catch (e) { console.error('domain route', e.message); next(); }
 });
-// index.html and sw.js: no-cache (revalidate, so a deploy is visible at once); ?v=<build> or a hashed name: immutable.
-app.use(express.static(WEB, { setHeaders: HC.staticCache }));
+app.use(express.static(WEB, {
+  // no-cache: Cloudflare and browsers must revalidate (ETag) so a deploy is visible at once
+  setHeaders(res, p) { res.setHeader('Cache-Control', /\.(png|jpg|svg|webmanifest)$/.test(p) ? 'public, max-age=3600' : 'no-cache'); },
+}));
 // Book view may be embedded on other sites; the app itself may not.
 app.get('/book', (_req, res) => { res.sendFile(path.join(WEB, 'book.html')); });
 app.get(/^\/(?!api\/).*/, (_req, res) => { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.sendFile(path.join(WEB, 'index.html')); });

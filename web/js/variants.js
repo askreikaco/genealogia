@@ -3,7 +3,7 @@
 // reliable. Editors choose the value the profile shows ("Dùng giá trị này"), add another value with its source, or
 // remove one that is not shown. Fetched per person when a profile is drawn (cached a minute), not stored offline.
 import { esc } from './model.js';
-import { toast, sheet, KEEP } from './ui.js';
+import { toast, sheet, KEEP, tag as uiTag } from './ui.js';
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger } from './danger.js';
 
 export const FIELDS = { name: 'Họ tên', born: 'Năm sinh', died: 'Năm mất', birth_place: 'Nơi sinh', place: 'Nơi sống', burial: 'An táng' };
@@ -44,7 +44,7 @@ export function tag(personId, field) {
 const fmtAt = (at) => { try { return new Date(at).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: 'numeric', month: 'numeric', year: 'numeric' }); } catch { return ''; } };
 function itemHtml(x, canEdit) {
   const meta = [x.by ? `Ghi bởi ${esc(x.by)}` : '', x.at ? fmtAt(x.at) : '', `tin cậy: ${esc(QUALITY[x.quality] || x.quality)}`].filter(Boolean).join(' · ');
-  return `<li class="var-item${x.chosen ? ' on' : ''}" data-vid="${x.id}"><div class="var-hd"><b>${esc(x.value)}</b>${x.chosen ? '<span class="tag blue sm">Đang hiển thị</span>' : ''}</div>
+  return `<li class="var-item${x.chosen ? ' on' : ''}" data-vid="${x.id}"><div class="var-hd"><b>${esc(x.value)}</b>${x.chosen ? uiTag('Đang hiển thị', { tone: 'blue', sm: true }) : ''}</div>
     <span class="sub">${esc(x.source || 'Không ghi nguồn')}</span><span class="sub">${meta}</span>
     ${canEdit && !x.chosen ? `<div class="row"><button type="button" class="btn sm gh" data-var-use="${x.id}">Dùng giá trị này</button>${dangerButton('Xoá', `data-var-del="${x.id}" aria-label="Xoá giá trị ${esc(x.value)}"`, { size: 'sm' })}</div>` : ''}</li>`;
 }

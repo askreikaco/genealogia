@@ -9,26 +9,6 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { FONTS, WEB, seedPersons, seedPlan, staticServer, mockApi } = require('./_book-mock');
 
-// The settings page reads its preset from the server; a guest's preset rides in ?pc= (book-extras.js), so this read-only
-// route is enough here: the page renders, and the guest choices persist through the same ?pc= path after a reload.
-const BX = require('../../server/book-extras');
-// The settings link goes to '/#/t/<fam>/sach/tuy-chinh'; this static server has no app shell at '/', so '/' is answered with the
-// settings page alone (the real booksettings.js, same origin: the guest choices live in localStorage, shared with /book).
-const SETTINGS_HARNESS = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/listui.css"><link rel="stylesheet" href="/app.css"></head>
-<body style="background:#fff"><main id="m"></main><script type="module">
-import { settingsPage } from '/js/booksettings.js';
-settingsPage(document.getElementById('m'), { fam: 'duong' });
-</script></body></html>`;
-function presetRead(page) {
-  page.route((u) => new URL(u).pathname === '/', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: SETTINGS_HARNESS }));
-  return page.route(/\/api\/families\/duong\/book\/preset(\?.*)?$/, (route) => {
-    const pc = new URL(route.request().url()).searchParams.get('pc');
-    const preset = pc ? BX.presetFromParam(pc, [], {}) : null;
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ family: 'duong', slug: 'duong', signed: false, canDefault: false, preset, family_default: {}, effective: BX.effectiveConfig({}, preset) }) });
-  });
-}
-
 // The visitor label, copied from the source (booktext.js), never typed here.
 const labelVi = async () => (await import(pathToFileURL(path.join(WEB, 'js', 'booktext.js')).href)).tx('privateLabel', 'vi');
 const OLD_LABEL = 'Người còn sống';
@@ -53,7 +33,6 @@ async function open(width, height) {
   const page = await ctx.newPage();
   await page.route(FONTS, (r) => r.abort());
   await mockApi(page, []);
-  await presetRead(page);
   return { ctx, page };
 }
 const fold = (x) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/đ/g, 'd');
@@ -150,8 +129,8 @@ test('Filters: a status filter changes the count line and its tag; the tag clear
     const [dead, total2] = await count();
     assert.equal(total2, total, 'the total is the same');
     assert.ok(dead < total, 'the count shrinks with the filter: ' + dead + ' of ' + total);
-    assert.ok(await page.$('#tbar .tag.remove[data-untag="status"]'), 'the status tag shows');
-    await Promise.all([page.waitForURL((u) => !u.searchParams.has('status')), page.click('#tbar .tag.remove[data-untag="status"]')]);
+    assert.ok(await page.$('#tbar [data-untag="status"]'), 'the status tag shows');
+    await Promise.all([page.waitForURL((u) => !u.searchParams.has('status')), page.click('#tbar [data-untag="status"]')]);
     const [back] = await count();
     assert.equal(back, total, 'clearing the tag restores the family');
   } finally { await ctx.close(); }
@@ -163,12 +142,10 @@ test('Settings: colour, font, size and layout persist after a reload; hide-livin
     await page.goto(base + '/book?inapp=1');
     await page.waitForSelector('.pg .cover');
     await page.click('#bset');
-    await page.waitForSelector('#dpt');
-    await page.selectOption('#dpt', 'calm');
-    await page.selectOption('#dpf', 'sans');
-    await page.selectOption('#dps', 'l');
-    await page.goBack();
-    await page.waitForSelector('.pg .cover');
+    await page.waitForSelector('#setdlg[open] #pt');
+    await page.selectOption('#pt', 'calm');
+    await page.selectOption('#pf', 'sans');
+    await page.selectOption('#ps', 'l');
     assert.equal(await page.getAttribute('html', 'data-bk-theme'), 'calm', 'colour applies at once');
     await page.reload();
     await page.waitForSelector('.pg .cover');
@@ -176,23 +153,18 @@ test('Settings: colour, font, size and layout persist after a reload; hide-livin
     assert.equal(await page.getAttribute('html', 'data-bk-font'), 'sans', 'font persists');
     assert.equal(await page.getAttribute('html', 'data-bk-size'), 'l', 'size persists');
     await page.click('#bset');
-    await page.waitForSelector('#dpl');
-    await page.selectOption('#dpl', 'summary');
-    await page.goBack();
+    await page.selectOption('#pl', 'summary');
     await page.waitForSelector('.pg .cover');
+    assert.equal(await page.$eval('#pl', (el) => el.value), 'summary', 'layout persists');
     assert.equal(await page.$$eval('.entry', (els) => els.length), 0, 'summary prints no entries');
     await page.click('#bset');
-    await page.waitForSelector('#dpl');
-    assert.equal(await page.$eval('#dpl', (el) => el.value), 'summary', 'layout persists');
-    await page.check('#dphide');
-    await page.goBack();
+    await page.check('#phide');
     await page.waitForSelector('.pg .cover');
+    await page.click('#bset');
+    assert.equal(await page.$eval('#phide', (el) => el.checked), true, 'hide-living persists');
     const body = await page.textContent('body');
     assert.ok(body.includes(await labelVi()), 'living people print as a placeholder');
     assert.ok(!body.includes(OLD_LABEL), 'the old label is gone');
-    await page.click('#bset');
-    await page.waitForSelector('#dphide');
-    assert.equal(await page.$eval('#dphide', (el) => el.checked), true, 'hide-living persists');
   } finally { await ctx.close(); }
 });
 
@@ -278,26 +250,20 @@ test('language and Cách gọi: English wording on the page, the choice persists
     await page.goto(base + '/book?inapp=1');
     await page.waitForSelector('.pg .cover');
     await page.click('#bset');
-    await page.waitForSelector('#dplang');
-    await page.selectOption('#dplang', 'en');
-    await page.goBack();
+    await page.selectOption('#plang', 'en');
     await page.waitForSelector('.pg .cover');
     assert.equal(await page.getAttribute('html', 'lang'), 'en', 'the page language follows the setting');
     assert.equal(await page.getAttribute('#bq', 'placeholder'), 'Find a person in the book');
     assert.ok((await page.textContent('.cover .kick')).includes('Family genealogy'), 'cover kicker in English');
     await page.click('#bset');
-    await page.waitForSelector('#dpreg');
-    await page.selectOption('#dpreg', 'nam');
-    await page.goBack();
+    await page.selectOption('#preg', 'nam');
     await page.waitForSelector('.pg .cover');
     await page.click('#bset');
-    await page.waitForSelector('#dplang');
-    assert.equal(await page.$eval('#dplang', (el) => el.value), 'en', 'language persists');
-    assert.equal(await page.$eval('#dpreg', (el) => el.value), 'nam', 'Cách gọi shows the saved choice');
+    assert.equal(await page.$eval('#plang', (el) => el.value), 'en', 'language persists');
+    assert.equal(await page.$eval('#preg', (el) => el.value), 'nam', 'Cách gọi shows the saved choice');
     assert.equal(await page.evaluate(() => localStorage.getItem('kinRegion')), 'nam', 'stored under the app setting key');
     // the print path fills every page (the lazy pages hold the child-of lines)
-    await page.goBack();
-    await page.waitForSelector('.pg .cover');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => { window.print = () => {}; });
     await page.click('#bshare'); await page.click('#bprint');
     await page.waitForFunction(() => document.querySelectorAll('.pg .opener .cs').length > 0);
@@ -315,18 +281,15 @@ test('Khổ dọc: the portrait book has portrait pages on the screen and in the
     const before = await box();
     assert.ok(before.w > before.h, 'landscape by default');
     await page.click('#bset');
-    await page.waitForSelector('#dpp');
-    await page.selectOption('#dpp', 'port');
-    await page.goBack();
+    await page.selectOption('#ppap', 'port');
     await page.waitForSelector('.pg .cover');
+    await page.click('#bset');
+    assert.equal(await page.$eval('#ppap', (el) => el.value), 'port', 'Khổ persists');
     assert.equal(await page.getAttribute('html', 'data-bk-orient'), 'port');
     const after = await box();
     assert.ok(after.h > after.w, 'portrait pages on the screen');
     assert.equal(await page.evaluate(() => !!document.getElementById('bkpage') && document.getElementById('bkpage').textContent.includes('portrait')), true, 'print size is portrait');
     assert.ok(outlines.includes('port'), 'portrait is planned on its own page size (outline asked with orient=port)');
     assert.ok(await page.$$eval('.pg', (els) => els.length) > 0, 'the portrait plan is laid out');
-    await page.click('#bset');
-    await page.waitForSelector('#dpp');
-    assert.equal(await page.$eval('#dpp', (el) => el.value), 'port', 'Khổ persists');
   } finally { await ctx.close(); }
 });

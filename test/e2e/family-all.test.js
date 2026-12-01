@@ -135,17 +135,17 @@ test('phone: Dòng họ filter in the sheet, active tag removes it; person links
     assert.match(href, /^#\/t\/(0123abcd1234|d0ea0a000001)\/person\//);
     await page.click('[data-fp]');
     await page.selectOption('#ffamp', 'dong-a');
-    await page.waitForSelector('.ltags .tag.remove');
-    assert.match(await page.textContent('.ltags .tag.remove'), /Dòng họ: Nguyễn/);
+    await page.waitForSelector('.ltags .rds-tag--removable');
+    assert.match(await page.textContent('.ltags .rds-tag--removable'), /Dòng họ: Nguyễn/);
     assert.equal(await page.locator('.cards .pi-card').count(), 2);
     if (SHOTS) {
       await page.click('[data-fp]'); await page.selectOption('#ffamp', 'dong-a');
       await page.click('[data-fp]'); await page.screenshot({ path: path.join(SHOTS, 'list-filter-sheet-390.png') });
       await page.keyboard.press('Escape');
     }
-    await page.click('.ltags .tag.remove');
+    await page.click('.ltags .rds-tag__remove');
     await page.waitForFunction(() => document.querySelectorAll('.cards .pi-card').length === 5);
-    assert.equal(await page.locator('.ltags .tag.remove').count(), 0);
+    assert.equal(await page.locator('.ltags .rds-tag--removable').count(), 0);
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }

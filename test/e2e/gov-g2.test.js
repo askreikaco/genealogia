@@ -172,7 +172,7 @@ test('Người hiệu đính: the same vote card, finished motions are dense row
       if (!box || !box.querySelector('[data-vote-card][data-motion="3"]') || !box.querySelector('.vdone')) return false;
       return {
         cards: [...box.querySelectorAll('[data-vote-card][data-motion]')].map((c) => ({ cls: c.className, h: c.querySelector('.vc-h')?.tagName, meta: !!c.querySelector('.vc-meta'), rowN: c.querySelectorAll('.vc-row .vc-ch').length })),
-        done: [...box.querySelectorAll('.vdone')].map((d) => d.querySelector('.vdone-m .tag')?.textContent || ''),
+        done: [...box.querySelectorAll('.vdone')].map((d) => d.querySelector('.vdone-m .rds-tag, .vdone-m .tag')?.textContent || ''),
         btns: box.querySelectorAll('.btn').length,
         heads: [...box.querySelectorAll('h2.mg-h')].map((x) => x.textContent),
         text: box.innerText,

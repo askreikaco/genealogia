@@ -154,7 +154,7 @@ export function tlSheet(f) {
 export const tlSheetDialog = (f) => fpanel(tlSheet(f));
 
 // One card (or a calm derived row). canEdit: show the edit button (members suggest, editors edit).
-const HIST_TAG = '<span class="tag gray sm">Lịch sử</span> ';
+const HIST_TAG = `${tag('Lịch sử', { tone: 'gray', sm: true })} `;
 // A person's name inside an event label, as a link to their profile (first occurrence only).
 const linkName = (text, id, name, href) => {
   const t = esc(text); const n = esc(name || '');
@@ -186,7 +186,7 @@ function privCardHtml(row, { signedIn, joinHref, loginHref }) {
   const note = signedIn ? '' : `<p class="priv-txt">${esc(ph.priv_out).replace(esc(ph.priv_login), `<a class="priv-cta" href="${esc(loginHref)}">${esc(ph.priv_login)}</a>`)}</p>`;
   const line = signedIn ? `<p class="priv-txt">${esc(ph.priv_in)} <a class="priv-cta" href="${esc(joinHref)}">${esc(ph.priv_join)}</a></p>` : note;
   return `<li class="rel priv"><div class="dt">${dt}</div><div class="rail"><span class="dot"></span></div>`
-    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} <span class="tag gray sm">tự động</span></span>`
+    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} ${tag('tự động', { tone: 'gray', sm: true })}</span>`
     + `<h3>${esc(e.label)}</h3>${bar}${line}</div></li>`;
 }
 // A birth with no recorded year (members see it too, so the counts agree with a guest's privacy card): undated, the usual
@@ -194,7 +194,7 @@ function privCardHtml(row, { signedIn, joinHref, loginHref }) {
 function undatedBirthCardHtml(row) {
   const e = row.e;
   return `<li class="rel undated"><div class="dt"><b></b></div><div class="rail"><span class="dot"></span></div>`
-    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} <span class="tag gray sm">tự động</span></span>`
+    + `<div class="card"><span class="kind">${esc(GROUP.desc[1])} ${tag('tự động', { tone: 'gray', sm: true })}</span>`
     + `<h3>${esc(e.label)}</h3><p class="sub">Chưa rõ năm sinh</p></div></li>`;
 }
 function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, selfId = null }) {
@@ -208,7 +208,7 @@ function cardHtml(row, { ageLabel, canEdit, nameOf, editLbl, personHref = null, 
   const nsrc = (e.sources || []).length; const photos = e.photos ? e.photos.length : 0;
   const cnt = !d && (nsrc || photos) ? `<span class="cnt">${nsrc ? `<span>${evIcon('doc', 14)}${nsrc}</span>` : ''}${photos ? `<span>${evIcon('photo', 14)}${photos}</span>` : ''}</span>` : '';
   const grp = GROUP[e.group] || GROUP.family;
-  const kind = d ? `<span class="kind">${e.group === 'hist' ? '' : evIcon('fam', 16)}${esc(grp[1])}${e.group === 'hist' ? '' : ' <span class="tag gray sm">tự động</span>'}</span>`
+  const kind = d ? `<span class="kind">${e.group === 'hist' ? '' : evIcon('fam', 16)}${esc(grp[1])}${e.group === 'hist' ? '' : ' ' + tag('tự động', { tone: 'gray', sm: true })}</span>`
     : `<span class="kind">${typeIcon(e.type, 16)}${esc(typeLabel(e.type))}</span>`;
   const src = e.group === 'hist' && e.source ? `<a class="sub" href="${esc(e.source)}" target="_blank" rel="noopener">Nguồn ›</a>` : '';
   // the first citation (title, then its page) and how many more: one short line, cut at the card's edge
@@ -309,7 +309,7 @@ export function storiesBodyHtml({ name, events, summary, stories, canEdit, selfI
   const list = all.filter((s) => stMatch(s, f, { selfId, personName, me }))
     .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   const body = summary ? summary.body : autoSummary(name, events);
-  const sumCard = body ? `${card(`<div class="lshead"><h3 class="lsh">Câu chuyện đời${summary ? '' : ' <span class="tag gray">tự tạo</span>'}</h3>`
+  const sumCard = body ? `${card(`<div class="lshead"><h3 class="lsh">Câu chuyện đời${summary ? '' : ' ' + tag('tự tạo', { tone: 'gray' })}</h3>`
     + (canEdit ? `<button type="button" class="ib" data-sum-edit aria-label="Sửa" title="Sửa">${cic('pencil', 16)}</button>` : '') + `</div>`
     + `${storyTextHtml(body, { full })}`, { tag: 'section', cls: 'lifestory', attrs: `aria-label="Câu chuyện đời"` })}` : '';
   const storyCard = (s) => {

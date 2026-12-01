@@ -73,7 +73,7 @@ async function newPage(width = 390, owner = true) {
   page.on('pageerror', (e) => errs.push(String(e)));
   return { ctx, page, errs };
 }
-const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
 const shot = async (page, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await toastGone(page); await page.screenshot({ path: path.join(SHOT, name), fullPage: false }); } };
 // The event page for a person (the timeline's add); waits until the editor is drawn and settled.
 async function openEventPage(page, id) {
