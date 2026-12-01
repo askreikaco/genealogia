@@ -103,7 +103,7 @@ test('no Chắt or deeper in Quan hệ: no group, no row, no fold; Cháu is the 
     assert.equal(g[g.length - 1].title.startsWith('Cháu'), true, 'Cháu is the last group');
     // the Tổ tiên card lists the ancestors (never the descendants): E1 (a Chắt) is not in it, the grandparents are
     assert.equal(await s.page.locator('section[aria-label="Tổ tiên"]').count(), 1, 'the Tổ tiên card is there (ancestors on record)');
-    const card = await s.page.$$eval('section[aria-label="Tổ tiên"] .calm-n', (els) => els.map((e) => e.textContent.trim()));
+    const card = await s.page.$$eval('section[aria-label="Tổ tiên"] .tn .tnm b', (els) => els.map((e) => e.textContent.replace(/^(Ông|Bà)( \d+)? · /, '').trim()));
     assert.ok(!card.includes('Dương Văn Chắt'), 'no descendant in the card: ' + card.join(' | '));
     assert.ok(card.includes('Dương Văn Cố'), 'the great-grandparent GG1 is in the card: ' + card.join(' | '));
     await s.ctx.close();
@@ -168,7 +168,7 @@ test('screenshots (only with GP_SHOT_DIR): the Quan hệ card at 390 light and 1
     for (const [width, scheme] of [[390, 'light'], [1280, 'dark']]) {
       const s = await open1(browser, 'S1', { viewport: { width, height: 844 }, scheme });
       await ready(s.page);
-      await s.page.locator('section.relsec').screenshot({ path: path.join(SHOTS, `rel2-${width}-${scheme}.png`) });
+      await s.page.locator('section.relsec[aria-label="Quan hệ"]').screenshot({ path: path.join(SHOTS, `rel2-${width}-${scheme}.png`) });
       const sw = await s.page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(sw <= width, `no horizontal scroll at ${width} (${sw})`);
       await s.ctx.close();

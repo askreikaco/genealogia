@@ -259,11 +259,14 @@ test('a repeated grandparent is one Ông bà row; no tree link without ancestors
     // no ancestor beyond grandparents (P001 is the top of the line): no tree link for ancestors
     assert.equal(await page.locator('section.relsec a.calm', { hasText: 'Xem tổ tiên trên cây' }).count(), 0, 'no ancestor link');
     assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
-    // the restored Tổ tiên card lists the ancestors only (no row for the person); every ancestor row opens its profile
-    const tt = await page.$$eval('section[aria-label="Tổ tiên"] li:not(.ped-fold)', (lis) => lis.map((li) => ({ link: !!li.querySelector('a'), text: li.textContent })));
-    assert.ok(tt.length >= 1, 'the card has ancestor rows');
-    assert.equal(tt.every((r) => r.link), true, 'every ancestor row is a link');
-    assert.equal(tt.some((r) => r.text.includes('Dương Văn Chắt')), false, 'the person is not a row of the card');
+    // the lineage card (PR #211): the person is the FIRST row (highlighted, not a link); the ancestor rows below it open their profiles
+    const tt = await page.$$eval('section[aria-label="Tổ tiên"] ul.lin > li', (lis) => lis
+      .filter((li) => !/lin-(fold|tag|clan)/.test(li.className))
+      .map((li) => ({ link: !!li.querySelector('a'), text: li.textContent })));
+    assert.ok(tt.length >= 2, 'the card has the person and ancestor rows');
+    assert.equal(tt[0].text.includes('Dương Văn Chắt'), true, 'the person is the first row');
+    assert.equal(tt[0].link, false, 'the person row is not a link');
+    assert.equal(tt.slice(1).every((r) => r.link), true, 'every ancestor row is a link');
     if (SHOT) await page.locator('section.relsec').first().screenshot({ path: path.join(SHOT, 'quanhe-repeated-1280.png') });
     await page.goto(base + '/#tree/@P001');
     await page.waitForSelector('.tdesk svg.tchart', { timeout: 10000 });

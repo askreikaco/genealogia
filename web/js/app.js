@@ -13,7 +13,7 @@ import * as CN from './council.js';
 import * as NW from './news.js';
 import { icsCalendar } from './ics.js';
 import { canonicalView, mergeLich, dayMs } from './lich-merge.js';
-import { build, rank, years, yearsHtml, relation, isDead, gioOf, branchOf, lineage, esc, spousesOf, baseOf, genOf, inChi } from './model.js';
+import { build, rank, years, yearsHtml, relation, isDead, gioOf, branchOf, lineage, esc, baseOf, genOf, inChi } from './model.js';
 import { factGroups, factCardHtml, bornHintShown } from './facts.js';
 import { branchesOf, branchInfo, founderOf } from './branches.js';
 import { bareName } from './famlabel.js';
@@ -39,7 +39,7 @@ import * as LK from './links.js';
 import * as FD from './fed-links.js'; // F3: "same person" with a person on another server (the ⋯ menu)
 import { AI_RECIPES } from './ai-recipes.js';
 import * as BT from './branch-trees.js';
-import { personItem } from './person-item.js';
+import { personItem, spouseRow, spouseList } from './person-item.js';
 import { openContactImport } from './contacts-import.js';
 import { CONTACT_TYPES, TYPE as CTYPE, listOf as contactList, contactHref, itemError as contactError, cleanList, sameList } from './contacts-model.js';
 import { FORMS_VI } from './forms-vi.js';
@@ -507,17 +507,25 @@ const gioTile = (t) => { const s = String(t || '').trim(); const m = s.match(/(\
 const clamp2 = (t) => `<span class="clamp2" title="${esc(t)}">${esc(t)}</span>`;
 // The trees above the root, read once for the list rows and the chart's context cards: head = TOÀN CẦU and QUỐC GIA cards,
 // near = the nearest linked upper tree, toRoot = the line to the root ({ style, why }). any = the tree has a surname.
-function treeContext() {
-  const f = S.curFamily(); LK.ensure(f); const name = S.familyName(f); const surname = CL.familySurname(name);
-  if (!surname) return { any: false, head: [], near: [], toRoot: null };
+// The clan cards of a family, the Cây tab's order (TOÀN CẦU, then QUỐC GIA when known): { surname, head }. Shared by the Cây
+// list (treeContext, above the root) and the profile's Tổ tiên (pedigreeHtml, which runs the other way: nation, then clan).
+function clanHeadCards(f) {
+  const name = S.familyName(f); const surname = CL.familySurname(name);
+  if (!surname) return { surname: '', head: [] };
   const country = S.familyMeta(f)?.country || ''; const clanOk = CL.inClan(name, country); // a non-VN tree has no clan: no TOÀN CẦU / QUỐC GIA rows
   const meta = (clanOk && CL.clanMeta(name, renderSoon, country)) || { trees: 0, han: '' };
-  const up = LK.upLinkOf(f, treeRootIds()); const upP = up && M.byId.get(up.person);
   const head = clanOk ? [{ kind: 'Toàn cầu', title: `Họ ${surname}`, sub: meta.trees ? `${meta.trees} cây` : '', href: CL.clanHref(name, country), style: 'dot', why: '', tile: surnameTileOf(surname) }] : [];
   // QUỐC GIA: this tree's country (Cài đặt dòng họ), else the clan's most common one; shown whenever any tree has one
   const qgs = (meta.countries || []).filter((c) => c.code !== 'NONE');
   const mine = country; const qg = clanOk && ((mine && qgs.find((c) => c.code === mine)) || (mine ? { code: mine, trees: 1 } : qgs[0]));
   if (qg) head.push({ kind: 'Quốc gia', title: `Họ ${surname} · ${countryName(qg.code)}`, han: meta.han, sub: `${qg.trees} cây`, href: `${CL.clanHref(name, country)}?qg=${qg.code}`, style: 'dot', why: 'nhóm theo họ' });
+  return { surname, head };
+}
+function treeContext() {
+  const f = S.curFamily(); LK.ensure(f); const name = S.familyName(f);
+  const { surname, head } = clanHeadCards(f);
+  if (!surname) return { any: false, head: [], near: [], toRoot: null };
+  const up = LK.upLinkOf(f, treeRootIds()); const upP = up && M.byId.get(up.person);
   const near = up && upP ? [{ kind: 'Cây trên', title: up.other_label, sub: [up.other_name, up.other_years].filter(Boolean).join(' · '), href: LK.treeHref(up.other_family, up.other_person), style: 'dot', why: 'nhóm theo họ', tile: surnameTileOf(surname) }] : [];
   const toRoot = near.length ? { style: 'solid', why: `${up.other_parents.map((x) => x.name).join(' và ')} là ${up.other_parents.length > 1 ? 'cha mẹ' : 'cha/mẹ'} của ${nmOf(upP)}` } : { style: 'dot', why: 'cùng họ, chưa nối người' };
   return { any: true, head, near, toRoot };
@@ -602,7 +610,8 @@ function treeRowsHtml({ show, hits, jump, inlawJump, chi, plain, isOpen, desk, s
     const sub = [depth ? '' : 'Đời ' + (d.gen || '?'), yearsHtmlOf(p), d.gio_lunar || d.death_lunar ? 'Giỗ ' + esc(d.gio_lunar || d.death_lunar) + ' ÂL' : ''].filter(Boolean).join(' · ');
     const toggle = ks.length ? `<button class="tg ${open_ ? 'op' : ''}" data-tg="${p.id}" aria-expanded="${open_}" aria-label="${open_ ? 'Đóng' : 'Mở'} nhánh">${open_ ? '−' : '+' + ks.length}</button>` : '';
     out.push(personItem({ rank: isLabelOnly(d) ? '' : rank(d), name: nameOf(d), sex: d.sex }, { variant: 'tree', depth, href: hf(`person/${p.id}`), hit: !!hits?.has(p.id), on: desk && p.id === sel, attrs: desk ? `data-sel="${p.id}"` : '', badge: d.name_han ? ` <span class="nhan" lang="zh-Hant">${esc(d.name_han)}</span>` : '', sub, action: toggle }));
-    for (const s of (M.inlaws(p.id).length ? M.inlaws(p.id).map((q) => ({ n: q.data.spouse_n, name: q.data.name, note: years(q.data), id: q.id })) : spousesOf(d))) out.push(`<${s.id ? 'a href="' + hf('person/' + s.id) + '"' : 'div'} class="tsp${s.id && s.id === inlawJump ? ' hit' : ''} ${d.sex === 'f' ? 'm' : 'f'}" style="--d:${depth}"><span class="tsl">${d.sex === 'f' ? 'Chồng' : 'Vợ'}${spousesOf(d).length > 1 ? ' ' + s.n : ''}</span><b>${esc(s.name)}</b>${s.note ? `<span class="sub">${esc(s.note)}</span>` : ''}</${s.id ? 'a' : 'div'}>` + (plain ? spouseTree(s, depth) : ''));
+    const sp = spouseList(M, p);
+    for (const s of sp.list) out.push(spouseRow({ name: s.name, note: s.note, n: s.n, multi: sp.multi, id: s.id, href: s.id ? hf('person/' + s.id) : '', hit: !!s.id && s.id === inlawJump, sex: d.sex, depth }) + (plain ? spouseTree(s, depth) : ''));
     if (plain) out.push(lowerCards(p, depth));
     if (open_ && ks.length) out.push(`<div class="tgen" style="--d:${depth + 1}">Đời ${(d.gen || 0) + 1} · ${ks.length} người con</div>`);
     if (open_) for (const c of ks) walk(c, depth + 1);
@@ -1191,7 +1200,7 @@ function profBody(p, { groups, id, d }) {
   const facts = factCardHtml(factGroups(groups));
   return `${d.verify ? `<div class="ntc warn"><b>Cần xác minh</b><span class="sub">${esc(d.verify)}</span></div>` : ''}${facts}${codeOf(M, id) ? `<p class="sub">Vị trí trong cây <span class="ppos" title="${esc(CODE_HELP)}">${esc(codeOf(M, id))}</span></p>` : ''}${contactCard(d, id, p.fam || S.curFamily())}`
     + `${(LK.ensure(p.fam || S.curFamily()), '')}${relSection(M, p, { editable: S.isEditor(), treeHref: hf(`tree/@${id}`), treeOf: (x) => hf(`tree/@${x}`), personHref: (x) => hf(`person/${x}`), links: LK.linesHtml(p.fam || S.curFamily(), id, { clan: CL.clanLinkHtml(S.familyName(p.fam || S.curFamily()), 'clan-in', S.familyMeta(p.fam || S.curFamily())?.country) }) + (BT.ensureBranches(p.fam || S.curFamily()), BT.rootLinkHtml(p.fam || S.curFamily(), id)) })}`
-    + pedigreeHtml(M, id, 4, { personHref: (x) => hf(`person/${x}`) });
+    + pedigreeHtml(M, id, { personHref: (x) => hf(`person/${x}`), subOf: (x) => ['Đời ' + (x.data.gen || '?'), yearsHtmlOf(x)].filter(Boolean).join(' · '), clanHtml: [...clanHeadCards(p.fam || S.curFamily()).head].reverse().map((c) => CL.treeCardHtml(c)).join('') });
 }
 // The open tab is in the address (?tab=…), so a reload or a shared link opens it. Thông tin is the default (no parameter).
 function setTabUrl() {

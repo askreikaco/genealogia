@@ -496,9 +496,19 @@ dialog.cfm{max-width:440px}
 /* Tổ tiên card and lists of people (relpath chain, picker results): rows are the shared calmRow; one indent step per generation */
 .ped{list-style:none;margin:var(--sp-3) 0 0;padding:0}
 .ped li{margin:0;padding-left:calc((var(--d, 1) - 1) * var(--sp-5))}
-.ped li.ped-fold{padding-left:0} /* a ghost row indents its own summary (below), so the rows it opens keep their indents */
-.ped-fold>.ghost>.ghost-row{width:calc(100% - (var(--d,1) - 1) * var(--sp-5));margin-left:calc((var(--d,1) - 1) * var(--sp-5))}
-.ped-hid{margin:0}
+/* Tổ tiên (relui.js pedigreeHtml): the lineage list, the Cây list's own rows (.tn, .tsp, .tgen.tlk, .tcard); 16px between the
+   groups (a card with its spouse row, the toggle, the clan cards); no fixed widths, so the rows wrap at 390 px */
+.lin{--lin-step:clamp(var(--sp-3),2vw,var(--sp-5));list-style:none;display:grid;gap:var(--sp-5);min-width:0;margin:var(--sp-3) 0 0;padding:0}
+.lin .tn{margin-left:calc(var(--d) * var(--lin-step))}
+.lin .tsp{margin-left:calc(var(--d) * var(--lin-step) + var(--sp-5))}
+.lin .tgen.tlk{margin-left:calc(var(--d) * var(--lin-step) + var(--sp-4))}
+.lin .ghost-lead{display:inline-flex;flex:none;transform:rotate(90deg);color:var(--c-text-3)}
+.lin>li{display:grid;gap:var(--sp-2);min-width:0;margin:0;padding:0}
+.lin>li.lin-fold,.lin>li.lin-tag,.lin>li.lin-clan{gap:var(--sp-3)}
+.lin .ghost-body>.lin{margin-top:var(--sp-5)}
+.lin .tn,.lin .tsp,.lin .tcard{max-width:100%}
+.lin .tnm{min-width:0;overflow-wrap:anywhere}
+.lin-bar{display:inline-block;width:40%;max-width:var(--sz-field-min);height:var(--sp-3);border-radius:var(--sp-1);background:var(--c-border-strong);vertical-align:middle}
 /* ghost row (ui.js ghostRow): a person row with a dashed tile of overlapping mini crests; muted closed text */
 .ghost-row{list-style:none}
 .ghost-row::-webkit-details-marker{display:none}
@@ -530,7 +540,6 @@ dialog.cfm{max-width:440px}
 .evx-help>summary::-webkit-details-marker{display:none}
 .evx-help[open]>p{position:absolute;left:0;top:100%;width:min(var(--sz-dialog),80vw);margin:var(--sp-1) 0 0;padding:var(--sp-3);background:var(--c-layer);border:1px solid var(--c-border);box-shadow:var(--shadow-pop)}
 .evx-lunar{margin:0}
-.ped-ref{display:block;font-style:italic}
 .rel-body .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:var(--sp-3)}
 .rel-body .fld{min-width:0}
 .rel-body .seg{display:flex;flex-wrap:wrap;width:100%}
