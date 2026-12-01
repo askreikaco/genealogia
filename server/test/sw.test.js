@@ -53,7 +53,7 @@ function loadWorker(fetchImpl) {
   const ctx = { self, caches, fetch: fetchImpl || (async () => { throw new TypeError('offline'); }), location: { origin: 'https://giapha.test' }, URL, Promise, console };
   vm.createContext(ctx);
   vm.runInContext(SW + '\n;globalThis.__SHELL = SHELL;', ctx);
-  return { listeners, calls, shell: ctx.__SHELL, self };
+  return { listeners, calls, shell: ctx.__SHELL, self, setCaches: (c) => { ctx.caches = c; } };
 }
 
 test('sw.js: the shell is a list of paths, and install caches it without throwing', async () => {
@@ -93,6 +93,21 @@ test('sw.js: skip-waiting message activates a waiting worker; a first install do
   assert.strictEqual(w.calls.skipWaiting, 1, 'the message calls skipWaiting');
   w.listeners.message({ data: 'other' });
   assert.strictEqual(w.calls.skipWaiting, 1, 'other messages are ignored');
+});
+
+test('sw.js: wipe-data (sign-out) drops every non-shell entry and every other cache, then answers on the port', async () => {
+  const w = loadWorker();
+  const V = /const V = '([^']+)'/.exec(SW)[1];
+  const store = { [V]: ['/js/app.js', '/index.html', '/book', '/photos/p1.jpg', '/js/app.js?x=1', 'https://cdn.test/f.css'], 'other-cache': ['/a'] };
+  const deleted = []; const dropped = [];
+  const cache = (name) => ({ keys: async () => store[name].map((u) => ({ url: new URL(u, 'https://giapha.test').href })), delete: async (r) => { deleted.push(new URL(r.url).pathname + new URL(r.url).search + (new URL(r.url).origin !== 'https://giapha.test' ? '@x' : '')); return true; } });
+  w.setCaches({ keys: async () => Object.keys(store), delete: async (k) => { dropped.push(k); return true; }, open: async (k) => cache(k) });
+  let waited = null; let answered = null;
+  w.listeners.message({ data: { type: 'wipe-data' }, ports: [{ postMessage: (m) => { answered = m; } }], waitUntil: (p) => { waited = p; } });
+  await waited;
+  assert.deepStrictEqual(dropped, ['other-cache'], 'other caches go');
+  assert.deepStrictEqual(deleted.sort(), ['/f.css@x', '/js/app.js?x=1', '/photos/p1.jpg'], 'non-shell entries go; shell files stay');
+  assert.strictEqual(answered, 'wiped', 'the page is told');
 });
 
 // The page reads the response as soon as the worker hands it over; the worker's cache copy must be cloned before that.

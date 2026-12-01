@@ -421,9 +421,12 @@ app.get('/api/me', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const sess = readSession(req);
     const all = readSessionAll(req);
+    // accounts in this cookie whose session was revoked elsewhere: the device wipes their data at once (store.js goneCheck)
+    const gone = req._goneSids; const raw = gone?.size ? readSessionAll({ headers: req.headers }) : null;
+    const revoked = raw ? raw.accs.filter((x) => x.sid && gone.has(x.sid)).map(acctKey) : [];
     res.json({ roles: await rolesByFamily(req), editor: w.editor, role: w.role, status: w.status, person_id: w.person_id, email: w.email, name: w.name, google: G_ON,
       given_name: sess?.gn || '', family_name: sess?.fn || '',
-      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0, pledged: await GOV.pledgedOf(pool, all) });
+      acct: all ? acctKey(all.accs[all.a]) : null, accounts: all ? all.accs.length : 0, revoked, pledged: await GOV.pledgedOf(pool, all) });
   } catch (e) { next(e); }
 });
 

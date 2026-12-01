@@ -22,7 +22,7 @@ import DG from './digest-vi.js';
 import { locate } from './geo.js';
 import { chartLayout, chartSvg } from './treechart.js';
 import { emblemField, bindEmblem } from './emblem.js';
-import { openConfirm, sheet as dsSheet, openSheet as dsOpenSheet, raw } from '../vendor/reika-ds/js/index.js';
+import { openConfirm, sheet as dsSheet, openSheet as dsOpenSheet, button as dsButton, raw } from '../vendor/reika-ds/js/index.js';
 import { CHEV_SVG, isWide, isDesk, layoutAtLeast, emptyState, ghostLink, cic, iconButton, toolbar, addBtn, ltags, fpanel, fsheet, sheet, closeSheets, setUntag, deviceNote, toast, fmtTime, fmtDate, fieldDiff, frow, accItem, accToggle, confirmModal, CFM_CANCEL, closeConfirms, famChip, familyCrest, calmRow, calmAct, surnameTile, surnameTileOf, popMenu, closeMenu, sexMark, sexClass, SEX_LABEL, tag, section, card , discOpenErr, moreFold, discWire, discRefresh } from './ui.js';
 import { BUILD, BUILD_DATE, createUpdater, updateNotice, buildLabel } from './update.js';
 import { searchPeople } from './fuzzy.js';
@@ -467,7 +467,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon, signOut: () => askSignOut() }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -2682,30 +2682,71 @@ async function switchTo(which) {
     location.reload();
   } catch (e) { alert(e.message); }
 }
-// Unsent changes and drafts of one account, named in the confirm. They stay on this device for that account.
-function pendingWarn(p) {
+// What a sign-out would lose, in words ('' when nothing): unsent changes, drafts, receipts not yet on the account.
+function pendingText(p) {
   const unsent = p.outbox + p.queued;
-  if (!unsent && !p.drafts) return '';
-  const parts = [unsent ? `${unsent} thay đổi chưa gửi` : '', p.drafts ? `${p.drafts} bản nháp` : ''].filter(Boolean).join(' và ');
-  return `Còn ${parts} của tài khoản này trên thiết bị này. Chúng vẫn được giữ lại và sẽ gửi khi tài khoản này đăng nhập lại.`;
+  return [unsent ? `${unsent} thay đổi chưa gửi` : '', p.drafts ? `${p.drafts} bản nháp` : '', p.receipts ? `${p.receipts} biên nhận góp ý chưa lưu vào tài khoản` : ''].filter(Boolean).join(', ');
+}
+// Sign-out wipes the account's data from this device (store.js wipeAccount), so unsent work holds it (principles §4):
+// the sheet names what is left and offers Gửi ngay, Tải về rồi đăng xuất, Huỷ. expired: the session already ended
+// (or another device signed it out): Đăng nhập lại, Tải về rồi xoá, Để sau (the data stays until the next start).
+function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
+  document.getElementById('pendsh')?.remove();
+  const body = expired
+    ? `<p>Phiên đăng nhập của một tài khoản trên thiết bị này đã hết. Trên máy còn ${esc(pendingText(pending))} của tài khoản đó.</p><p class="sub">Đăng nhập lại để gửi, hoặc tải về một bản để giữ rồi xoá khỏi máy.</p>`
+    : `<p>Đăng xuất sẽ xoá dữ liệu của tài khoản khỏi thiết bị này. Trên máy còn ${esc(pendingText(pending))}.</p><p class="sub">Gửi lên trước, hoặc tải về một bản để giữ.</p>`;
+  const acts = expired
+    ? [dsButton('Đăng nhập lại', { attrs: { 'data-pw': 'login' } }), dsButton('Tải về rồi xoá', { variant: 'outline', attrs: { 'data-pw': 'export' } }), dsButton('Để sau', { variant: 'ghost', attrs: { 'data-rds-close': true } })]
+    : [dsButton('Gửi ngay', { attrs: { 'data-pw': 'sync' } }), dsButton('Tải về rồi đăng xuất', { variant: 'outline', attrs: { 'data-pw': 'export' } }), dsButton('Huỷ', { variant: 'ghost', attrs: { 'data-rds-close': true } })];
+  const tpl = document.createElement('template');
+  tpl.innerHTML = dsSheet({ id: 'pendsh', title: expired ? 'Phiên đăng nhập đã hết' : 'Còn dữ liệu chưa gửi', closeLabel: 'Đóng',
+    body: raw(`${body}<p class="err" role="alert"${err ? '' : ' hidden'}>${esc(err)}</p>`), actions: raw(acts.join('')) });
+  const d = tpl.content.firstElementChild; document.body.append(d);
+  d.addEventListener('close', () => d.remove(), { once: true });
+  const busy = (on) => d.querySelectorAll('[data-pw]').forEach((b) => { b.disabled = on; });
+  d.addEventListener('click', async (e) => {
+    if (e.target === d || e.target.closest('[data-rds-close]')) { d.close(); return; } // Huỷ / Để sau, ×, the backdrop
+    const b = e.target.closest('[data-pw]'); if (!b) return;
+    busy(true);
+    try {
+      if (b.dataset.pw === 'login') { d.close(); loginDialog(); return; }
+      if (b.dataset.pw === 'export') {
+        await S.exportPending(keys);
+        if (expired) { for (const k of keys) await S.wipeAccount(k); d.close(); toast('Đã tải về và xoá dữ liệu cũ khỏi máy'); return; }
+        await S.signOutAccounts(which, { force: true }); location.reload(); return;
+      }
+      const left = await S.syncNow(); // Gửi ngay: what is still left (drafts only live on this device)
+      if (S.hasPending(left)) { d.close(); pendingSheet({ keys, pending: left, which, err: `Chưa gửi được hết: còn ${pendingText(left)}. Bản nháp chỉ có trên máy này, hãy tải về để giữ.` }); return; }
+      d.close(); signOutNow(which);
+    } catch (x) { busy(false); const m = d.querySelector('.err'); m.textContent = x.message; m.hidden = false; }
+  });
+  dsOpenSheet('pendsh');
+}
+S.hooks.accountGone = ({ key, pending }) => pendingSheet({ keys: [key], pending, expired: true });
+// Signs out (the store refuses while unsent work is left: the sheet then asks) and reloads, so no account's data stays open.
+async function signOutNow(which) {
+  try { await flushDraft(); await S.signOutAccounts(which); location.reload(); }
+  catch (e) { if (e instanceof S.SignOutPending) pendingSheet({ keys: e.keys, pending: e.pending, which }); else alert(e.message); }
 }
 // Sign out of one account (default: the active one). The others stay signed in.
 async function askSignOut(item = activeAcc()) {
   if (!item) return;
   await flushDraft();
+  const which = item.email ? { email: item.email } : { code: true };
   const p = await S.pendingFor(item.key);
+  if (S.hasPending(p)) return pendingSheet({ keys: [item.key], pending: p, which });
   const others = (S.myAccounts().items || []).length - 1;
   confirmModal({ title: 'Đăng xuất khỏi tài khoản này?', body: `${accWho(item)} sẽ không còn đăng nhập trên thiết bị này.${others ? ` ${others} tài khoản khác vẫn đăng nhập.` : ''} Bạn sẽ cần đăng nhập lại để sửa và xem thông tin riêng tư.`,
-    warn: pendingWarn(p), ok: 'Đăng xuất', danger: true,
-    onOk: async () => { try { await flushDraft(); await S.signOutAccounts(item.email ? { email: item.email } : { code: true }); location.reload(); } catch (e) { alert(e.message); } } });
+    ok: 'Đăng xuất', danger: true, onOk: () => signOutNow(which) });
 }
-// Sign out of every account on this device; the confirm counts the unsent items of all of them.
+// Sign out of every account on this device; unsent work of any of them holds it (the sheet).
 async function askSignOutAll() {
   await flushDraft();
   const items = S.myAccounts().items || [];
   const ps = await Promise.all(items.map((a) => S.pendingFor(a.key)));
-  const sum = ps.reduce((t, p) => ({ outbox: t.outbox + p.outbox, queued: t.queued + p.queued, drafts: t.drafts + p.drafts }), { outbox: 0, queued: 0, drafts: 0 });
-  confirmDanger({ title: 'Đăng xuất tất cả tài khoản?', lose: [`Bạn sẽ đăng xuất khỏi ${items.length} tài khoản trên thiết bị này. Bạn sẽ cần đăng nhập lại để sửa và xem thông tin riêng tư.`, pendingWarn(sum)].filter(Boolean).join(' '), restore: 'Đăng nhập lại bất cứ lúc nào.', confirm: 'Đăng xuất tất cả', onConfirm: async () => { await flushDraft(); await S.signOutAccounts({ all: true }); location.reload(); } });
+  const sum = ps.reduce((t, p) => ({ outbox: t.outbox + p.outbox, queued: t.queued + p.queued, drafts: t.drafts + p.drafts, receipts: t.receipts + p.receipts }), { outbox: 0, queued: 0, drafts: 0, receipts: 0 });
+  if (S.hasPending(sum)) return pendingSheet({ keys: items.map((a) => a.key), pending: sum, which: { all: true } });
+  confirmDanger({ title: 'Đăng xuất tất cả tài khoản?', lose: `Bạn sẽ đăng xuất khỏi ${items.length} tài khoản trên thiết bị này. Bạn sẽ cần đăng nhập lại để sửa và xem thông tin riêng tư.`, restore: 'Đăng nhập lại bất cứ lúc nào.', confirm: 'Đăng xuất tất cả', onConfirm: () => signOutNow({ all: true }) });
 }
 // queued suggestions reach the server on reconnect: say so
 S.hooks.queueFlushed = (r) => { if (r.sent) toast(`Đã gửi ${r.sent} góp ý đang chờ`); if (r.refused) toast(`${r.refused} góp ý bị máy chủ từ chối và không được gửi lại`); if (location.hash.includes('tab=mine')) loadMine(); };

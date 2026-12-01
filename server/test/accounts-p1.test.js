@@ -186,6 +186,8 @@ test('devices: sign out others signs the other device out; sign out this device 
   assert.deepEqual([r.status, r.json.n], [200, 1]);
   const me = (await call('GET', '/api/me', undefined, laptop.cookie)).json;
   assert.equal(me.email, null, 'the laptop is signed out'); assert.equal(me.accounts, 0);
+  assert.equal(me.revoked.length, 1, 'the laptop is told which account was revoked (its data is wiped at once)'); assert.match(me.revoked[0], /^g-[0-9a-f]{24}$/);
+  assert.deepEqual((await call('GET', '/api/me', undefined, phone.cookie)).json.revoked, [], 'the phone has nothing revoked');
   assert.equal((await acct(laptop.cookie)).status, 401);
   const a = (await acct(phone.cookie)).json;
   assert.equal(a.sessions.length, 1);

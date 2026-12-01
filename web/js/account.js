@@ -230,8 +230,10 @@ function titleFromPage(main) {
   const h = main.querySelector('.acc-root > h1'); const bar = document.getElementById('cbtitle');
   if (h && bar) bar.textContent = h.textContent;
 }
-export async function accountPage(main, { qs, sub: which = '', icon } = {}) {
-  curSub = which; if (icon) ICON = icon;
+// signOut: the app's sign-out (it wipes this device's data of the account, and is held while unsent work is left).
+let signOutHere = null;
+export async function accountPage(main, { qs, sub: which = '', icon, signOut } = {}) {
+  curSub = which; if (icon) ICON = icon; if (signOut) signOutHere = signOut;
   if (!['xac-minh', 'ma-khoi-phuc'].includes(which)) { setup = null; codes = null; }
   main.innerHTML = `<h1>${esc(TITLE[which] || 'Tài khoản')}</h1><p class="sub pad">Đang tải…</p>`;
   await draw(main);
@@ -290,6 +292,8 @@ export async function accountPage(main, { qs, sub: which = '', icon } = {}) {
     const se = t('[data-sess]');
     if (se) {
       const isCur = se.dataset.cur === '1';
+      // this device: the app's sign-out (its data leaves the device too); another device: its session is revoked here
+      if (isCur && signOutHere) return popMenu(se, [['Đăng xuất thiết bị này', () => signOutHere(), true]]);
       return popMenu(se, [[isCur ? 'Đăng xuất thiết bị này' : 'Đăng xuất thiết bị này khỏi tài khoản', () => run(main, async () => {
         const j = await api(`/api/account/sessions/${se.dataset.sess}/revoke`, { method: 'POST', body: {} });
         if (j.current) { location.hash = '#more'; location.reload(); }
