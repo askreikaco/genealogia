@@ -1071,7 +1071,15 @@ function srcBodyHtml(p) {
     const any = (ev.items || []).some((e) => (e.sources || []).length) || (ev.stories || []).some((s) => (s.photos || []).length);
     return emptyState(any ? PLUS_VI.src_empty_q : 'Chưa có nguồn hay ảnh nào.');
   }
-  return `${rows.length ? `<h3 class="tl-lbl">${esc(PLUS_VI.f_src)}</h3><ul class="srcl">${rows.map(({ e, c }) => `<li><b>${esc(headline(e))}</b> · ${esc(c.title)}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">Mở</a>` : ''}${c.quality ? ` <span class="sub">${esc(SOURCE_QUALITY[c.quality] || '')}</span>` : ''}</li>`).join('')}</ul>` : ''}`
+  // one row per source (by url, else title), however many events cite it; the events are counted once each
+  const by = new Map();
+  for (const { e, c } of rows) {
+    const key = (c.url || c.title || '').trim().toLowerCase(); if (!key) continue;
+    if (!by.has(key)) by.set(key, { c, evs: new Set(), types: [] });
+    const g = by.get(key); if (!g.evs.has(e)) { g.evs.add(e); const h = e.derived ? e.label : (EVENT_TYPES[e.type]?.label || EVENT_TYPES.khac.label); if (!g.types.includes(h)) g.types.push(h); } // the type's display label, never the raw key
+  }
+  const srcRows = [...by.values()];
+  return `${srcRows.length ? `<h3 class="tl-lbl">${esc(PLUS_VI.f_src)}</h3><ul class="srcl">${srcRows.map(({ c, evs, types }) => `<li><b>${esc(c.title || c.url)}</b>${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">Mở</a>` : ''} · ${esc(PLUS_VI.src_used.replace('{n}', evs.size))}${c.quality ? ` <span class="sub">${esc(SOURCE_QUALITY[c.quality] || '')}</span>` : ''}<span class="sub src-types">${esc(types.join(' · '))}</span></li>`).join('')}</ul>` : ''}`
     + `${photos.length ? `<h3 class="tl-lbl">${esc(PLUS_VI.f_photo)}</h3><div class="stry-ph">${photos.map((x) => `<img src="${esc(x.u)}" alt="${esc(x.title)}" loading="lazy">`).join('')}</div>` : ''}`;
 }
 const paintSrcBody = () => { if (!LIFE) return; const el = document.getElementById('src-body'); if (el) el.innerHTML = srcBodyHtml(LIFE.p); };
@@ -4135,8 +4143,9 @@ function rolesPage() {
 // Opening a family you do not follow: a bar offers to follow it. Members follow every family they belong to.
 function famBar() {
   const slug = S.curFamily(); const f = S.familyMeta(slug);
+  main.querySelector(':scope > .fbar.famfollow')?.remove(); // one bar at most: a kept page (book, map) is not cleared by render, so it is replaced here
   if (!f || f.read_only || S.isFollowing(slug) || NO_FAM.includes(route().view)) return; // a copy (F1b) is already here
-  main.insertAdjacentHTML('afterbegin', `<div class="fbar" role="status"><span>Bạn chưa theo dõi <b>${esc(f.name)}</b>. Theo dõi để dòng họ hiện trong danh sách của bạn.</span><button type="button" class="btn sm" data-fam-follow="${esc(slug)}">Theo dõi</button></div>`);
+  main.insertAdjacentHTML('afterbegin', `<div class="fbar famfollow" role="status"><span>Bạn chưa theo dõi <b>${esc(f.name)}</b>. Theo dõi để dòng họ hiện trong danh sách của bạn.</span><button type="button" class="btn sm" data-fam-follow="${esc(slug)}">Theo dõi</button></div>`);
 }
 // Family details for the page on screen; a link or private family that cannot be opened shows a plain message.
 const famErr = { fam: null, msg: '', priv: false, name: '', join: null };

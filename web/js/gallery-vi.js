@@ -10,6 +10,7 @@ export const GAL_VI = {
   limit: "Tối đa 20 ảnh.",
   remove: "Đưa vào thùng rác",
   profile_now: "Ảnh đại diện",
+  portrait_open: "Xem ảnh",
   profile_done: "Đã đặt làm ảnh đại diện.",
   prev: "Ảnh trước",
   next: "Ảnh sau",

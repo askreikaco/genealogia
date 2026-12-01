@@ -5,6 +5,7 @@ export const PLUS_VI = {
   join: "Xin tham gia dòng họ",
   src_ph: "Tìm nguồn, ảnh",
   f_src: "Nguồn",
+  src_used: "Dùng cho {n} sự kiện",
   f_photo: "Ảnh",
   filter_title: "Lọc nguồn và ảnh",
   add_title: "Thêm nguồn hoặc ảnh",

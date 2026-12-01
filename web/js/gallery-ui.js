@@ -47,7 +47,20 @@ export async function galMount(main, ctx) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-gal-open]'); if (b) openViewer(ctx, j, Number(b.dataset.galOpen));
   });
+  bindPortrait(main, ctx, j);
   el.querySelector('[data-gal-file]')?.addEventListener('change', (e) => addFile(e, ctx));
+}
+
+// The header portrait opens the viewer at the profile photo (the gallery's is_profile item, else the first one).
+// Only when the person has gallery photos: the image then is a keyboard-reachable button labelled "Xem ảnh".
+function bindPortrait(main, ctx, j) {
+  const img = main.querySelector('.prof img.photo'); if (!img || !j.items.length) return;
+  const at = Math.max(0, j.items.findIndex((x) => x.is_profile));
+  img.setAttribute('role', 'button'); img.setAttribute('tabindex', '0'); img.setAttribute('aria-label', V.portrait_open);
+  img.classList.add('prof-ph');
+  const open = () => openViewer(ctx, j, at);
+  img.addEventListener('click', open);
+  img.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
 }
 
 async function addFile(e, ctx) {

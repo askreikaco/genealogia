@@ -940,7 +940,8 @@
         "server/migrations/040_person_photos.sql"
       ],
       "e2e": [
-        "test/e2e/gallery.test.js"
+        "test/e2e/gallery.test.js",
+        "test/e2e/portrait-viewer.test.js"
       ]
     },
     "sources": {
@@ -954,7 +955,8 @@
         "server/test/sources-rules.test.js"
       ],
       "e2e": [
-        "test/e2e/sources.test.js"
+        "test/e2e/sources.test.js",
+        "test/e2e/src-dedupe.test.js"
       ]
     },
     "estimate": {
