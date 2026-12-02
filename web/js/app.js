@@ -5,6 +5,7 @@ import { nameOf, isHiddenLiving, noticeNeeded, noticeHtml, isLabelOnly } from '.
 import { EXPORT_VI } from './export-vi.js';
 import { PKG_VI } from './package-vi.js';
 import { downloadPackage, importPage as importPackagePage } from './package.js';
+import { runExport } from './export-jobs.js';
 import * as LV from './living-vis.js';
 import { domainCard, wireDomain } from './domain-card.js'; // 2b: a family's own domain (Cài đặt dòng họ)
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
@@ -1713,7 +1714,7 @@ function exportView() {
     const lines = [head.map(q).join(',')].concat(M.everyone.map((p) => cols.map((c) => q(c === 'id' ? p.id : c === 'sex' ? (p.data.sex === 'f' ? 'Nữ' : 'Nam') : ['phone', 'email', 'zalo', 'facebook'].includes(c) ? contactList(p.data).filter((x) => x.type === c).map((x) => x.value).join('; ') : p.data[c])).join(',')));
     download('gia-pha-ho-duong.csv', '﻿' + lines.join('\r\n'), 'text/csv');
   };
-  $('#xpkg').onclick = async () => { try { await downloadPackage(S.curFamily(), { download }); } catch (e) { toast(e.message || PKG_VI.download_failed); } };
+  $('#xpkg').onclick = async () => { try { await downloadPackage(S.curFamily(), { onProgress: exportProgress() }); } catch (e) { toast(e.message || PKG_VI.download_failed); } };
   $('#xsvg').onclick = async () => download('cay-gia-pha-ho-duong.svg', treeSvg(treeRows(), await treeFontCss()), 'image/svg+xml');
   $('#xpng').onclick = () => treePng().catch((e) => { console.error('giapha: PNG export failed', e); toast('Không tải được ảnh. Thử lại.'); });
   $('#xpdf').onclick = () => treePrint();
@@ -4134,12 +4135,18 @@ async function fsetMembers(slug) {
 // GEDCOM: export downloads the file; import reads it here (UTF-8, or UTF-16 / Windows-1252 when that is what it is),
 // asks the server for the plan (dry run) and shows it in the shared dialog. Apply sends the same text again.
 const GED_MAX = 8 * 1024 * 1024;
+// Shows a background export's state in the toast, one line per change (queued, then the percent while running).
+function exportProgress() {
+  let last = '';
+  return (status, pct) => {
+    const m = status === 'queued' ? 'Đang chờ xuất…' : status === 'running' ? `Đang xuất… ${pct || 0}%` : '';
+    if (m && m !== last) { last = m; toast(m); }
+  };
+}
 async function gedExport(slug, v = '') {
+  const q = `family=${encodeURIComponent(slug)}${v ? '&v=' + v : ''}`;
   try {
-    const r = await fetch(`/api/gedcom?family=${encodeURIComponent(slug)}${v ? '&v=' + v : ''}`, { cache: 'no-store' });
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || 'Không tải được tệp.'); }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `${slug}.ged`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    await runExport({ jobUrl: `/api/gedcom/jobs?${q}`, syncUrl: `/api/gedcom?${q}`, filename: `${slug}.ged`, onProgress: exportProgress() });
   } catch (x) { toast(x.message); }
 }
 // One branch (the person, blood descendants, their spouses) as a .ged file; the server names it <ten>-nhanh.ged in ASCII.

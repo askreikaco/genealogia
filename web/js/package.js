@@ -3,6 +3,7 @@
 // Copy: package-vi.js. The confirm button is drawn only after a clean dry run, so nothing can be imported before it.
 import { famHash } from './store.js';
 import { PKG_VI } from './package-vi.js';
+import { runExport } from './export-jobs.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LABELS = [['family', 'label_family'], ['persons', 'label_persons'], ['parent_child', 'label_parent_child'], ['couple', 'label_couple'],
@@ -10,16 +11,11 @@ const LABELS = [['family', 'label_family'], ['persons', 'label_persons'], ['pare
   ['stories', 'label_stories'], ['person_photos', 'label_person_photos'], ['photos', 'label_photos'], ['emblem', 'label_emblem'],
   ['field_variants', 'label_field_variants'], ['consistency_ignores', 'label_consistency_ignores'], ['suggestions', 'label_suggestions']];
 
-// Downloads the family's package. Rejects with an Error whose message is the server's Vietnamese text when it refuses.
-export async function downloadPackage(famRef, { download }) {
-  const r = await fetch(`/api/families/${encodeURIComponent(famRef)}/package`, { credentials: 'same-origin', cache: 'no-store' });
-  if (!r.ok) {
-    let msg = PKG_VI.download_failed;
-    try { msg = (await r.json()).error || msg; } catch { /* not JSON: keep the default */ }
-    throw new Error(msg);
-  }
-  const name = /filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '')?.[1] || `${famRef}.giapha.zip`;
-  download(name, await r.blob(), 'application/zip');
+// Downloads the family's package through a background job (falls back to the direct download on old servers).
+// Rejects with an Error whose message is the server's Vietnamese text when it refuses.
+export async function downloadPackage(famRef, { onProgress } = {}) {
+  const enc = encodeURIComponent(famRef);
+  return runExport({ jobUrl: `/api/families/${enc}/package/jobs`, syncUrl: `/api/families/${enc}/package`, filename: `${famRef}.giapha.zip`, onProgress });
 }
 
 // The import page, drawn into main. deps: { main, toast }.

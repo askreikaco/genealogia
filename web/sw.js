@@ -29,6 +29,7 @@ const SHELL = [
   '/js/app.js',
   '/js/slug-core.js',
   '/js/slug-vi.js',
+  '/js/export-jobs.js',
   '/js/export-vi.js',
   '/js/package.js',
   '/js/package-vi.js',

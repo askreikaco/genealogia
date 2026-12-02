@@ -1073,6 +1073,22 @@
         "test/e2e/follow-tree.test.js"
       ]
     },
+    "export-jobs": {
+      "paths": [
+        "web/js/export-jobs.js",
+        "web/js/package.js",
+        "web/js/app.js",
+        "web/sw.js",
+        "test/e2e/export-jobs.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/gedcom.test.js"
+      ],
+      "e2e": [
+        "test/e2e/export-jobs.test.js",
+        "test/e2e/family-package.test.js",
+        "test/e2e/gedcom.test.js"
+      ]
+    },
     "gedcom": {
       "paths": [
         "server/gedcom*.js",
