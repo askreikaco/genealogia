@@ -46,7 +46,7 @@ export const kindNow = () => kindSel;
 const fmtDay = (iso) => new Date(dayMs(iso)).toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' });
 const kindLabel = (p) => (p.kind === 'gathering' ? 'Họp mặt' : 'Thông báo');
 const paras = (s) => esc(s || '').split(/\n+/).filter(Boolean).map((x) => `<p>${x}</p>`).join('');
-const badges = (p) => `${p.pinned ? ' <span class="tag sm">Ghim</span>' : ''}${p.status === 'held' ? ' <span class="tag sm yellow">Chờ duyệt</span>' : ''}${p.status === 'hidden' ? ' <span class="tag sm yellow">Bị ẩn</span>' : ''}`;
+const badges = (p) => `${p.pinned ? ' ' + tag('Ghim', { sm: true }) : ''}${p.status === 'held' ? ' ' + tag('Chờ duyệt', { tone: 'yellow', sm: true }) : ''}${p.status === 'hidden' ? ' ' + tag('Bị ẩn', { tone: 'yellow', sm: true }) : ''}`;
 
 export const chipsHtml = () => `<div class="chips" role="group" aria-label="Lọc lịch">${[['all', 'Tất cả'], ['gio', 'Giỗ'], ['gath', 'Họp mặt']]
   .map(([k, l]) => tag(l, { kind: 'chip', on: kindSel === k, attrs: `data-lk="${k}"` })).join('')}</div>`;
@@ -116,7 +116,7 @@ export async function feedPage(main, { fam, hf, getPrefs, setPrefs, isMember }) 
     const unread = p.status === 'live' && Date.parse(p.created_at) > seen;
     const date = p.kind === 'gathering' ? fmtDay(p.starts_at) : new Date(p.created_at).toLocaleDateString('vi-VN');
     return `<a class="li" href="${esc(hf('tin/' + p.id))}" data-q="${esc((p.title + ' ' + p.body).toLowerCase())}"><span class="grow"><b>${esc(p.title)}</b>`
-      + ` ${tag(`${kindLabel(p)}`, { sm: true })}${badges(p)}${unread ? ' <span class="tag sm yellow">Mới</span>' : ''}`
+      + ` ${tag(`${kindLabel(p)}`, { sm: true })}${badges(p)}${unread ? ' ' + tag('Mới', { tone: 'yellow', sm: true }) : ''}`
       + `<span class="sub">${esc(p.created_by)} · ${esc(date)}</span></span>›</a>`;
   }).join('');
   main.innerHTML = `<h1>Tin họ</h1>${reviewHtml}
@@ -206,7 +206,7 @@ export async function detailPage(main, { fam, hf, id, getPrefs, setPrefs, isMemb
       ${place ? `<li>${ico('pin')}<span>${place}</span></li>` : ''}
       <li>${ico('person')}<span>${p.organiser ? esc(p.organiser) + ' tổ chức' : 'Người đăng: ' + esc(p.created_by)}</span></li>
     </ul>` : `<p class="sub">Đăng bởi ${esc(p.created_by)} · ${esc(when)}</p>`;
-  const badgeLine = p.status !== 'live' || p.pinned ? `<p class="sub">${p.pinned ? '<span class="tag sm">Ghim</span> ' : ''}${p.status === 'held' ? '<span class="tag sm yellow">Chờ duyệt</span>' : ''}${p.status === 'hidden' ? '<span class="tag sm yellow">Bị ẩn</span>' : ''}</p>` : '';
+  const badgeLine = p.status !== 'live' || p.pinned ? `<p class="sub">${p.pinned ? tag('Ghim', { sm: true }) + ' ' : ''}${p.status === 'held' ? tag('Chờ duyệt', { tone: 'yellow', sm: true }) : ''}${p.status === 'hidden' ? tag('Bị ẩn', { tone: 'yellow', sm: true }) : ''}</p>` : '';
   const held = p.status === 'held' ? `<div class="ntc warn" role="note"><b>Chờ duyệt</b><span class="sub">${admin || mineAuthor ? 'Chỉ chủ họ và người quản lý thấy tin này cho đến khi được duyệt. ' + ((p.hold || []).map((h) => HOLD_VI[h] || h).join(', ')) : 'Tin đang chờ duyệt.'}</span></div>` : '';
   const hidden = p.status === 'hidden' ? `<div class="ntc warn" role="note"><b>Tin bị ẩn sau báo cáo</b><span class="sub">Chủ họ và người quản lý sẽ xem lại tin này.</span></div>` : '';
   const more = (!mineAuthor && live) || mineAuthor || admin ? `<details class="gd-more"><summary aria-label="Thêm">${ico('dots', 'ic')}</summary><div class="gd-menu">

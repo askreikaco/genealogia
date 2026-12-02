@@ -167,11 +167,11 @@ test('row ⋯ menu: owner gets the settings tabs and the visibility switch; the 
     const { page, ctx, errors, patches } = await openRows(b, state);
     const row = rowOf(page, 'Họ Dương');
     // wait for the painted row (its role tag) and for the ⋯ button to be visible and enabled, then click
-    await row.locator('.tag', { hasText: 'Chủ họ' }).waitFor({ state: 'visible', timeout: 10000 });
+    await row.locator('.rds-tag, .tag', { hasText: 'Chủ họ' }).waitFor({ state: 'visible', timeout: 10000 });
     const more = row.locator('[data-fam-menu]');
     await more.waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForFunction((el) => el && !el.disabled, await more.elementHandle(), { timeout: 10000 });
-    assert.match(await row.locator('.tag').allInnerTexts().then((t) => t.join('|')), /Chủ họ.*Công khai/);
+    assert.match(await row.locator('.rds-tag, .tag').allInnerTexts().then((t) => t.join('|')), /Chủ họ.*Công khai/);
     await more.click();
     assert.deepEqual(await menuItems(page), ['Mở cây', 'Sửa thông tin', 'Quyền riêng tư', 'Ai thấy: Công khai']);
     await page.getByRole('menuitem', { name: 'Sửa thông tin' }).click();
@@ -179,7 +179,7 @@ test('row ⋯ menu: owner gets the settings tabs and the visibility switch; the 
     await page.goBack();
     await page.waitForSelector('#flist .cay-h', { timeout: 10000 });
     const again = rowOf(page, 'Họ Dương');
-    await again.locator('.tag', { hasText: 'Chủ họ' }).waitFor({ state: 'visible', timeout: 10000 });
+    await again.locator('.rds-tag, .tag', { hasText: 'Chủ họ' }).waitFor({ state: 'visible', timeout: 10000 });
     await again.locator('[data-fam-menu]').waitFor({ state: 'visible', timeout: 10000 });
     await again.locator('[data-fam-menu]').click();
     await page.getByRole('menuitem', { name: 'Ai thấy: Công khai' }).click();
@@ -190,7 +190,7 @@ test('row ⋯ menu: owner gets the settings tabs and the visibility switch; the 
     await page.waitForFunction(() => !document.getElementById('visfam'), null, { timeout: 5000 });
     assert.deepEqual(patches, [{ slug: 'duong', body: { visibility: 'link' } }]);
     await page.waitForFunction(() => /Có đường dẫn/.test(document.querySelector('#flist')?.textContent || ''), null, { timeout: 5000 });
-    assert.match(await rowOf(page, 'Họ Dương').locator('.tag').allInnerTexts().then((t) => t.join('|')), /Có đường dẫn/);
+    assert.match(await rowOf(page, 'Họ Dương').locator('.rds-tag, .tag').allInnerTexts().then((t) => t.join('|')), /Có đường dẫn/);
     assert.deepStrictEqual(errors, []);
     await ctx.close();
   } finally { await b.close(); }
@@ -204,13 +204,13 @@ test('row ⋯ menu: a member sees only Mở cây; a follower who is no member se
       famRec('duong', 'duong', 'Họ Dương', { my_role: null }) ] };
     const { page, ctx, errors } = await openRows(b, state);
     const member = rowOf(page, 'Họ Kha Bến');
-    assert.equal(await member.locator('.tag', { hasText: 'Thành viên' }).count(), 1);
+    assert.equal(await member.locator('.rds-tag, .tag', { hasText: 'Thành viên' }).count(), 1);
     await member.locator('[data-fam-menu]').click();
     assert.deepEqual(await menuItems(page), ['Mở cây']);
     await page.keyboard.press('Escape');
     const follower = rowOf(page, 'Họ Dương');
-    assert.equal(await follower.locator('.tag').count(), 1, 'non-member: one tag');
-    assert.equal(await follower.locator('.tag', { hasText: 'Đang theo dõi' }).count(), 1);
+    assert.equal(await follower.locator('.rds-tag, .tag').count(), 1, 'non-member: one tag');
+    assert.equal(await follower.locator('.rds-tag, .tag', { hasText: 'Đang theo dõi' }).count(), 1);
     await follower.locator('[data-fam-menu]').click();
     assert.deepEqual(await menuItems(page), ['Mở cây', 'Bỏ theo dõi']);
     await page.keyboard.press('Escape');

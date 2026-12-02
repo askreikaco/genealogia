@@ -166,7 +166,7 @@ test('combined inbox: both families\' items with chips; the status and Dòng h�
     await page.waitForFunction(() => document.querySelectorAll('#rlist .rv').length === 1);
     assert.match(await page.textContent('.ltags'), /Dòng họ: Nguyễn/);
     await page.keyboard.press('Escape');
-    await page.click('.ltags .tag.remove');
+    await page.click('.ltags .rds-tag__remove');
     await page.waitForFunction(() => document.querySelectorAll('#rlist .rv').length === 2);
     // approve the Nguyễn suggestion: the request names its own suggestion (201), the card leaves the pending list
     const card = page.locator('#rlist .rv', { has: page.locator('.tag-n', { hasText: 'Nguyễn' }) });

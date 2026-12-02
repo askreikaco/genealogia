@@ -2,7 +2,7 @@
 // editor's controls (add, caption and year, set as profile, remove to the trash). Rules: gallery.js; API: gallery-routes.js.
 // The page passes its own upload (uploadPhoto in app.js: the same resize and store as event photos) and a render callback.
 import { esc } from './model.js';
-import { cic, section, sheet, toast } from './ui.js';
+import { cic, section, sheet, toast, tag } from './ui.js';
 import { dangerButton, dangerZone, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import { GAL_VI as V } from './gallery-vi.js';
 import { GALLERY_MAX } from './gallery.js';
@@ -91,7 +91,7 @@ function openViewer(ctx, loaded, start) {
     if (!ctx.editor) { ed.innerHTML = ''; return; }
     ed.innerHTML = `<label class="fld">${esc(V.caption)}<input name="caption" maxlength="200" value="${esc(x.caption)}"></label>`
       + `<label class="fld">${esc(V.year)}<input name="year" type="number" inputmode="numeric" min="1800" value="${x.year ?? ''}"></label>`
-      + `<div class="row">${x.is_profile ? `<span class="tag">${esc(V.profile_now)}</span>` : `<button type="button" class="btn sm" data-gal-profile>${esc(V.set_profile)}</button>`}</div>`
+      + `<div class="row">${x.is_profile ? `${tag(esc(V.profile_now))}` : `<button type="button" class="btn sm" data-gal-profile>${esc(V.set_profile)}</button>`}</div>`
       + `<div class="row"><button type="submit" class="btn sm">${esc(V.save)}</button></div><p class="err" hidden></p>`
       + dangerZone([dangerButton(V.remove, 'data-gal-del')], { note: V.remove_note });
   };

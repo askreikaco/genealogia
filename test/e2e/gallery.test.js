@@ -170,7 +170,7 @@ test('editor: caption and year are saved from the viewer; remove asks first and 
     assert.match(await page.locator('dialog#dcf').textContent(), /Đưa ảnh này vào thùng rác\?/, 'the remove confirm names the photo');
     assert.equal(PHOTOS.K1.length, 4, 'nothing is removed before the confirm');
     await page.click('dialog#dcf [data-rds-confirm]');
-    await page.waitForSelector('.toast.undo [data-undo]', { timeout: 5000 });
+    await page.waitForSelector('.rds-toast__action', { timeout: 5000 });
     assert.equal(PHOTOS.K1.length, 3, 'the photo left the gallery (to the trash)');
     assert.ok(log.calls.includes('POST /api/persons/K1/photos/' + ID(3) + '/delete'), 'the delete call was sent');
     assert.equal(log.errors.length, 0, 'no page errors: ' + log.errors.join('; '));

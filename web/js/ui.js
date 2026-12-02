@@ -4,8 +4,8 @@ import { esc } from './model.js';
 import { SURNAME_HAN } from './surnames-vi.js';
 import * as S from './store.js';
 import { famCrest } from './emblem.js';
-import { iconButton as dsIconButton, emptyState as dsEmptyState, button as dsButton } from '../vendor/reika-ds/js/components.js';
-import { openConfirm, openMenu as openDsMenu } from '../vendor/reika-ds/js/index.js';
+import { iconButton as dsIconButton, emptyState as dsEmptyState, button as dsButton, tag as dsTag } from '../vendor/reika-ds/js/components.js';
+import { openConfirm, openMenu as openDsMenu, toast as dsToast } from '../vendor/reika-ds/js/index.js';
 import { raw } from '../vendor/reika-ds/js/html.js';
 import { discSummary, discPart, discCount } from './disc-rules.js';
 
@@ -25,7 +25,7 @@ export const famShort = (name) => String(name).replace(/^Họ\s+/, '');
 export const famChip = (name, han = '', fam = null) => tag(esc(famShort(name)), { kind: 'family', lead: fam ? familyCrest(fam, 'sm') : surnameTileOf(famShort(name), { size: 'sm', han }) });
 // Empty state for a list or search with no rows: one markup for all of them.
 // action: a ghostLink() (DS raw markup), shown under the text.
-export const emptyState = (msg, action = null) => dsEmptyState({ text: msg, action: action || undefined });
+export const emptyState = (msg, action = null) => dsEmptyState({ title: msg, action: action || undefined });
 // A ghost text button or link (the DS button): the next step under an empty state.
 export const ghostLink = (label, href) => raw(dsButton(label, { variant: 'ghost', href }));
 // The redaction lock: a local glyph, not in the DS icon set (so it is not a CI key; DS_ICON has no lock).
@@ -39,25 +39,29 @@ export const setUntag = (fn) => { untag = fn; };
 // The one list toolbar: search · Bộ lọc · "+" (add) · extra (any other html, after them). quick: inline filters, desktop only (phones get the same fields in the filter
 // sheet). add: the page's own "+" (addBtn), placed after the filter button on the same row; '' where nothing can be added.
 // filter: false drops the Bộ lọc button (a page with no filter sheet, e.g. Tìm họ on Cây).
-export const toolbar = ({ id, ph, val = '', active = 0, quick = '', add = '', extra = '', filter = true }) => `<div class="lbar"><div class="srch"><input id="${id}" type="search" placeholder="${ph}" value="${esc(val || '')}" aria-label="${ph}" autocomplete="off"></div>${quick && isWide() ? `<div class="lq">${quick}</div>` : ''}${filter ? `<button type="button" class="fbtn" data-fp aria-label="Bộ lọc${active ? ' (' + active + ' đang bật)' : ''}" title="Bộ lọc">${cic('filter', 20)}${active ? `<span class="fbadge">${active}</span>` : ''}</button>` : ''}${add}${extra}</div>`;
+export const toolbar = ({ id, ph, val = '', active = 0, quick = '', add = '', extra = '', filter = true }) => `<div class="lbar"><div class="srch"><input id="${id}" type="search" placeholder="${ph}" value="${esc(val || '')}" aria-label="${ph}" autocomplete="off"></div>${quick && isWide() ? `<div class="lq">${quick}</div>` : ''}${filter ? dsButton(`Bộ lọc${active ? ' (' + active + ' đang bật)' : ''}`, { iconOnly: true, icon: 'filter', kind: 'ghost', count: active, attrs: { 'data-fp': true } }) : ''}${add}${extra}</div>`;
 // The toolbar's "+": one icon button (DS add icon); attrs carry the page's data-* hook, label is read aloud and shown on hover.
-export const addBtn = (attrs, label) => `<button type="button" class="fbtn" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${cic('plus', 20)}</button>`;
+export const addBtn = (attrs, label) => dsButton(label, { iconOnly: true, icon: 'add', kind: 'ghost', attrs: attrObj(attrs) });
 // Tag: the one label-like element (.tag). kind 'tag' (default): a status or category label; tone gray | blue | green | purple | yellow | red, none = plain; sm = 18 px.
 // kind 'chip': a filter toggle, a button with aria-pressed (on = selected), or a link with aria-current when href is given.
 // kind 'remove': a removable filter; attrs carry its data-untag key. kind 'person': an editor's person chip; x = true adds its × (data-pchip-x).
 // kind 'family': a crest (lead html) + the short family name (.tag-n). attrs: extra attributes on the element.
 export const tag = (label, { kind = 'tag', tone = '', sm = false, on = false, href = '', attrs = '', lead = '', x = false } = {}) => {
-  if (kind === 'chip') { // REIKA DS Toolbar quick filter: a Carbon tag (md, 24 px), gray when off, blue when on, no icon
-    const cls = `tag chip${sm ? ' sm' : ''} ${on ? 'blue on' : 'gray'}`;
-    return href
-      ? `<a class="${cls}" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`
-      : `<button type="button" class="${cls}" aria-pressed="${on}" ${attrs}>${label}</button>`;
+  const size = sm ? 'sm' : 'md';
+  const text = raw(label); // callers pass escaped html (a count inside a chip is markup)
+  if (kind === 'chip') { // a filter toggle: DS tag as a toggle button (aria-pressed), or a link (aria-current) when href is given
+    const t = on ? 'accent' : 'gray';
+    if (href) return `<a class="rds-tag rds-tag--${t} rds-tag--md rds-tag--button" href="${href}" aria-current="${on ? 'true' : 'false'}" ${attrs}>${label}</a>`;
+    return dsTag(text, { as: 'button', tone: t, pressed: on, attrs: attrObj(attrs) });
   }
-  if (kind === 'remove') return `<button type="button" class="tag remove" ${attrs} aria-label="Bỏ lọc ${label.replace(/"/g, '&quot;')}">${label} <span aria-hidden="true">×</span></button>`;
-  if (kind === 'person') return `<span class="tag person"${attrs ? ' ' + attrs : ''}>${label}${x ? '<button type="button" class="tag-x" data-pchip-x aria-label="Bỏ người này">×</button>' : ''}</span>`;
-  if (kind === 'family') return `<span class="tag family">${lead}<span class="tag-n">${label}</span></span>`;
-  return `<span class="tag${tone ? ' ' + tone : ''}${sm ? ' sm' : ''}">${label}</span>`;
+  if (kind === 'remove') return dsTag(text, { remove: { label: `Bỏ lọc ${plainText(label)}`, attrs: attrObj(attrs) } }); // a removable filter: its × carries data-untag
+  if (kind === 'person') return dsTag(text, { person: { name: plainText(label) }, remove: x ? { label: 'Bỏ người này', attrs: { 'data-pchip-x': true } } : undefined, attrs: attrObj(attrs) });
+  if (kind === 'family') return `<span class="tag family">${lead}<span class="tag-n">${label}</span></span>`; // crest + short name: no DS equivalent
+  return dsTag(text, { tone: TAG_TONE[tone] || 'gray', size });
 };
+// Local tone names (tag tones: gray | blue | green | purple | yellow | red) -> DS tag tones.
+const TAG_TONE = { blue: 'info', green: 'success', purple: 'accent', yellow: 'warning', red: 'error' };
+const plainText = (html) => unesc(String(html).replace(/<[^>]*>/g, ''));
 // Card: the one bordered panel (.cd, app.css). Untitled containers (lists, forms, sticky hosts, button or article
 // wrappers) go through card(); a titled block goes through section(title, body, { variant: 'card' }).
 export const card = (body, { tag = 'div', cls = '', attrs = '' } = {}) => `<${tag} class="cd${cls ? ' ' + cls : ''}"${attrs ? ' ' + attrs : ''}>${body}</${tag}>`;
@@ -68,12 +72,12 @@ export const section = (title, body, { variant = 'group', id = '', label = '', c
   if (variant === 'card') { const h = `h${level === 2 ? 2 : 3}`; return `<section class="cd${cls ? ' ' + cls : ''}"${label ? ` aria-label="${esc(label)}"` : ''}${attrs ? ' ' + attrs : ''}>${title || extra ? `<div class="relhead">${title ? `<${h}${hcls ? ` class="${hcls}"` : ''}>${title}</${h}>` : ''}${extra}</div>` : ''}${body}</section>`; }
   return `<section class="mg">${title ? `<h2 class="mg-h">${title}</h2>` : ''}${body}</section>`;
 };
-export const ltags = (tags) => tags.length ? `<div class="ltags">${tags.map(([k, l]) => tag(esc(l), { kind: 'remove', attrs: `data-untag="${k}"` })).join('')}${tags.length > 1 ? '<button type="button" class="btn gh sm" data-untag="*">Xóa lọc</button>' : ''}</div>` : '';
+export const ltags = (tags) => tags.length ? `<div class="ltags">${tags.map(([k, l]) => tag(esc(l), { kind: 'remove', attrs: `data-untag="${k}"` })).join('')}${tags.length > 1 ? dsButton('Xóa lọc', { kind: 'ghost', size: 'sm', attrs: { 'data-untag': '*' } }) : ''}</div>` : '';
 // Shared sheet shell (bottom sheet on phones, centred modal from 672 px: listui.css dialog.fpanel). The body scrolls;
 // actions (optional) stay in a sticky footer at the bottom. Closes on its close button, Esc and (data-fpx) actions.
 export const fsheet = (title, body, actions = '') => `<dialog class="fpanel" aria-labelledby="fp-h"><div class="fp-hd"><h2 id="fp-h">${esc(title)}</h2><button type="button" class="csw-x" data-fpx aria-label="Đóng">${cic('close', 20)}</button></div><div class="fp-body">${body}</div>${actions ? `<div class="fp-foot">${actions}</div>` : ''}</dialog>`;
 // Filter sheet: the body scrolls; the footer stays at the bottom (Xóa tất cả, then the sheet's own actions, e.g. Áp dụng).
-export const fpanel = (inner, actions = '') => fsheet('Bộ lọc', inner, `<button type="button" class="btn ter fp-reset" data-untag="*">Xóa tất cả</button>${actions}`);
+export const fpanel = (inner, actions = '') => fsheet('Bộ lọc', inner, `<span class="fp-reset">${dsButton('Xóa tất cả', { kind: 'tertiary', attrs: { 'data-untag': '*' } })}</span>${actions}`);
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-fp]')) { document.querySelector('dialog.fpanel')?.showModal(); return; }
   if (e.target.closest('[data-fpx]')) { e.target.closest('dialog')?.close(); return; }
@@ -86,17 +90,19 @@ export const deviceNote = (googleOn) => {
   const act = googleOn ? '<a href="/api/auth/google">Đăng nhập để đồng bộ.</a>' : '<button type="button" class="linkbtn" data-acct="in">Đăng nhập để đồng bộ.</button>';
   return `<p class="devnote sub" role="note">Dữ liệu chỉ lưu trên thiết bị này. ${act}</p>`;
 };
-// Short message at the bottom of the screen; one at a time, gone after a few seconds.
-let toastEl = null, toastT = null;
-// act (optional): { label, onClick } adds one action button beside the text (it stays longer, 8 s).
-export function toast(msg, act = null) {
-  if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); document.body.append(toastEl); }
-  toastEl.textContent = msg; toastEl.hidden = false; toastEl.classList.toggle('undo', !!act);
-  if (act) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'undo-b'; b.textContent = act.label;
-    b.addEventListener('click', () => { toastEl.hidden = true; act.onClick(); }); toastEl.append(b);
-  }
-  clearTimeout(toastT); toastT = setTimeout(() => { toastEl.hidden = true; }, act ? 8000 : 4200);
+// Short message at the bottom of the screen (DS toast region): one at a time, the next replaces it.
+// act (optional): { label, onClick } adds one action button beside the text (it stays longer, 8 s, the undo case).
+// opts.ms overrides the timeout (undoToast uses 10 s).
+// Plain messages stay 4.2 s. The DS toast handles the timer, hover pause and close button.
+let toastH = null;
+export function toast(msg, act = null, { ms } = {}) {
+  if (!msg) return null;
+  toastH?.dismiss();
+  toastH = dsToast({
+    title: String(msg), kind: 'info', timeout: ms ?? (act ? 8000 : 4200), closeLabel: 'Đóng', regionLabel: 'Thông báo',
+    ...(act ? { action: { label: act.label, onClick: act.onClick } } : {}),
+  });
+  return toastH;
 }
 
 // Timestamps from the server are UTC: always show Vietnam time (no seconds).
@@ -255,7 +261,7 @@ const DS_ICON = { plus: 'add', filter: 'filter', close: 'close', search: 'search
   star: 'star', starOn: 'star-filled', check: 'checkmark', sun: 'sun', moon: 'moon', gear: 'settings', switcher: 'switcher', tree: 'tree-view-alt', book: 'book', map: 'map', gio: 'calendar', chart: 'chart-bar', flag: 'flag', dl: 'download', chevL: 'chevron-left', user: 'user', sheet: 'document' };
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 // attrs: the caller's data-* string; the DS helper takes an object and escapes values again, so decode them first.
-const attrObj = (s) => Object.fromEntries([...String(s).matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], unesc(m[2])]));
+const attrObj = (s) => Object.fromEntries([...String(s).matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map((m) => [m[1], m[2] === undefined ? true : unesc(m[2])])); // bare names (data-add) = true
 export const iconButton = ({ icon, label, attrs = '', size = 16 }) => (DS_ICON[icon]
   ? dsIconButton({ label, icon: DS_ICON[icon], attrs: attrObj(attrs) })
   : `<button type="button" class="rds-ibtn" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${cic(icon, size)}</button>`);

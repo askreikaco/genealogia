@@ -89,7 +89,7 @@ async function openForm(page, route) {
   await page.waitForFunction(() => !document.querySelector('.skel'), null, { timeout: 20000 }).catch(() => {});
 }
 const foldOf = (page) => page.locator('#fpform [data-fp-fold] > details');
-const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
 const shot = async (page, name) => {
   if (!SHOT) return;
   fs.mkdirSync(SHOT, { recursive: true });

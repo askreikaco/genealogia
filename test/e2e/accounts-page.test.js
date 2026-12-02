@@ -149,7 +149,7 @@ test('subpages: each row opens its page with a back button; every capability is 
     }
     assert.equal(await page.locator('.acc-root [data-add-passkey]', { hasText: 'Thêm passkey' }).count(), 1, 'passkeys can be added here');
     assert.equal(await page.locator('[data-soon]').first().isDisabled(), true);
-    assert.equal(await page.locator('.acc-root .calm', { hasText: 'Google' }).locator('.tag', { hasText: 'Đã liên kết' }).count(), 1);
+    assert.equal(await page.locator('.acc-root .calm', { hasText: 'Google' }).locator('.rds-tag', { hasText: 'Đã liên kết' }).count(), 1);
     // unlink Google: the ⋯ of the Google row offers "Gỡ liên kết" (not clicked: it is the only sign-in method)
     await page.locator('.acc-root .calm-row', { hasText: 'Đã liên kết' }).locator('[data-idm]').click();
     assert.deepEqual(await page.$$eval('.rds-menu [role=menuitem]', (els) => els.map((e) => e.textContent.trim())), ['Gỡ liên kết']);
@@ -161,7 +161,7 @@ test('subpages: each row opens its page with a back button; every capability is 
     await page.click('.acc-form button[type=submit]');
     await page.waitForSelector(`.acc-root .calm:has-text("${EXTRA}")`);
     await settled(page);
-    assert.equal(await page.locator('.acc-root .calm', { hasText: EXTRA }).locator('.tag', { hasText: 'Chưa xác minh' }).count(), 1);
+    assert.equal(await page.locator('.acc-root .calm', { hasText: EXTRA }).locator('.rds-tag', { hasText: 'Chưa xác minh' }).count(), 1);
     await page.locator('.calm-row', { hasText: EXTRA }).locator('[data-em]').click();
     // DS menu (account.js): the danger row is red with a divider above; Escape returns focus to the trigger, then it reopens
     assert.equal(await page.locator('.rds-menu [data-danger]').evaluate((x) => x.classList.contains('rds-menu__item--danger') && !!x.previousElementSibling?.classList.contains('rds-menu__sep')), true, 'the danger row is red, with a divider above');
@@ -191,10 +191,10 @@ test('subpages: each row opens its page with a back button; every capability is 
     await page.locator('[data-out-others]').waitFor({ state: 'detached' });
     assert.equal(await page.locator('[data-out-others]').count(), 0);
     // families with the role
-    await openSub(page, 'tai-khoan/dong-ho', '.acc-root .calm .tag');
+    await openSub(page, 'tai-khoan/dong-ho', '.acc-root .calm .rds-tag');
     assert.equal((await page.textContent('#cbtitle')).trim(), 'Dòng họ của tôi');
     assert.match(await page.textContent('.acc-root'), /Họ Dương/);
-    assert.ok(await page.locator('.acc-root .calm .tag', { hasText: 'Chủ họ' }).count() >= 1, 'families with the role');
+    assert.ok(await page.locator('.acc-root .calm .rds-tag', { hasText: 'Chủ họ' }).count() >= 1, 'families with the role');
     // security activity
     await openSub(page, 'tai-khoan/bao-mat', '.acc-root .calm');
     assert.equal((await page.textContent('#cbtitle')).trim(), 'Bảo mật');
@@ -266,7 +266,7 @@ test('add email after a fresh sign-in; a stale sign-in asks to confirm first', {
     await page.fill('#acc-em', 'third-acctpage@test.local');
     await page.click('.acc-form button[type=submit]');
     await page.waitForSelector('.acc-root .calm:has-text("third-acctpage@test.local")');
-    assert.equal(await page.locator('.acc-root .calm', { hasText: 'third-acctpage@test.local' }).locator('.tag', { hasText: 'Chưa xác minh' }).count(), 1);
+    assert.equal(await page.locator('.acc-root .calm', { hasText: 'third-acctpage@test.local' }).locator('.rds-tag', { hasText: 'Chưa xác minh' }).count(), 1);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
   ({ ctx, page, errors } = await ownerPage({ authAge: 20 * 60e3 }));

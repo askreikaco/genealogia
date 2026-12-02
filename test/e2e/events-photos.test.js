@@ -84,7 +84,7 @@ const lifeTab = async (page, id) => {
   await page.click('button[data-ptab="life"]');
   await page.waitForFunction(() => document.querySelector('#tl-body') || /chỉ thành viên xem được/.test(document.querySelector('#main')?.innerText || ''), null, { timeout: 20000 });
 };
-const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+const toastGone = (page) => page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
 // Opens the event page for a person (the timeline's add), fills the form and returns the page.
 async function openEventPage(page, id) {
   await page.goto(`${base}/#/${SLUG}/su-kien/${id}`);
@@ -149,7 +149,7 @@ test('offline the editor saves an event: it shows as "Chưa gửi", and after th
     await page.fill('[data-evx] input[data-f="date_text"]', '1960');
     await page.fill('[data-evx] textarea[data-f="description"]', 'Viết sổ gia phả');
     await page.click('[data-evx] [data-evx-save]');
-    await page.waitForFunction(() => /Chưa gửi/.test(document.querySelector('#main')?.innerText || '') || /Chưa gửi|tiếp theo|khi có mạng/.test(document.querySelector('.toast')?.innerText || ''), null, { timeout: 20000 });
+    await page.waitForFunction(() => /Chưa gửi/.test(document.querySelector('#main')?.innerText || '') || /Chưa gửi|tiếp theo|khi có mạng/.test(document.querySelector('.toast, .rds-toast')?.innerText || ''), null, { timeout: 20000 });
     await lifeTab(page, DEAD);
     const pending = page.locator('.tl2 li', { hasText: 'Viết sổ gia phả' });
     await pending.first().waitFor({ timeout: 20000 });

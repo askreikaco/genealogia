@@ -82,7 +82,7 @@ const lifeTab = async (page) => {
   await page.waitForSelector('.tl2 li.est', { timeout: 20000 });
 };
 // A toast sits above the bottom nav and hides text while it shows: the screenshot waits until it is gone.
-const shot = async (page, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {}); await page.screenshot({ path: path.join(SHOT, name), fullPage: false }); } };
+const shot = async (page, name) => { if (SHOT) { fs.mkdirSync(SHOT, { recursive: true }); await page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {}); await page.screenshot({ path: path.join(SHOT, name), fullPage: false }); } };
 
 test('estimated birth and death rows show from the family, Cách tính opens the basis, and no year is written', { skip }, async () => {
   const { ctx, page, errs } = await newPage(390, 'light', true);

@@ -114,7 +114,7 @@ test('Biểu quyết: one vote card per open decision, voters folded into one li
         whoLine: cards.map((c) => c.querySelector('.vc-who-s').textContent.replace(/\s+/g, ' ').trim()),
         abstainHelp: cards.map((c) => !!c.querySelector('.vc-help')),
         heads: [...document.querySelectorAll('h2.mg-h')].map((x) => x.textContent),
-        done: [...document.querySelectorAll('.vdone')].map((d) => ({ tag: d.querySelector('.vdone-m .tag')?.textContent || '', date: /\d\d\/\d\d/.test(d.querySelector('.vdone-m').textContent), open: d.open })),
+        done: [...document.querySelectorAll('.vdone')].map((d) => ({ tag: d.querySelector('.vdone-m .rds-tag, .vdone-m .tag')?.textContent || '', date: /\d\d\/\d\d/.test(d.querySelector('.vdone-m').textContent), open: d.open })),
         text: document.getElementById('main').innerText,
       };
     });

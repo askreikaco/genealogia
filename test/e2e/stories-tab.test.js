@@ -88,7 +88,7 @@ const tabLabels = (page) => page.$$eval('nav.ptabs .ptab', (els) => els.map((e) 
 const shot = async (page, name) => {
   if (!SHOT) return;
   fs.mkdirSync(SHOT, { recursive: true });
-  await page.waitForFunction(() => !document.querySelector('.toast:not([hidden])'), null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.toast:not([hidden]), .rds-toast'), null, { timeout: 10000 }).catch(() => {});
   await page.screenshot({ path: path.join(SHOT, name), fullPage: false });
 };
 
@@ -267,7 +267,7 @@ test('toolbar: search narrows live, each filter works, the summary is not filter
     await page.waitForFunction(() => document.querySelectorAll('article.stry').length === 2);
     assert.equal(await page.locator('.ltags').count(), 1, 'the active filter shows as a chip');
     // the chip removes the filter (Xóa lọc / the chip itself)
-    await page.click('.ltags .tag.remove'); // one active filter: its chip removes it
+    await page.click('.ltags .rds-tag__remove'); // one active filter: its chip removes it
     await page.waitForFunction(() => document.querySelectorAll('article.stry').length === 2);
     assert.equal(await page.locator('.ltags').count(), 0, 'no chips when nothing is filtered');
     assert.deepEqual(errs, []);

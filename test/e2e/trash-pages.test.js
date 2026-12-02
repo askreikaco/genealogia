@@ -100,13 +100,13 @@ test('event delete: "Hoàn tác" for 10 s restores it', { skip }, async () => {
       await page.waitForSelector('.dzone [data-evp-del]', { timeout: 20000 });
       await page.click('.dzone [data-evp-del]');
       await page.click('dialog#dcf [data-rds-confirm]');
-      await page.waitForSelector('.toast.undo [data-undo]', { timeout: 10000 });
+      await page.waitForSelector('.rds-toast__action', { timeout: 10000 });
       assert.equal(await events(), before - 1);
-      assert.match(await page.textContent('.toast.undo'), /Đã xóa sự kiện · trong Thùng rác\s*Hoàn tác/);
+      assert.match(await page.textContent('.rds-toast'), /Đã xóa sự kiện · trong Thùng rác\s*Hoàn tác/);
       await shot(page, `undo-toast-390-${scheme}.png`);
       if (scheme === 'light') {
-        await page.click('.toast.undo [data-undo]');
-        await page.waitForFunction(() => /Đã hoàn tác/.test(document.querySelector('.toast.undo')?.textContent || ''));
+        await page.click('.rds-toast__action');
+        await page.waitForFunction(() => /Đã hoàn tác/.test(document.querySelector('.rds-toast')?.textContent || ''));
         assert.equal(await events(), before, 'restored');
       }
       assert.deepEqual(errs, []);

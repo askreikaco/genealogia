@@ -16,16 +16,25 @@ export const PIN_FILE = join(ROOT, 'scripts/reika-ds.pin.json');
 export const VENDOR = join(ROOT, 'web/vendor/reika-ds');
 export const PIN = JSON.parse(readFileSync(PIN_FILE, 'utf8'));
 
-// tarball -> members to vendor (path inside the tarball -> path under web/vendor/reika-ds/)
-const MEMBERS = {
+// tarball -> members to vendor (path inside the tarball -> path under web/vendor/reika-ds/).
+// 1.0.0 and 1.0.1 layout: tokens.css from the tokens tarball (package/dist), web files from the web tarball (package/dist), fonts from the styles tarball (package/fonts).
+// index.js re-exports every module listed under web, so each one must be vendored (verifyVendor fails on a listed-but-missing file).
+export const MEMBERS = {
   [`reika-ds-tokens-${PIN.version}.tgz`]: { 'package/dist/tokens.css': 'tokens.css' },
   [`reika-ds-web-${PIN.version}.tgz`]: {
     'package/dist/web.css': 'web.css',
+    'package/dist/reika-ds.min.css': 'reika-ds.min.css',
     'package/dist/index.js': 'js/index.js',
     'package/dist/html.js': 'js/html.js',
     'package/dist/components.js': 'js/components.js',
     'package/dist/menu-controller.js': 'js/menu-controller.js',
     'package/dist/confirm.js': 'js/confirm.js',
+    'package/dist/controls.js': 'js/controls.js',
+    'package/dist/toast.js': 'js/toast.js',
+    'package/dist/tabs.js': 'js/tabs.js',
+    'package/dist/forms.js': 'js/forms.js',
+    'package/dist/forms-controller.js': 'js/forms-controller.js',
+    'package/dist/extras.js': 'js/extras.js',
   },
   [`reika-ds-styles-${PIN.version}.tgz`]: {
     'package/fonts/fonts.css': 'fonts/fonts.css',

@@ -31,7 +31,7 @@ export async function reviewSection(main, before, fams) {
     ${rows.map((s) => `<div class="rv dp-row" data-dp-row="${s.id}">
       <p>${who(s.a.name, s.a.years)} <span aria-hidden="true">⇄</span><span class="vh">và</span> ${who(s.b.name, s.b.years)}</p>
       <p class="sub dp-why">${tag(`khớp ${Math.round(s.score * 100)}%`, { tone: 'gray', sm: true })} ${s.reasons.map(esc).join(' · ')}</p>
-      ${s.pending ? '<p class="sub dp-why"><span class="tag sm">Đang biểu quyết</span> Đề nghị gộp hai hồ sơ này đang chờ dòng họ.</p>' : `<div class="row end"><button type="button" class="btn ter sm" data-dp="dismiss" data-id="${s.id}" data-fam="${esc(s.f)}">Không phải</button>
+      ${s.pending ? `<p class="sub dp-why">${tag('Đang biểu quyết', { sm: true })} Đề nghị gộp hai hồ sơ này đang chờ dòng họ.</p>` : `<div class="row end"><button type="button" class="btn ter sm" data-dp="dismiss" data-id="${s.id}" data-fam="${esc(s.f)}">Không phải</button>
         <button type="button" class="btn sm" data-dp="compare" data-keep="${esc(s.a.id)}" data-drop="${esc(s.b.id)}" data-fam="${esc(s.f)}">So sánh và gộp</button></div>`}</div>`).join('')}`, { variant: 'card', cls: 'dp-pend', level: 2 }) : '';
   box.onclick = async (e) => {
     const b = e.target.closest('[data-dp]'); if (!b) return;

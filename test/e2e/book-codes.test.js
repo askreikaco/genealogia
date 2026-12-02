@@ -10,26 +10,6 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { FONTS, seedPersons, seedPlan, staticServer, mockApi, WEB } = require('./_book-mock');
 
-// The settings page reads its preset from the server; a guest's preset rides in ?pc= (book-extras.js), so this read-only
-// route is enough here: the page renders, and the guest choices persist through the same ?pc= path after a reload.
-const BX = require('../../server/book-extras');
-// The settings link goes to '/#/<fam>/sach/tuy-chinh'; this static server has no app shell at '/', so '/' is answered with the
-// settings page alone (the real booksettings.js, same origin: the guest choices live in localStorage, shared with /book).
-const SETTINGS_HARNESS = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/listui.css"><link rel="stylesheet" href="/app.css"></head>
-<body style="background:#fff"><main id="m"></main><script type="module">
-import { settingsPage } from '/js/booksettings.js';
-settingsPage(document.getElementById('m'), { fam: 'duong' });
-</script></body></html>`;
-function presetRead(page) {
-  page.route((u) => new URL(u).pathname === '/', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: SETTINGS_HARNESS }));
-  return page.route(/\/api\/families\/duong\/book\/preset(\?.*)?$/, (route) => {
-    const pc = new URL(route.request().url()).searchParams.get('pc');
-    const preset = pc ? BX.presetFromParam(pc, [], {}) : null;
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ family: 'duong', slug: 'duong', signed: false, canDefault: false, preset, family_default: {}, effective: BX.effectiveConfig({}, preset) }) });
-  });
-}
-
 let chromium = null;
 try { ({ chromium } = require('playwright')); } catch {}
 const CHROME = process.env.GP_E2E_CHROME || '/usr/bin/google-chrome';
@@ -63,7 +43,6 @@ async function setup(width = 390, height = 844) {
   const page = await ctx.newPage();
   await page.route(FONTS, (r) => r.abort());
   await mockApi(page, [], { texts });
-  await presetRead(page);
   return { ctx, page, A, B, codeA, plan, persons };
 }
 
@@ -122,12 +101,11 @@ test('Settings: codes are shown by default, "Hiện mã người" hides them at 
     assert.equal(await shown(), true, 'code visible by default');
 
     await page.click('#bset');
-    await page.waitForSelector('#dpsid');
-    assert.equal(await page.$eval('#dpsid', (el) => el.checked), true, 'the toggle is on by default');
-    await page.uncheck('#dpsid');
-    await page.goBack();
-    await page.waitForSelector(`.entry[data-id="${A}"] .sid`, { state: 'attached' });
+    await page.waitForSelector('#setdlg[open] #psid');
+    assert.equal(await page.$eval('#psid', (el) => el.checked), true, 'the toggle is on by default');
+    await page.uncheck('#psid');
     assert.equal(await page.getAttribute('html', 'data-bk-codes'), '0', 'hidden at once, no reload');
+    await page.keyboard.press('Escape');
     assert.equal(await shown(), false, 'code hidden');
 
     await page.reload();
@@ -136,11 +114,9 @@ test('Settings: codes are shown by default, "Hiện mã người" hides them at 
     assert.equal(await page.getAttribute('html', 'data-bk-codes'), '0', 'still hidden after reload');
     assert.equal(await shown(), false, 'still hidden after reload');
     await page.click('#bset');
-    await page.waitForSelector('#dpsid');
-    assert.equal(await page.$eval('#dpsid', (el) => el.checked), false, 'toggle persists as off');
-    await page.check('#dpsid');
-    await page.goBack();
-    await page.waitForSelector(`.entry[data-id="${A}"] .sid`, { state: 'attached' });
+    assert.equal(await page.$eval('#psid', (el) => el.checked), false, 'toggle persists as off');
+    await page.check('#psid');
+    await page.keyboard.press('Escape');
     assert.equal(await shown(), true, 'shown again');
   } finally { await ctx.close(); }
 });
@@ -156,7 +132,6 @@ test('every person has a code: no flow page runs into its footer (the plan sizes
   const page = await ctx.newPage();
   await page.route(FONTS, (r) => r.abort());
   await mockApi(page, [], { texts });
-  await presetRead(page);
   try {
     await page.goto(base + '/book?inapp=1');
     await page.waitForSelector('.pg .cover');
