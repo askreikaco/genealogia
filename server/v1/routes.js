@@ -6,13 +6,14 @@
 module.exports = [
   // reads
   ['GET', '/me'],
-  ['GET', '/me/data-export'],
   ['GET', '/families'],
   ['GET', '/families/:ref'],
   ['GET', '/persons'],
   ['GET', '/events'],
   ['GET', '/events/titles'],
   ['GET', '/families/:ref/sources'],
+  // write: only the children-in-law display setting (the same owner/admin check and family_history row as PATCH /families/:ref)
+  ['PATCH', '/families/:ref/children-in-law'],
   ['GET', '/history/:id'],
   // Biểu quyết + Tin họ settings (owner; family_history)
   ['GET', '/council-setting'],
@@ -34,7 +35,4 @@ module.exports = [
   ['GET', '/ai/requests'],
   ['POST', '/ai/requests/:id/approve'],
   ['POST', '/ai/requests/:id/reject'],
-  // own account (privacy-routes.js): deletion request and cancel, signed-in account only
-  ['POST', '/me/delete-request'],
-  ['POST', '/me/delete-cancel'],
 ].map(([method, path]) => ({ method, path }));

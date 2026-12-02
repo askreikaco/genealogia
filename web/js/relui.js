@@ -146,7 +146,21 @@ function relBody(M, p, ctx) {
   // each child's row says how many grandchildren come through them (the whole Cháu level, by parent)
   const cháuOf = new Map(); for (const x of lv[1] || []) cháuOf.set(x.parent, (cháuOf.get(x.parent) || 0) + 1);
   const kidsF = kids.filter((x) => keep(x.other, 'con'));
-  const kRows = kidsF.map(({ r, other }) => relRow(r, other, `Con · ${esc(PC_LABEL[r.kind] || r.kind)}${r.birth_order ? ' · Thứ ' + r.birth_order : ''}${r.private ? ' · riêng tư' : ''}${cháuOf.get(other) ? ' · ' + cháuOf.get(other) + ' cháu' : ''}`)).join('');
+  // Family setting show_children_in_law (default on): each child's spouse is listed right after the child, under Con, in the
+  // same row. Display only: no parent-child link is written for an in-law. Ex-spouses (ly_hon) are left out.
+  const showIL = S.familyMeta(p.fam || 'duong')?.show_children_in_law !== false;
+  const inLawLabel = (child, spouse) => {
+    const c = M.byId.get(child)?.data.sex; const s = M.byId.get(spouse)?.data.sex;
+    return c === 'm' && s === 'f' ? 'Con dâu' : c === 'f' && s === 'm' ? 'Con rể' : 'Con dâu/rể';
+  };
+  let inLawN = 0;
+  const kRows = kids.map(({ r, other }) => {
+    const own = keep(other, 'con') ? relRow(r, other, `Con · ${esc(PC_LABEL[r.kind] || r.kind)}${r.birth_order ? ' · Thứ ' + r.birth_order : ''}${r.private ? ' · riêng tư' : ''}${cháuOf.get(other) ? ' · ' + cháuOf.get(other) + ' cháu' : ''}`) : '';
+    const inLaws = showIL ? (ix.partnersOf.get(other) || []).filter((x) => x.other !== id && x.row.kind !== 'ly_hon' && keep(x.other, 'con')) : [];
+    inLawN += inLaws.length;
+    // no ⋯ on an in-law row: its relation to this person is not a row here; the row opens the person as the others do
+    return own + inLaws.map((x) => calmRow({ href: href(x.other), tile: surnameTile(pname(M, x.other)), title: pname(M, x.other), subtitle: inLawLabel(other, x.other), sex: M.byId.get(x.other)?.data.sex })).join('');
+  }).join('');
   const region = kinRegion();
   const descRow = (x, g) => { const d = { ...lineDesc(0, g, sexOf(M)(x.id)), kind: x.row?.kind === 'nuoi' ? 'adopted' : 'blood' }; return calmRow({ href: href(x.id), tile: surnameTile(pname(M, x.id)), sex: M.byId.get(x.id)?.data.sex, title: pname(M, x.id), subtitle: `${esc(kinTerm(d, { locale: 'vi', region }))} · con của ${esc(pname(M, x.parent))}` }); };
   const cháu = (lv[1] || []).filter((x) => keep(x.id, 'chau'));
@@ -173,7 +187,7 @@ function relBody(M, p, ctx) {
   const counted = (t, n) => `${t} · ${n} người`;
   const lvName = Object.fromEntries(RLV); const brName = RF.br ? pname(M, RF.br) : '';
   const tags = [RF.lv && ['lv', lvName[RF.lv]], RF.liv && ['liv', RF.liv === 'mat' ? 'Đã khuất' : 'Đang sống'], RF.sex && ['sex', RF.sex === 'f' ? 'Nữ' : 'Nam'], RF.br && ['br', 'Nhánh ' + brName]].filter(Boolean);
-  const body = group('Ông bà', obRows) + group('Cha mẹ', pRows) + group('Vợ/chồng', cRows) + group('Anh chị em (tự tính)', sRows) + group(counted(gTitle(1, region), kidsF.length), kRows) +
+  const body = group('Ông bà', obRows) + group('Cha mẹ', pRows) + group('Vợ/chồng', cRows) + group('Anh chị em (tự tính)', sRows) + group(inLawN ? `${gTitle(1, region)} · ${kidsF.length} người · Dâu/rể · ${inLawN} người` : counted(gTitle(1, region), kidsF.length), kRows) +
     group(counted(gTitle(2, region), cháu.length), cháuRows) + (downN ? treeLink(ctx.treeHref || '#', `Xem con cháu trên cây · ${downN} đời`) : '');
   // a search that found no one: say so, and point at "+" (only when this viewer has the "+")
   const none = q && rel.editable ? `Không thấy “${esc(RF.q.trim())}”. Bấm + để thêm người này.` : filtering ? 'Không có ai khớp.' : 'Chưa ghi quan hệ nào.';
