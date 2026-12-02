@@ -1,8 +1,11 @@
 'use strict';
 // Sign-out wipe (principles §4), the calendar link out of storage and the sync backoff. Mocked API (no database).
 // - sign-out deletes the account's IndexedDB, its localStorage keys and the non-app caches
-// - unsent work holds the sign-out: the sheet (Gửi ngay · Tải về rồi đăng xuất · Huỷ); Huỷ keeps everything; Tải về
-//   downloads the JSON and then signs out and wipes; screenshots 390 and 1280 with GP_SHOT_DIR (signout-pending-*.png)
+// - unsent work holds the sign-out: the sheet (Gửi ngay · Tải về rồi đăng xuất · Huỷ); Huỷ keeps everything; Tải về asks
+//   a passphrase (min 8), downloads an encrypted file (@reika-ds/data exportEncrypted) and then signs out and wipes;
+//   screenshots 390 and 1280 with GP_SHOT_DIR (signout-pending-*.png)
+// - unsent changes and drafts live in the encrypted store (giapha-sec*): the raw IndexedDB bytes hold no plaintext
+// - changes and drafts written before the encrypted store move into it once (old IndexedDB records are removed)
 // - a remote revoke (/api/me revoked) wipes at once on the next start
 // - the calendar feed link is never stored (calurl:* gone at start, none after making a link)
 // - background sync backs off 60 s -> 10 min while nothing changes; a change or a key press resets it (fake clock)
@@ -21,6 +24,12 @@ test.after(() => { srv?.close(); });
 const ready = (page) => page.waitForFunction(() => { const m = document.querySelector('main'); return m && m.children.length && !m.querySelector('.skel'); }, null, { timeout: 10000 });
 const ACCT = 'g-test';
 const DBN = 'giapha-' + ACCT;
+// the encrypted store's database: reika-data:giapha-sec:<sha256(account key)>
+const SECDBN = 'reika-data:giapha-sec:' + require('crypto').createHash('sha256').update(ACCT).digest('hex');
+// the local cache (people, cursors, device data): reika-data:giapha-cache:<sha256(account key)>
+const CACHEDBN = 'reika-data:giapha-cache:' + require('crypto').createHash('sha256').update(ACCT).digest('hex');
+// the account's databases (the encrypted stores; the old plain one is only read by the one-time move)
+const acctDbs = async (page) => (await dbs(page)).filter((n) => n === SECDBN || n === CACHEDBN);
 // state: { signedIn, revoked, offline, persons, log }
 function mock(page, st) {
   st.log = { signout: 0, ops: [], persons: 0, calPost: 0 };
@@ -61,6 +70,40 @@ const dbs = (page) => page.evaluate(async () => (await indexedDB.databases()).ma
 const keys = (page) => page.evaluate(() => Object.keys(localStorage));
 const store = (page, fn, ...args) => page.evaluate(async ([src, a]) => { const S = await import('/js/store.js'); return new Function('S', 'a', `return (${src})(S, ...a)`)(S, a); }, [fn.toString(), args]);
 const waitFor = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { if (await fn()) return true; if (Date.now() - t > ms) return false; await new Promise((r) => setTimeout(r, 100)); } };
+const PASS = 'pass-phrase-1';
+// Decrypts an export file with the package's own decryptExport (web/vendor/reika-ds-data/crypto.js has no imports).
+async function decryptFile(raw, pass) {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'vendor', 'reika-ds-data', 'crypto.js'));
+  const { decryptExport } = await import('data:text/javascript;base64,' + src.toString('base64'));
+  const file = JSON.parse(raw);
+  return decryptExport(new Uint8Array(Buffer.from(file.accounts[0].data, 'base64')), pass);
+}
+// Bytes of the encrypted store's IndexedDB records (values and keys, not the store's own key): how many hold `needle`.
+const rawHits = (page, needle) => page.evaluate(async (needle) => {
+  const enc = new TextEncoder().encode(needle);
+  const has = (buf) => { const b = new Uint8Array(buf); outer: for (let i = 0; i + enc.length <= b.length; i++) { for (let j = 0; j < enc.length; j++) if (b[i + j] !== enc[j]) continue outer; return true; } return false; };
+  const walk = (v) => {
+    if (v instanceof ArrayBuffer) return has(v) ? 1 : 0;
+    if (ArrayBuffer.isView(v)) return has(v.buffer) ? 1 : 0;
+    if (typeof v === 'string') return v.includes(needle) ? 1 : 0;
+    if (v && typeof v === 'object') return Object.values(v).reduce((t, x) => t + walk(x), 0);
+    return 0;
+  };
+  let found = 0, rows = 0;
+  for (const n of (await indexedDB.databases()).map((d) => d.name).filter((x) => x.startsWith('reika-data:giapha-'))) {
+    const db = await new Promise((ok, bad) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+    for (const s of [...db.objectStoreNames].filter((x) => x !== 'meta')) {
+      const list = await new Promise((ok, bad) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
+      rows += list.length; found += walk(list);
+    }
+    db.close();
+  }
+  return { found, rows };
+}, needle);
+const oldOutboxCount = (page) => page.evaluate((name) => new Promise((ok, bad) => {
+  const r = indexedDB.open(name, 2); r.onerror = () => bad(r.error);
+  r.onsuccess = () => { const d = r.result; const q = d.transaction('outbox').objectStore('outbox').count(); q.onsuccess = () => { d.close(); ok(q.result); }; };
+}), DBN);
 const shot = async (page, name) => { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); };
 
 test('sign-out wipes the account: its IndexedDB, its localStorage keys and the non-app caches', { skip }, async () => {
@@ -68,7 +111,7 @@ test('sign-out wipes the account: its IndexedDB, its localStorage keys and the n
   try {
     const st = { signedIn: true };
     const { ctx, page, errors } = await openApp(browser, st);
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)), 'the account database is open');
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length === 2), 'the account databases are open');
     await page.waitForSelector('main #logout');
     await page.evaluate(async (acct) => {
       localStorage.setItem('gp_dev_' + acct + '_prefs', '{}'); localStorage.setItem('calurl:duong', 'https://x/cal/t.ics');
@@ -80,7 +123,7 @@ test('sign-out wipes the account: its IndexedDB, its localStorage keys and the n
     await Promise.all([page.waitForEvent('load'), page.click('[data-rds-confirm]')]);
     assert.equal(st.log.signout, 1);
     await ready(page);
-    assert.ok(!(await dbs(page)).includes(DBN), 'the account database is deleted');
+    assert.deepEqual(await acctDbs(page), [], 'the encrypted stores are deleted');
     const left = await keys(page);
     for (const k of ['gp_acct', 'calurl:duong', `gp_dev_${ACCT}_prefs`]) assert.ok(!left.includes(k), `${k} is removed`);
     const meNow = await page.evaluate(() => JSON.parse(localStorage.getItem('gp_me') || '{}'));
@@ -113,17 +156,26 @@ test('unsent work holds the sign-out: the sheet; Huỷ keeps it, Tải về down
       await page.click('#pendsh footer button:has-text("Huỷ")');
       await page.waitForSelector('dialog#pendsh', { state: 'detached' });
       assert.equal(st.log.signout, 0, 'Huỷ keeps the session');
-      assert.ok((await dbs(page)).includes(DBN), 'Huỷ keeps the data');
+      assert.ok((await acctDbs(page)).length === 2, 'Huỷ keeps the data');
       if (w === 1280) {
         await page.click('main #logout');
         await page.waitForSelector('dialog#pendsh[open]');
+        await page.click('#pendsh [data-pw="export"]'); // the first press asks for the passphrase
+        await page.fill('#pw-exp-in', 'abc');
+        await page.click('#pendsh [data-pw="export"]');
+        assert.match(await page.textContent('#pendsh .err'), /8 ký tự/, 'a short passphrase is refused');
+        assert.equal(st.log.signout, 0, 'still not signed out');
+        await page.fill('#pw-exp-in', PASS);
         const [dl] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('load'), page.click('#pendsh [data-pw="export"]')]);
-        const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-        assert.equal(file.kind, 'giapha-unsynced');
-        assert.equal(file.accounts[0].outbox[0].fields.note, 'chưa gửi', 'the export holds the unsent change');
+        const raw = fs.readFileSync(await dl.path(), 'utf8');
+        assert.equal(JSON.parse(raw).kind, 'giapha-unsynced');
+        assert.ok(!raw.includes('chưa gửi'), 'the file holds no plaintext');
+        const payload = await decryptFile(raw, PASS);
+        assert.match(JSON.stringify(payload), /chưa gửi/, 'the encrypted export holds the unsent change');
+        await assert.rejects(decryptFile(raw, 'wrong-pass-1'), 'a wrong passphrase does not open the file');
         assert.equal(st.log.signout, 1, 'signed out after the download');
         await ready(page);
-        assert.ok(!(await dbs(page)).includes(DBN), 'and wiped');
+        assert.deepEqual(await acctDbs(page), [], 'and wiped');
       }
       await ctx.close();
     }
@@ -144,7 +196,7 @@ test('Gửi ngay sends the outbox, then signs out and wipes', { skip }, async ()
     await Promise.all([page.waitForEvent('load'), page.click('#pendsh [data-pw="sync"]')]);
     assert.equal(st.log.ops.length, 1, 'the change was sent'); assert.equal(st.log.signout, 1);
     await ready(page);
-    assert.ok(!(await dbs(page)).includes(DBN));
+    assert.deepEqual(await acctDbs(page), []);
     await ctx.close();
   } finally { await browser.close(); }
 });
@@ -156,11 +208,11 @@ test('a remote revoke wipes the account on the next start, with no question', { 
     const { ctx, page } = await openApp(browser, st);
     await page.waitForSelector('main #logout');
     await store(page, (S) => S.edit('K3', { note: 'mất' }, 'duong'));
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)));
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length > 0));
     st.signedIn = false; st.revoked = true;
     await page.reload();
     await ready(page);
-    assert.ok(await waitFor(async () => !(await dbs(page)).includes(DBN)), 'revoked: wiped although a change was unsent');
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length === 0), 'revoked: wiped although a change was unsent');
     assert.equal(await page.locator('dialog#pendsh').count(), 0, 'no sheet');
     assert.ok(!(await keys(page)).includes('gp_acct'));
     await ctx.close();
@@ -174,13 +226,13 @@ test('an expired session with unsent work asks first (Để sau keeps it)', { sk
     const { ctx, page } = await openApp(browser, st);
     await page.waitForSelector('main #logout');
     await store(page, (S) => S.edit('K3', { note: 'hết phiên' }, 'duong'));
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)));
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length > 0));
     st.signedIn = false;
     await page.reload();
     await page.waitForSelector('dialog#pendsh[open]', { timeout: 10000 });
     assert.equal(await page.textContent('#pendsh h2'), 'Phiên đăng nhập đã hết');
     await page.click('#pendsh footer button:has-text("Để sau")');
-    assert.ok((await dbs(page)).includes(DBN), 'kept');
+    assert.ok((await acctDbs(page)).length > 0, 'kept');
     assert.equal(await page.evaluate(() => localStorage.getItem('gp_gone')), ACCT, 'asked again on the next start');
     await ctx.close();
   } finally { await browser.close(); }
@@ -224,6 +276,49 @@ test('background sync backs off 60 s -> 10 min while nothing changes; a change o
     assert.equal(await delay(), 240_000);
     await page.keyboard.press('Shift');
     assert.equal(await delay(), 60_000, 'a user action resets to 60 s');
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('an unsent change is stored encrypted: the raw IndexedDB bytes hold no name and no note', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const st = { signedIn: true, offline: true };
+    const { ctx, page } = await openApp(browser, st);
+    await page.waitForSelector('main #logout');
+    await store(page, (S) => S.edit('K5', { name: 'Trần Thị Bảo Ngọc', note: 'chưa gửi' }, 'duong'));
+    assert.ok(await waitFor(() => store(page, (S) => S.pendingFor('g-test').then((p) => p.outbox === 1))), 'the change waits in the outbox');
+    const name = await rawHits(page, 'Bảo Ngọc'), note = await rawHits(page, 'chưa gửi');
+    assert.ok(name.rows >= 2, `the encrypted store holds the op (${name.rows} rows)`);
+    assert.equal(name.found, 0, 'the name is not in the raw bytes');
+    assert.equal(note.found, 0, 'the note is not in the raw bytes');
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('changes and drafts from before the encrypted store move into it, once', { skip }, async () => {
+  const browser = await launch();
+  try {
+    const st = { signedIn: true, offline: true };
+    const { ctx, page } = await openApp(browser, st);
+    await page.waitForSelector('main #logout');
+    // the old layout: an outbox op in the account's IndexedDB, and a draft in its device store
+    await page.evaluate((name) => new Promise((ok, bad) => {
+      const r = indexedDB.open(name, 2); r.onerror = () => bad(r.error);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('persons', { keyPath: 'id' }); d.createObjectStore('outbox', { keyPath: 'op_id' }); d.createObjectStore('meta'); d.createObjectStore('device'); };
+      r.onsuccess = () => {
+        const d = r.result; const t = d.transaction(['outbox', 'device'], 'readwrite');
+        t.objectStore('outbox').put({ op_id: 'mig-1', id: 'K7', fields: { note: 'cũ' }, ts: Date.now(), family: 'duong' });
+        t.objectStore('device').put({ mode: 'edit', personId: 'K7', saved: Date.now() }, 'draft:duong|edit|K7');
+        t.oncomplete = () => { d.close(); ok(); }; t.onerror = () => bad(t.error);
+      };
+    }), DBN);
+    await page.reload(); await ready(page);
+    assert.ok(await waitFor(() => store(page, (S) => S.pendingFor('g-test').then((p) => p.outbox === 1 && p.drafts === 1))), 'one op and one draft in the encrypted store');
+    assert.equal(await oldOutboxCount(page), 0, 'the old outbox record is removed');
+    assert.equal(await store(page, (S) => S.draftGet('duong|edit|K7').then((v) => v && v.mode)), 'edit', 'the draft reads back from the store');
+    await page.reload(); await ready(page);
+    assert.ok(await waitFor(() => store(page, (S) => S.pendingFor('g-test').then((p) => p.outbox === 1 && p.drafts === 1))), 'the second start moves nothing again');
     await ctx.close();
   } finally { await browser.close(); }
 });

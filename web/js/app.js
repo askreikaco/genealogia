@@ -10,7 +10,6 @@ import { domainCard, wireDomain } from './domain-card.js'; // 2b: a family's own
 import { dangerButton, dangerZone, dangerItem, dangerLabel, confirmDanger, undoToast, restoreTrash } from './danger.js';
 import * as TR from './trash-ui.js';
 import * as CN from './council.js';
-import * as BS from './booksettings.js'; // Tùy chỉnh sách (#/<fam>/sach/tuy-chinh)
 import * as NW from './news.js';
 import { icsCalendar } from './ics.js';
 import { canonicalView, mergeLich, dayMs } from './lich-merge.js';
@@ -356,7 +355,6 @@ function navLevel(r = route()) {
   if (view === 'quat') return { root: false, parent: arg ? hf(`person/${encodeURIComponent(arg)}`) : hf('list'), tab: 'list' };
   if (view === 'thung-rac' || view === 'nguon-tai-lieu' || view === 'nhap-goi' || view === 'theo-doi') return { root: false, parent: hf('more'), tab: 'more' };
   if (view === 'bieu-quyet' || view === 'nguoi-hieu-dinh') return { root: false, parent: hf('more'), tab: 'more' };
-  if (view === 'sach') return { root: false, parent: hf('book'), tab: 'book' };
   if (view === 'place') return { root: false, parent: hf('list'), tab: 'list' };
   if (view === 'ho') return { root: false, parent: '#/' + S.ALL_FAMS + '/tree', tab: 'more' };
   if (view === 'them') { const pid = formSt?.prefill?.parent; return { root: false, parent: pid ? hf(`person/${pid}`) : hf('list'), tab: 'list' }; }
@@ -469,7 +467,7 @@ function render() {
   if (!famGate(view)) return;
   const loadingNow = !S.isAll() && DATA_VIEWS.includes(view) && !S.hasData(fam) && S.loading(fam);
   const suggestNeed = (pid) => { const p = M.byId.get(pid); if (p) goForm({ kind: 'sua', p, only: ['born', 'died'] }); }; // Góp ý (Cần bổ sung): the birth and death years of that person
-  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, sach: () => (S.isAll() ? famPicker('book', 'Tùy chỉnh sách', 'Chọn dòng họ để tùy chỉnh sách.') : BS.settingsPage(main, { fam: S.curFamily() })), 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon, signOut: () => askSignOut() }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
+  const v = loadingNow ? skeleton : { consistency: (a) => CS.consistencyPage(main, { fam: S.curFamily(), hf, suggest: suggestNeed }), relpath: (a) => RP.relpathPage(main, { hf, M, a, b: route().qs.get('b') || '' }), quat: (a) => FAN.fanPage(main, { hf, M, a, n: Number(route().qs.get('n')) || 4, download, printSheet, onGap: gapAdd }), tree, list: listView, person, lich: gio, verify, tin: (a) => (a ? NW.detailPage(main, { fam: S.curFamily(), hf, id: a, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() }) : NW.feedPage(main, { fam: S.curFamily(), hf, getPrefs: S.getPrefs, setPrefs: S.setPrefs, isMember: S.isMember() })), 'tin-sua': (a) => NW.editorPage(main, { fam: S.curFamily(), hf, id: a, kind: route().qs.get('kind') === 'gathering' ? 'gathering' : 'notice' }), map, stats, settings, export: exportView, more, book: bookLink, members: membersHub, join, 'gop-y': gopy, 'cai-dat-dong-ho': famSettings, 'su-kien': eventPage, 'bieu-quyet': () => CN.decisionsPage(main, { fam: S.curFamily() }), 'nguoi-hieu-dinh': () => GG2.curatorPage(main, { fam: S.curFamily() }), 'nhap-goi': () => importPackagePage({ main, toast }), 'theo-doi': () => followPage(main), 'thung-rac': () => TR.trashPage(main, { fam: S.curFamily(), isAdmin: S.isAdmin() }), 'nguon-tai-lieu': () => sourcesPage(main, { fam: S.curFamily(), canEdit: S.isEditor() && !S.isAll() }), 'nguoi-ke-nhiem': successionPage, 'vai-tro': rolesPage, 'doi-chi': statsGenPage, 'cach-goi': kinRegionView, 'tai-khoan': () => accountPage(main, { qs: route().qs, sub: route().arg, icon, signOut: () => askSignOut() }), 'dang-nhap-2fa': () => twoStepPage(main), place: (a) => PL.placePage(main, a, { fam: S.curFamily(), personOf: (x) => M.byId.get(x), personHref: (x) => hf(`person/${x}`), nameOf: (pp) => `${rank(pp.data)} ${pp.data.name}`.trim() }), ho: (a) => CL.clanPage(main, a, { page: Number(route().qs.get('trang')) || 1, country: route().qs.get('qg') || '' }), sua: formPage, them: formPage, offer: (a) => SUC.offerView(a), trusted: (a) => SUC.trustedView(a), 'lap-gia-pha': () => SUC.createView(), 'nhan-quan-ly': () => CLM.reviewPage(main), moi: (a) => INV.invitePage(main, a, { googleUrl, famHref: famHrefOf }) }[view] || tree;
   // all-families tree (the family list): a same-route re-render (a sync) keeps the list on screen until the new one is painted
   const cayHere = S.isAll() && view === 'tree' && !!main.querySelector('#flist') && !!main.querySelector('#fq');
   if (kept) { if (view === 'map') { mapFilterOpts(); paintMap(); } } // the book iframe and the map stay as they are
@@ -2702,7 +2700,7 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
     : [dsButton('Gửi ngay', { attrs: { 'data-pw': 'sync' } }), dsButton('Tải về rồi đăng xuất', { variant: 'outline', attrs: { 'data-pw': 'export' } }), dsButton('Huỷ', { variant: 'ghost', attrs: { 'data-rds-close': true } })];
   const tpl = document.createElement('template');
   tpl.innerHTML = dsSheet({ id: 'pendsh', title: expired ? 'Phiên đăng nhập đã hết' : 'Còn dữ liệu chưa gửi', closeLabel: 'Đóng',
-    body: raw(`${body}<p class="err" role="alert"${err ? '' : ' hidden'}>${esc(err)}</p>`), actions: raw(acts.join('')) });
+    body: raw(`${body}<div class="pw-exp" hidden><label>Mật khẩu cho tệp tải về<input type="password" id="pw-exp-in" minlength="8" autocomplete="new-password"></label></div><p class="err" role="alert"${err ? '' : ' hidden'}>${esc(err)}</p>`), actions: raw(acts.join('')) });
   const d = tpl.content.firstElementChild; document.body.append(d);
   d.addEventListener('close', () => d.remove(), { once: true });
   const busy = (on) => d.querySelectorAll('[data-pw]').forEach((b) => { b.disabled = on; });
@@ -2713,7 +2711,9 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
     try {
       if (b.dataset.pw === 'login') { d.close(); loginDialog(); return; }
       if (b.dataset.pw === 'export') {
-        await S.exportPending(keys);
+        const wrap = d.querySelector('.pw-exp'); const inp = d.querySelector('#pw-exp-in');
+        if (wrap.hidden) { wrap.hidden = false; busy(false); inp.focus(); return; } // the first press asks for the passphrase
+        await S.exportPending(keys, inp.value); // encrypted; at least 8 characters (store.js refuses less)
         if (expired) { for (const k of keys) await S.wipeAccount(k); d.close(); toast('Đã tải về và xoá dữ liệu cũ khỏi máy'); return; }
         await S.signOutAccounts(which, { force: true }); location.reload(); return;
       }
@@ -3669,6 +3669,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').the
 else UPD.check('open');
 document.addEventListener('click', (e) => { if (e.target.closest('#chkupd')) UPD.check('manual').then((r) => { if (r.ok && !r.newer) toast('Đã là bản mới nhất'); else if (!r.ok) toast('Chưa kiểm tra được. Thử lại khi có mạng.'); }); });
 // A person page on a cold device fetches that person and their relatives first (store.init focus).
+// Restore an encrypted export (sign-out "Tải về" file) into the signed-in account. No UI yet: console only.
+window.giaphaImport = (file, passphrase) => S.importEncrypted(file, passphrase);
 S.init({ focus: () => { const r = route(); return (r.view === 'person' || r.view === 'sua') && r.arg && r.fam !== S.ALL_FAMS ? { fam: r.fam, id: r.arg } : null; } })
   .then(() => { const r = S.lastAccountSync(); if (r?.first && r.matched) toast(`Đã đồng bộ ${r.matched} góp ý`); });
 

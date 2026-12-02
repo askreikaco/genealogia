@@ -10,7 +10,6 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const P = require('./family-package');
-const JOBS = require('./jobs');
 const EV = require('./events');
 const SR = require('./surname-rules');
 const { publicView, effectiveLiving, isDead, CONTACT } = require('./core');
@@ -35,9 +34,9 @@ const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
   .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const omit = (row, keys) => { const o = { ...row }; for (const k of keys) delete o[k]; return o; };
 
-// deps: { pool, HttpError, canSeePrivate, readSession, who, ownerOf }
+// deps: { pool, HttpError, canSeePrivate, readSession, who }
 module.exports = function mountPackage(app, deps) {
-  const { pool, HttpError, canSeePrivate, readSession, who, ownerOf } = deps;
+  const { pool, HttpError, canSeePrivate, readSession, who } = deps;
 
   // ---------- export ----------
   async function exportFamily(f, w) {
@@ -130,35 +129,24 @@ module.exports = function mountPackage(app, deps) {
     }
   }
 
-  // The checks of a package export (any member; a branch has none); returns { f, w } or throws HttpError.
-  async function exportable(req) {
-    const { rows } = await pool.query('select * from families where id = $1 or slug = $1 order by (id = $1) desc limit 1', [String(req.params.ref || '')]);
-    const f = rows[0];
-    if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
-    const w = await who(req, f.id);
-    if (!w.email && !w.code) throw new HttpError(401, 'Đăng nhập để tải gói dòng họ.');
-    if (!canSeePrivate(w)) throw new HttpError(403, 'Chỉ thành viên mới tải được gói dòng họ.');
-    if (f.branch_home) throw new HttpError(400, 'Nhánh không có gói riêng: hãy tải gói của dòng họ gốc.');
-    return { f, w };
-  }
-  const packageFile = async (f, w) => ({ body: await exportFamily(f, w), type: 'application/zip', filename: `${String(f.slug || f.id).replace(/[^a-z0-9-]/g, '')}.giapha.zip` });
-  const sizeOf = async (f) => (await pool.query('select count(*)::int n from persons where family_id = $1 and not deleted', [f.id])).rows[0].n;
-  const failed = (e, res, next) => (e instanceof HttpError ? res.status(e.status).json({ error: e.message }) : next(e));
-
-  // Synchronous download (the client today): small trees inline, a large one waits its turn in the export queue (jobs.js).
   app.get('/api/families/:ref/package', async (req, res, next) => {
     try {
-      const { f, w } = await exportable(req);
-      const r = await JOBS.runSync({ size: await sizeOf(f), kind: 'package', run: () => packageFile(f, w) });
-      JOBS.sendFile(res, r);
-    } catch (e) { failed(e, res, next); }
-  });
-  // The same export as a job: 202 { job_id }; status and file at /api/jobs/:id (jobs.js).
-  app.post('/api/families/:ref/package/jobs', async (req, res, next) => {
-    try {
-      const { f, w } = await exportable(req);
-      JOBS.startFor(res, { owner: ownerOf(req), kind: 'package', run: () => packageFile(f, w), check: async (r) => canSeePrivate(await who(r, f.id)) });
-    } catch (e) { failed(e, res, next); }
+      const { rows } = await pool.query('select * from families where id = $1 or slug = $1 order by (id = $1) desc limit 1', [String(req.params.ref || '')]);
+      const f = rows[0];
+      if (!f) throw new HttpError(404, 'Không tìm thấy dòng họ.');
+      const w = await who(req, f.id);
+      if (!w.email && !w.code) throw new HttpError(401, 'Đăng nhập để tải gói dòng họ.');
+      if (!canSeePrivate(w)) throw new HttpError(403, 'Chỉ thành viên mới tải được gói dòng họ.');
+      if (f.branch_home) throw new HttpError(400, 'Nhánh không có gói riêng: hãy tải gói của dòng họ gốc.');
+      const buf = await exportFamily(f, w);
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Type', 'application/zip');
+      res.set('Content-Disposition', `attachment; filename="${String(f.slug || f.id).replace(/[^a-z0-9-]/g, '')}.giapha.zip"`);
+      res.send(buf);
+    } catch (e) {
+      if (e instanceof HttpError) return res.status(e.status).json({ error: e.message });
+      next(e);
+    }
   });
 
   // ---------- import ----------

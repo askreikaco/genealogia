@@ -6,7 +6,6 @@
 module.exports = [
   // reads
   ['GET', '/me'],
-  ['GET', '/me/data-export'],
   ['GET', '/families'],
   ['GET', '/families/:ref'],
   ['GET', '/persons'],
@@ -34,7 +33,4 @@ module.exports = [
   ['GET', '/ai/requests'],
   ['POST', '/ai/requests/:id/approve'],
   ['POST', '/ai/requests/:id/reject'],
-  // own account (privacy-routes.js): deletion request and cancel, signed-in account only
-  ['POST', '/me/delete-request'],
-  ['POST', '/me/delete-cancel'],
 ].map(([method, path]) => ({ method, path }));
