@@ -2,6 +2,7 @@ import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
 import { saveFedReceipt, FED_SENT_KEY } from './fed-suggest.js';
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
+import { createStore as createSecStore } from '../vendor/reika-ds-data/index.js'; // @reika-ds/data 0.5.0: encrypted unsent changes and drafts
 import { pledgedFlag, retryOn428 } from './pledge.js'; // G1: a góp ý says whether this device has agreed to the pledge; a 428 asks once and retries
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
 // Multi-family: every person is tagged with its family (p.fam). The current family (curFam) decides what the
@@ -325,6 +326,103 @@ export const list = () => {
   return [...people.values()].filter((p) => !p.deleted && p.data && (sc ? sc.has(p.fam || DEFAULT_FAM) : (p.fam || DEFAULT_FAM) === curFam));
 };
 
+// ---------- encrypted store (@reika-ds/data 0.5.0): unsent changes and drafts, one store per account ----------
+// Collections: 'queue' (unsent person and life-event ops; a record is {id: op_id, body: op}) and 'drafts'.
+// 'outbox' is a reserved name in the package, so the outbox lives in 'queue'. The store's own outbox is the send queue:
+// sync reads its 'queue' puts and acks them once the server has taken them. Local-only writes (drafts) are acked at once,
+// so they never look unsent to the store. Still in the plain IndexedDB cache (moves on 12-02): people, cursors, branches.
+const SEC_NAME = 'giapha-sec', SEC_VER = 1, SEC_COLS = ['queue', 'drafts'];
+const EXTRA_ID = '__extras'; // export only: the device items that are not in the store (suggestions, receipts, news drafts)
+const secs = new Map(); // account key ('guest' when signed out) -> store
+const secKey = (key) => key || 'guest';
+function secFor(key = me.acct) {
+  const k = secKey(key);
+  if (!secs.has(k)) {
+    const p = createSecStore({ name: SEC_NAME, userId: k, schemaVersion: SEC_VER, collections: SEC_COLS });
+    secs.set(k, p); p.catch(() => secs.delete(k));
+  }
+  return secs.get(k);
+}
+const secDrop = (key) => secs.delete(secKey(key));
+// Acks the store-outbox ops that match pred (ackOutbox takes op ids; a store op's id is o.id).
+async function secAck(s, pred) {
+  const ids = (await s.outbox()).filter(pred).map((o) => o.id);
+  if (ids.length) await s.ackOutbox(ids);
+}
+// Unsent ops, oldest first: the newest body per record (a rekey writes a newer copy of the same op).
+async function queueOps(key = me.acct) {
+  const s = await secFor(key);
+  const seen = new Map();
+  for (const o of await s.outbox()) if (o.coll === 'queue' && o.op === 'put') seen.set(o.record.id, o.record.body);
+  return [...seen.values()].sort((a, b) => a.ts - b.ts);
+}
+async function queuePut(op, key = me.acct) {
+  const s = await secFor(key);
+  await s.put('queue', { id: op.op_id, body: op });
+}
+// The server took these ops: drop their records (a tombstone each) and ack the put and tombstone ops for them.
+async function ackQueue(ids, key = me.acct) {
+  const want = new Set(ids);
+  if (!want.size) return;
+  const s = await secFor(key);
+  for (const id of want) if (await s.get('queue', id)) await s.delete('queue', id);
+  await secAck(s, (o) => o.coll === 'queue' && want.has(o.record.id));
+}
+const secAckLocal = (s) => secAck(s, (o) => o.coll === 'drafts');
+async function draftPut(key, v) { const s = await secFor(); await s.put('drafts', { ...v, id: key }); await secAckLocal(s); }
+async function draftDel(key) { const s = await secFor(); await s.delete('drafts', key); await secAckLocal(s); }
+async function draftRead(key) {
+  const r = await (await secFor()).get('drafts', key);
+  if (!r) return null;
+  const { id, updatedAt, ...v } = r;
+  return v;
+}
+async function draftKeys() { return (await (await secFor()).list('drafts')).map((r) => r.id).filter((id) => id !== EXTRA_ID); }
+// Sign-out and revoke: the store is wiped (signOut force) or wiped at once (onRevoked). The instance is dropped after.
+async function secSignOut(key) {
+  const s = await secFor(key).catch(() => null);
+  if (s) await s.signOut({ force: true }).catch((e) => console.warn('secure store not wiped', e));
+  secDrop(key);
+}
+async function secRevoke(key) {
+  const s = await secFor(key).catch(() => null);
+  if (s) await s.onRevoked().catch((e) => console.warn('secure store not revoked', e));
+  secDrop(key);
+}
+// Boot: an account offline past 14 days. Blocked (unsent work) asks the owner (the expiry sheet); an empty outbox is wiped.
+async function expiryCheck() {
+  if (!me.acct) return;
+  const s = await within(secFor(), 3000, 'secure open').catch(() => null);
+  if (!s) return;
+  const r = await within(s.checkExpiry({ maxOfflineDays: 14 }), 3000, 'expiry check').catch(() => null);
+  if (r?.wiped) secDrop(me.acct);
+  if (r?.blocked) hooks.accountGone?.({ key: me.acct, pending: await pendingFor(me.acct) });
+}
+// One-time, idempotent: the account's unsent ops and drafts in the old IndexedDB move into the encrypted store, then leave it.
+// Returns how many records moved.
+async function migrateAccount(key = me.acct) {
+  const name = acctDb(key);
+  try { if (indexedDB.databases && !(await indexedDB.databases()).some((x) => x.name === name)) return 0; } catch {}
+  const old = await within(idb(name), 3000, 'migrate open');
+  try {
+    const ops = await reqP(old.transaction('outbox').objectStore('outbox').getAll());
+    const dev = await entries(old, 'device');
+    const drafts = dev.filter((e) => typeof e.key === 'string' && e.key.startsWith(DRAFT_PREFIX));
+    if (!ops.length && !drafts.length) return 0;
+    const s = await secFor(key);
+    for (const op of ops) await s.put('queue', { id: op.op_id, body: op });
+    for (const d of drafts) await s.put('drafts', { ...d.value, id: d.key.slice(DRAFT_PREFIX.length) });
+    await secAckLocal(s);
+    await new Promise((ok, bad) => {
+      const t = old.transaction(['outbox', 'device'], 'readwrite');
+      for (const op of ops) t.objectStore('outbox').delete(op.op_id);
+      for (const d of drafts) t.objectStore('device').delete(d.key);
+      t.oncomplete = () => ok(); t.onerror = () => bad(t.error);
+    });
+    return ops.length + drafts.length;
+  } finally { old.close(); }
+}
+
 let running = null;
 // Reads this device's data for the open account: IndexedDB (people, cursors, family details, unsent changes) and the
 // device preferences. Local only; every step is bounded, and a failure leaves the page online-only.
@@ -343,7 +441,9 @@ async function openLocal() {
     }
     if (cursors[DEFAULT_FAM] === undefined) cursors[DEFAULT_FAM] = Number(await within(tx('meta', 'readonly', (s) => s.get('since')), 3000, 'IndexedDB read')) || 0; // older devices
     for (const f of Object.values((await within(tx('meta', 'readonly', (s) => s.get('fams')), 3000, 'IndexedDB read')) || {})) remember(f);
-    status.pending = (await within(all('outbox'), 3000, 'IndexedDB read')).length;
+    await within(migrateAccount(), 3000, 'secure migrate').catch((e) => console.warn('unsent data not moved', e));
+    status.pending = (await within(queueOps(), 3000, 'secure read')).length;
+    await expiryCheck();
     await within(refreshEvMirror(), 3000, 'IndexedDB read');
   } catch (e) { console.warn('IndexedDB unavailable, online only', e); db = null; }
   await within(loadDevice(), 3000, 'device data').catch((e) => console.warn('device data unavailable', e));
@@ -482,16 +582,16 @@ async function rekeyRefs() {
     branchRows.set(id, rows); branchRows.delete(k); branchFams.delete(k); branchFams.add(id);
     if (db) await tx('meta', 'readwrite', (s) => { s.delete('branch:' + k); s.put([...rows.values()], 'branch:' + id); s.put([...branchFams], 'branchFams'); });
   }
-  if (db) for (const o of await all('outbox')) {
+  if (db) for (const o of await queueOps()) {
     const f2 = fix(o.family);
-    if (f2 && f2 !== o.family) { o.family = f2; await tx('outbox', 'readwrite', (s) => s.put(o)); }
+    if (f2 && f2 !== o.family) await queuePut({ ...o, family: f2 });
   }
-  if (db) for (const k of (await devKeys()) || []) {
-    if (typeof k !== 'string' || !k.startsWith(DRAFT_PREFIX)) continue;
+  if (db) for (const k of await draftKeys()) {
     const bar = k.indexOf('|'); if (bar < 0) continue;
-    const f = k.slice(DRAFT_PREFIX.length, bar); const id = fix(f);
+    const f = k.slice(0, bar); const id = fix(f);
     if (id === f) continue;
-    const v = await devGet(k); await devPut(DRAFT_PREFIX + id + k.slice(bar), v); await devDel(k);
+    const v = await draftRead(k); if (!v) continue;
+    await draftPut(id + k.slice(bar), v); await draftDel(k);
   }
   const fl = (prefs.follows_families || []).map(fix);
   if (fl.some((x, i) => x !== prefs.follows_families[i])) setPrefs({ follows_families: [...new Set(fl)] });
@@ -504,7 +604,7 @@ async function run() {
   try {
     // push first: our edits, oldest first, in batches; one request per family
     if (db) for (;;) {
-      const queued = (await all('outbox')).sort((a, b) => a.ts - b.ts);
+      const queued = await queueOps();
       if (!queued.length) break;
       if (queued[0].ev) { await pushEv(queued[0]); continue; } // life-event writes: one at a time, in order
       const ops = []; for (const o of queued) { if (o.ev || ops.length >= 200) break; ops.push(o); } // a run of person ops
@@ -518,7 +618,7 @@ async function run() {
         const res = await r.json();
         const done = new Set([...res.applied, ...res.rejected.map((x) => x.op_id)]);
         if (res.rejected.length) { rejectedMsg = `${res.rejected.length} thay đổi bị máy chủ từ chối (${res.rejected[0].reason}). Đã tải lại dữ liệu.`; cursors[fam] = 0; }
-        await tx('outbox', 'readwrite', (s) => { for (const id of done) s.delete(id); });
+        await ackQueue([...done]);
         changeTick++;
         if (!batch.some((o) => done.has(o.op_id))) throw new Error('Không gửi được thay đổi.');
       }
@@ -529,11 +629,12 @@ async function run() {
       await pullFamily(fam);
     }
     status.state = rejectedMsg ? 'error' : 'idle'; status.error = rejectedMsg; rejectedMsg = null; status.lastSync = Date.now();
+    if (db) await secFor().then((x) => x.markSynced()).catch((e) => console.warn('sync mark failed', e));
   } catch (e) {
     status.state = navigator.onLine === false || /fetch|network/i.test(e.message) ? 'offline' : 'error';
     status.error = e.message;
   }
-  status.pending = db ? (await all('outbox')).length : 0;
+  status.pending = db ? (await queueOps()).length : 0;
   await refreshEvMirror();
   emit();
 }
@@ -560,7 +661,7 @@ async function pullFamily(fam) {
       pulled.add(fam);
       return;
     }
-    const pend = db ? new Set((await all('outbox')).map((o) => o.id)) : new Set();
+    const pend = db ? new Set((await queueOps()).map((o) => o.id)) : new Set();
     if (since === 0) { // full pull: people removed from the family on the server go too
       const keep = new Set(res.items.map((i) => i.id));
       for (const [id, p] of [...people]) if (p.fam === fam && !keep.has(id) && !pend.has(id)) { people.delete(id); changed = true; if (db) await tx('persons', 'readwrite', (s) => s.delete(id)); }
@@ -593,7 +694,7 @@ export async function edit(id, fields, fam, reason = '') {
   if (onBranch) branchRows.get(f)?.set(id, next); else people.set(id, next);
   const op = { op_id: crypto.randomUUID(), id, fields, ts: Date.now(), family: next.fam || DEFAULT_FAM, ...(reason ? { reason } : {}) }; // reason: G1, the change's Lý do / nguồn
   if (db && !onBranch) await tx('persons', 'readwrite', (s) => s.put(next));
-  if (db) await tx('outbox', 'readwrite', (s) => s.put(op));
+  if (db) await queuePut(op);
   status.pending++; emit();
   pollReset(); sync();
   return next;
@@ -662,14 +763,18 @@ async function pendingData(key) {
     out.news_drafts = lsKeys('tin-draft:').map((k) => ({ key: k, value: lsJson(k) }));
     out.fed_receipts = Array.isArray(lsJson(FED_KEY)) ? lsJson(FED_KEY) : [];
   }
+  try { // unsent changes and drafts: the encrypted store (the old IndexedDB copies move in first)
+    await migrateAccount(key);
+    out.outbox = await queueOps(key);
+    const s = await secFor(key);
+    out.drafts = (await s.list('drafts')).filter((r) => r.id !== EXTRA_ID).map((r) => ({ key: r.id, value: draftView(r) }));
+  } catch {}
   const name = acctDb(key);
-  try {
+  try { // the rest of the device cache (moves on 12-02)
     if (indexedDB.databases && !(await indexedDB.databases()).some((x) => x.name === name)) return out;
     const d = await within(idb(name), 3000, 'pending read');
     try {
-      out.outbox = await reqP(d.transaction('outbox').objectStore('outbox').getAll());
       const dev = await entries(d, 'device'); const val = (k) => dev.find((e) => e.key === k)?.value;
-      out.drafts = dev.filter((e) => typeof e.key === 'string' && e.key.startsWith(DRAFT_PREFIX)).map((e) => ({ key: e.key, value: e.value }));
       out.queued = Array.isArray(val(QKEY)) ? val(QKEY) : [];
       const claimed = new Set(val('claimed') || []);
       out.receipts = (val('receipts') || []).filter((r) => !claimed.has(r.id));
@@ -677,11 +782,26 @@ async function pendingData(key) {
   } catch {}
   return out;
 }
-// The unsent work of these accounts as one JSON file the user keeps (sign-out "Tải về").
-// Plain JSON for now: encryption comes later with @reika-ds/data.
-export async function exportPending(keys) {
-  const accounts = []; for (const k of keys) accounts.push(await pendingData(k));
-  const blob = new Blob([JSON.stringify({ kind: 'giapha-unsynced', v: 1, at: new Date().toISOString(), accounts }, null, 2)], { type: 'application/json' });
+const draftView = (r) => { const { id, updatedAt, ...v } = r; return v; };
+// The unsent work of these accounts as one file the user keeps (sign-out "Tải về"). Encrypted with the passphrase
+// (@reika-ds/data exportEncrypted, per account). The device items that are not in the store ride along in the
+// same encrypted export, so nothing is left in clear.
+export async function exportPending(keys, passphrase) {
+  if (typeof passphrase !== 'string' || passphrase.length < 8) throw new Error('Mật khẩu cho tệp tải về cần ít nhất 8 ký tự.');
+  const accounts = [];
+  for (const k of keys) {
+    const d = await pendingData(k);
+    const s = await secFor(k);
+    await s.put('drafts', { id: EXTRA_ID, extras: { queued: d.queued, receipts: d.receipts, news_drafts: d.news_drafts, fed_receipts: d.fed_receipts } });
+    await secAckLocal(s);
+    let blob;
+    try { blob = await s.exportEncrypted(passphrase); }
+    finally { await s.delete('drafts', EXTRA_ID); await secAckLocal(s); }
+    let bin = ''; for (const b of blob) bin += String.fromCharCode(b);
+    accounts.push({ account: k, data: btoa(bin) });
+  }
+  const file = { kind: 'giapha-unsynced', v: 2, enc: '@reika-ds/data 0.5.0 exportEncrypted (PBKDF2-SHA-256, AES-GCM-256)', at: new Date().toISOString(), accounts };
+  const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `giapha-chua-gui-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
@@ -726,6 +846,7 @@ function dropKeys(key) {
 }
 export async function wipeAccount(key) {
   if (!key) return; // never the signed-out database
+  await secSignOut(key);
   if (key === me.acct || db?.name === acctDb(key)) { try { db?.close(); } catch {} db = null; }
   await within(new Promise((ok, bad) => {
     const r = indexedDB.deleteDatabase(acctDb(key));
@@ -744,7 +865,7 @@ async function goneCheck(key) {
   if (!r?.ok) return false; // not known now: nothing is deleted on a guess
   accountList = await r.json();
   if ((accountList.items || []).some((a) => a.key === key)) return false; // still signed in here (another tab switched)
-  if ((me.revoked || []).includes(key)) { await wipeAccount(key); return true; }
+  if ((me.revoked || []).includes(key)) { await secRevoke(key); await wipeAccount(key); return true; }
   const p = await pendingFor(key);
   if (!hasPending(p)) { await wipeAccount(key); return true; }
   try { localStorage.setItem(GONE_KEY, key); } catch {}
@@ -848,31 +969,23 @@ const DRAFT_TTL = 30 * 24 * 3600 * 1000; // a draft expires 30 days after its la
 const DRAFT_PREFIX = 'draft:';
 const QKEY = 'sugq';
 const soft = (p, what) => within(p, 3000, what).catch((e) => { console.warn(what + ' failed', e); return undefined; });
-function devDel(k) {
-  if (!db) { try { localStorage.removeItem(lsKey(k)); } catch {} return Promise.resolve(); }
-  return tx('device', 'readwrite', (s) => s.delete(k));
-}
-function devKeys() {
-  if (!db) { try { const p = lsKey(''); return Promise.resolve(Object.keys(localStorage).filter((k) => k.startsWith(p)).map((k) => k.slice(p.length))); } catch { return Promise.resolve([]); } }
-  return new Promise((ok, bad) => { const r = db.transaction('device').objectStore('device').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
-}
 // key = family|mode|person (or new) ; value = {mode, personId, patchId, changed, base, over, saved}
-export async function draftSave(key, obj) { await soft(devPut(DRAFT_PREFIX + key, { ...obj, saved: Date.now() }), 'draft save'); }
-export async function draftDelete(key) { await soft(devDel(DRAFT_PREFIX + key), 'draft delete'); }
+export async function draftSave(key, obj) { await soft(draftPut(key, { ...obj, saved: Date.now() }), 'draft save'); }
+export async function draftDelete(key) { await soft(draftDel(key), 'draft delete'); }
 export async function draftGet(key) {
-  const v = await soft(devGet(DRAFT_PREFIX + key), 'draft read');
+  const v = await soft(draftRead(key), 'draft read');
   if (!v) return null;
   if (!(Date.now() - v.saved <= DRAFT_TTL)) { await draftDelete(key); return null; }
   return v;
 }
 // Drafts of one family, newest first. Expired drafts are removed on the way.
 export async function draftList(fam) {
-  const keys = (await soft(devKeys(), 'draft list')) || [];
+  const keys = (await soft(draftKeys(), 'draft list')) || [];
   const out = [];
   for (const k of keys) {
-    if (typeof k !== 'string' || !k.startsWith(DRAFT_PREFIX + fam + '|')) continue;
-    const key = k.slice(DRAFT_PREFIX.length); const v = await draftGet(key);
-    if (v) out.push({ key, ...v });
+    if (typeof k !== 'string' || !k.startsWith(fam + '|')) continue;
+    const v = await draftGet(k);
+    if (v) out.push({ key: k, ...v });
   }
   return out.sort((a, b) => b.saved - a.saved);
 }
@@ -927,7 +1040,7 @@ export const hooks = { queueFlushed: null, evSynced: null, accountGone: null };
 // Life events written offline: outbox ops with `ev` ({method, url, body} sent as is; body.op_id makes a retry safe)
 // and `show` ({kind, act, id, item}: what the timeline draws until the server has it). Mirrored in memory for drawing.
 let evMirror = [];
-async function refreshEvMirror() { evMirror = db ? (await all('outbox')).filter((o) => o.ev).sort((a, b) => a.ts - b.ts) : []; }
+async function refreshEvMirror() { evMirror = db ? (await queueOps()).filter((o) => o.ev).sort((a, b) => a.ts - b.ts) : []; }
 export const pendingEvs = (fam, personId) => evMirror.filter((o) => (o.family || DEFAULT_FAM) === fam && o.person_id === personId);
 export const hasOutbox = () => !!db;
 // A person's life events as last read online (per family and person): the timeline draws from it when offline.
@@ -936,7 +1049,7 @@ export const evCacheGet = (fam, pid) => soft(devGet(`evc:${fam}|${pid}`), 'event
 // Keeps one life-event write on the device until the server takes it (the caller has seen a network failure).
 export async function queueEv(op) {
   if (!db) throw new Error('Không lưu được trên máy này.');
-  await tx('outbox', 'readwrite', (s) => s.put({ ...op, ts: op.ts || Date.now() }));
+  await queuePut({ ...op, ts: op.ts || Date.now() });
   status.pending++; await refreshEvMirror(); emit();
   pollReset(); sync();
 }
@@ -946,7 +1059,7 @@ async function pushEv(o) {
   if (r.status === 401) { expired(); throw new Error('Phiên đăng nhập hết hạn. Đăng nhập lại để gửi các sự kiện đã lưu trên máy.'); }
   if (r.status >= 500 || r.status === 429) throw new Error('HTTP ' + r.status);
   if (!r.ok) { const j = await r.json().catch(() => ({})); rejectedMsg = `Một sự kiện đã lưu trên máy bị máy chủ từ chối (${j.error || r.status}).`; }
-  await tx('outbox', 'readwrite', (s) => s.delete(o.op_id));
+  await ackQueue([o.op_id]);
   changeTick++;
   await refreshEvMirror(); emit();
   hooks.evSynced?.(o.family || DEFAULT_FAM, o.person_id);

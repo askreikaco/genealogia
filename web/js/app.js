@@ -2703,7 +2703,7 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
     : [dsButton('Gửi ngay', { attrs: { 'data-pw': 'sync' } }), dsButton('Tải về rồi đăng xuất', { variant: 'outline', attrs: { 'data-pw': 'export' } }), dsButton('Huỷ', { variant: 'ghost', attrs: { 'data-rds-close': true } })];
   const tpl = document.createElement('template');
   tpl.innerHTML = dsSheet({ id: 'pendsh', title: expired ? 'Phiên đăng nhập đã hết' : 'Còn dữ liệu chưa gửi', closeLabel: 'Đóng',
-    body: raw(`${body}<p class="err" role="alert"${err ? '' : ' hidden'}>${esc(err)}</p>`), actions: raw(acts.join('')) });
+    body: raw(`${body}<div class="pw-exp" hidden><label>Mật khẩu cho tệp tải về<input type="password" id="pw-exp-in" minlength="8" autocomplete="new-password"></label></div><p class="err" role="alert"${err ? '' : ' hidden'}>${esc(err)}</p>`), actions: raw(acts.join('')) });
   const d = tpl.content.firstElementChild; document.body.append(d);
   d.addEventListener('close', () => d.remove(), { once: true });
   const busy = (on) => d.querySelectorAll('[data-pw]').forEach((b) => { b.disabled = on; });
@@ -2714,7 +2714,9 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
     try {
       if (b.dataset.pw === 'login') { d.close(); loginDialog(); return; }
       if (b.dataset.pw === 'export') {
-        await S.exportPending(keys);
+        const wrap = d.querySelector('.pw-exp'); const inp = d.querySelector('#pw-exp-in');
+        if (wrap.hidden) { wrap.hidden = false; busy(false); inp.focus(); return; } // the first press asks for the passphrase
+        await S.exportPending(keys, inp.value); // encrypted; at least 8 characters (store.js refuses less)
         if (expired) { for (const k of keys) await S.wipeAccount(k); d.close(); toast('Đã tải về và xoá dữ liệu cũ khỏi máy'); return; }
         await S.signOutAccounts(which, { force: true }); location.reload(); return;
       }
