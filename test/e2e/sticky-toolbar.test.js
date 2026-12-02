@@ -69,7 +69,10 @@ const GEO = (sel) => {
   if (!el) return null;
   const r = el.getBoundingClientRect(); const bg = getComputedStyle(el).backgroundColor;
   const hit = document.elementFromPoint(Math.round(r.left + 8), Math.round(r.top + 3));
-  return { top: r.top, barBottom: bar ? bar.getBoundingClientRect().bottom : 0, bg, inside: !!hit && el.contains(hit), stuck: el.hasAttribute('data-stuck') };
+  // the whole sticky stack above the toolbar: the top bar, plus the page's tab bar (.ptabs) when it is stuck under the top bar
+  const tabs = [...document.querySelectorAll('.ptabs')].find((t) => t.getBoundingClientRect().height > 0);
+  const stackBottom = bar ? Math.max(bar.getBoundingClientRect().bottom, tabs && tabs.getBoundingClientRect().top <= bar.getBoundingClientRect().bottom + 1 ? tabs.getBoundingClientRect().bottom : 0) : 0;
+  return { top: r.top, barBottom: bar ? bar.getBoundingClientRect().bottom : 0, stackBottom, bg, inside: !!hit && el.contains(hit), stuck: el.hasAttribute('data-stuck') };
 };
 const opaque = (bg) => !/rgba\(.*,\s*0\)$/.test(bg) && bg !== 'transparent';
 
@@ -92,7 +95,7 @@ for (const [width, scheme] of [[390, 'light'], [390, 'dark'], [1280, 'light']]) 
         await page.evaluate(() => window.scrollTo(0, 600));
         await page.waitForTimeout(250);
         const g = await page.evaluate(GEO, sel);
-        assert.ok(Math.abs(g.top - g.barBottom) <= 1, `${label}: toolbar top ${g.top} vs top bar bottom ${g.barBottom}`);
+        assert.ok(Math.abs(g.top - g.stackBottom) <= 1, `${label}: toolbar top ${g.top} vs sticky stack bottom ${g.stackBottom}`);
         assert.ok(opaque(g.bg), `${label}: opaque background (${g.bg})`);
         assert.ok(g.inside, `${label}: the point under the toolbar's top edge is the toolbar`);
         assert.ok(g.stuck, `${label}: marked data-stuck (divider)`);

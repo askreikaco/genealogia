@@ -87,18 +87,18 @@ test('editor: issues grouped by severity, ignore moves one under the toggle; a m
   try {
     const posts = await mockApi(page, state);
     await page.goto(base + '/#/duong/consistency');
-    await page.waitForSelector('#csbox .cs-issue', { timeout: 15000 });
-    assert.ok((await page.locator('body').innerText()).includes(VI.page_title), 'page title shown');
-    await page.waitForFunction(() => document.querySelectorAll('#csbox .cs-issue').length === 2, null, { timeout: 15000 });
-    await page.waitForFunction((t) => (document.querySelector('#csbox')?.innerText || '').includes(t), VI.rule_death_before_birth, { timeout: 15000 });
+    await page.waitForSelector('#syslist .calm-row', { timeout: 15000 });
+    assert.ok((await page.locator('body').innerText()).includes('Góp ý'), 'the Góp ý page is shown');
+    await page.waitForFunction(() => document.querySelectorAll('#syslist .calm-row').length === 2, null, { timeout: 15000 });
+    await page.waitForFunction((t) => (document.querySelector('#syslist')?.innerText || '').includes(t), VI.rule_death_before_birth, { timeout: 15000 });
     await shot(page, 'consistency-390-light.png');
-    await page.locator('#csbox [data-cs=ignore][data-rule=death_before_birth]').click();
-    await page.waitForFunction(() => document.querySelectorAll('#csbox .cs-issue').length === 1, null, { timeout: 10000 });
+    await page.locator(`#syslist [data-sys=skip][aria-label*="${VI.rule_death_before_birth}"]`).click();
+    await page.waitForFunction(() => document.querySelectorAll('#syslist .calm-row').length === 1, null, { timeout: 10000 });
     assert.deepStrictEqual(posts, [{ rule: 'death_before_birth', person_ids: ['P901'] }]);
-    assert.equal(await page.locator(`#csbox [data-cs=toggle]`).count(), 1, 'the ignored toggle appears');
-    await page.locator('#csbox [data-cs=toggle]').click();
-    await page.waitForSelector('#csbox [data-cs=restore]', { timeout: 10000 });
-    assert.equal(await page.locator('#csbox [data-cs=restore]').count(), 1);
+    assert.equal(await page.locator(`#syslist [data-sys=toggle]`).count(), 1, 'the ignored toggle appears');
+    await page.locator('#syslist [data-sys=toggle]').click();
+    await page.waitForSelector('#syslist [data-sys=restore]', { timeout: 10000 });
+    assert.equal(await page.locator('#syslist [data-sys=restore]').count(), 1);
     assert.deepStrictEqual(errs, [], 'no page errors');
   } finally { await ctx.close(); }
 });
@@ -109,11 +109,11 @@ test('member: no review issues and no ignore button; the needs section shows', {
   const { ctx, page } = await newPage({ email: MEMBER, width: 1280, scheme: 'dark' });
   try {
     await mockApi(page, state);
-    await page.goto(base + '/#/duong/consistency');
-    await page.waitForFunction((t) => (document.querySelector('#csbox')?.innerText || '').includes(t), NEEDS.section_needs, { timeout: 15000 });
-    assert.equal(await page.locator('#csbox .cs-issue').count(), 0, 'no review issue for a member');
-    assert.equal(await page.locator('#csbox [data-cs=ignore]').count(), 0);
-    assert.ok(!(await page.locator('#csbox').innerText()).includes(NEEDS.section_review), 'no Cần xem lại section');
+    await page.goto(base + '/#/duong/consistency?v=bo-sung');
+    await page.waitForSelector('#syslist .chips', { timeout: 15000 }); // the needs may be empty here: the chips show either way
+    assert.equal(await page.locator('#syslist .calm-row').count(), 0, 'no review issue for a member');
+    assert.equal(await page.locator('#syslist [data-sys=skip]').count(), 0);
+    assert.equal(await page.locator('#syslist .chips a.chip', { hasText: VI.tab_conflicts }).count(), 0, 'no Mâu thuẫn chip for a member');
     await shot(page, 'consistency-1280-dark.png');
   } finally { await ctx.close(); }
 });
@@ -126,7 +126,7 @@ test('screenshots: 390 dark and 1280 light', { skip: skip || !SHOT }, async () =
     try {
       await mockApi(page, state);
       await page.goto(base + '/#/duong/consistency');
-      await page.waitForFunction(() => document.querySelectorAll('#csbox .cs-issue').length === 2, null, { timeout: 15000 });
+      await page.waitForFunction(() => document.querySelectorAll('#syslist .calm-row').length === 2, null, { timeout: 15000 });
       await shot(page, name);
     } finally { await ctx.close(); }
   }

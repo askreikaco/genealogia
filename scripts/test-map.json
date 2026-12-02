@@ -637,7 +637,8 @@
         "server/migrations/038_consistency_ignores.sql"
       ],
       "e2e": [
-        "test/e2e/consistency*.test.js"
+        "test/e2e/consistency*.test.js",
+        "test/e2e/data-checks-hub.test.js"
       ]
     },
     "dupes": {

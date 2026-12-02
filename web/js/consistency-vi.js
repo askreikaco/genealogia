@@ -1,7 +1,11 @@
 export const VI = {
   "page_title": "Kiểm tra dữ liệu",
   "more_link": "Kiểm tra dữ liệu",
-  "more_sub": "Tìm ngày tháng mâu thuẫn, trùng lặp",
+  "more_sub": "Mâu thuẫn, trùng lặp, còn thiếu, cần xác minh",
+  "tab_all": "Tất cả",
+  "tab_conflicts": "Mâu thuẫn",
+  "tab_needs": "Còn thiếu",
+  "tab_verify": "Cần xác minh",
   "sev_error": "Lỗi",
   "sev_warn": "Cần xem lại",
   "ignore": "Bỏ qua",
