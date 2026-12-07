@@ -90,8 +90,9 @@ module.exports = function mountPackage(app, deps) {
     const photoIds = [...P.photoIdsIn(tables)].sort();
     const media = [];
     if (photoIds.length) {
-      const { rows: ph } = await pool.query('select id, mime, bytes from photos where id = any($1::text[])', [photoIds]);
-      for (const r of ph) media.push({ id: r.id, kind: 'photo', mime: r.mime, bytes: r.bytes });
+      const { rows: ph } = await pool.query('select id, mime, bytes, media_key from photos where id = any($1::text[])', [photoIds]);
+      const store = ph.some((r) => !r.bytes) ? require('./media-store').fromEnv() : null; // bytes in the media store (photo-routes.js)
+      for (const r of ph) { const bytes = r.bytes || (store && r.media_key ? await store.get(r.media_key) : null); if (bytes) media.push({ id: r.id, kind: 'photo', mime: r.mime, bytes }); }
       const missing = photoIds.filter((id) => !ph.some((r) => r.id === id));
       if (missing.length) tables.__missing = missing;
     }
