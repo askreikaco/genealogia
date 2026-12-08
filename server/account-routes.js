@@ -7,6 +7,7 @@
 const A = require('./accounts');
 const PR = require('./passkey-rules');
 const TF = require('./totp-routes');
+const RET = require('./retention');
 
 function mount(app, d) {
   const { pool, readSessionAll, writeSession, sameSite, H, HttpError, mail, T } = d;
@@ -54,8 +55,10 @@ function mount(app, d) {
   app.get('/api/account', HR(async (req, res) => {
     const c = await ctx(req, res);
     res.set('Cache-Control', 'no-store');
-    const { rows: [acct] } = await pool.query('select id, name, created_at from accounts where id = $1', [c.aid]);
+    const { rows: [acct] } = await pool.query('select id, name, created_at, delete_requested_at from accounts where id = $1', [c.aid]);
     if (!acct) throw new HttpError(404, 'Không tìm thấy tài khoản.');
+    // deletion (privacy-routes.js): requested time, and the day the sweep removes the account (30-day grace)
+    const delAt = acct.delete_requested_at ? new Date(acct.delete_requested_at) : null;
     const ids = await A.identitiesOf(pool, c.aid);
     const emails = A.verifiedEmails(ids).map((x) => x.value_norm);
     const pks = await passkeysOf(c.aid);
@@ -66,6 +69,8 @@ function mount(app, d) {
       where m.status = 'active' and (m.account_id = $1 or m.email = any($2)) order by f.id, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], m.role)`, [c.aid, emails]);
     res.json({
       id: acct.id, name: acct.name || c.acc.name || '', created_at: acct.created_at,
+      delete_requested_at: delAt ? delAt.toISOString() : null,
+      purge_after: delAt ? new Date(delAt.getTime() + RET.GRACE_DAYS * 864e5).toISOString() : null,
       fresh: A.fresh(c.at), fresh_until: c.at ? c.at + A.REAUTH_MS : 0,
       methods: A.signInCount(ids, pks.length),
       emails: ids.filter((x) => x.type === 'email').map((x) => ({ id: String(x.id), email: x.value_norm, primary: x.is_primary, verified: !!x.verified_at })),

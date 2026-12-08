@@ -133,12 +133,18 @@ test('delete-request: needs the account name typed; then request, cancel and req
   const req1 = await call('POST', '/api/me/delete-request', { confirm: NAME.fresh }, c);
   assert.equal(req1.status, 200, req1.text);
   assert.ok(Date.parse(req1.json.purge_after) - Date.now() > 29 * 864e5, 'purge date about 30 days ahead');
+  const acc1 = await call('GET', '/api/account', undefined, c);
+  assert.ok(acc1.json.delete_requested_at, 'GET /api/account carries the request time');
+  assert.equal(Date.parse(acc1.json.purge_after) - Date.parse(acc1.json.delete_requested_at), 30 * 864e5, 'purge_after = requested + 30 days');
   const live = await pool.query('select count(*)::int n from sessions where account_id = $1 and revoked_at is null', [aid]);
   assert.equal(live.rows[0].n, 1, 'only the current session stays');
   const gone = await call('GET', '/api/me', undefined, other);
   assert.ok(!gone.json || !gone.json.email, 'the other device is signed out');
   const cancel = await call('POST', '/api/me/delete-cancel', {}, c);
   assert.equal(cancel.json.cancelled, true);
+  const acc2 = await call('GET', '/api/account', undefined, c);
+  assert.equal(acc2.json.delete_requested_at, null, 'GET /api/account: null after a cancel');
+  assert.equal(acc2.json.purge_after, null);
   assert.equal((await pool.query('select delete_requested_at from accounts where id = $1', [aid])).rows[0].delete_requested_at, null);
   const req2 = await call('POST', '/api/me/delete-request', { confirm: NAME.fresh }, c);
   assert.equal(req2.status, 200);

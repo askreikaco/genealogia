@@ -2081,6 +2081,7 @@ app.get('/', async (req, res, next) => {
 app.use(express.static(WEB, { setHeaders: HC.staticCache }));
 // Book view may be embedded on other sites; the app itself may not.
 app.get('/book', (_req, res) => { res.sendFile(path.join(WEB, 'book.html')); });
+app.get('/quyen-rieng-tu', (_req, res) => { res.sendFile(path.join(WEB, 'quyen-rieng-tu.html')); }); // privacy policy, not the SPA
 app.get(/^\/(?!api\/).*/, (_req, res) => { res.setHeader('X-Frame-Options', 'SAMEORIGIN'); res.sendFile(path.join(WEB, 'index.html')); });
 
 app.use((err, _req, res, _next) => {

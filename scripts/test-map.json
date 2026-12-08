@@ -1347,7 +1347,8 @@
       ],
       "e2e": [
         "test/e2e/book-sections.test.js",
-        "test/e2e/book-privacy-landing.test.js"
+        "test/e2e/book-privacy-landing.test.js",
+        "test/e2e/privacy-ui.test.js"
       ]
     },
     "book-customize": {
