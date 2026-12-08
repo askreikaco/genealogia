@@ -4264,8 +4264,8 @@ function pendingStep(name) {
   return `<section class="privacy-gate" aria-labelledby="pg-h">${PG_LOCK}<h1 id="pg-h" class="keep">${esc(name)}</h1>${PG_TAG}<p class="pg-state">Đã gửi, chờ ban quản trị duyệt</p></section>`;
 }
 // The join step's submit: the name comes from the account (or the two fields when the account has none); one request.
-function bindJoinStep(fam) {
-  const form = main.querySelector('#pg-join'); if (!form) return;
+function bindJoinStep(fam, key) {
+  const form = main.querySelector('#pg-join'); if (!form) return; form.dataset.key = key;
   form.onsubmit = async (e) => {
     e.preventDefault(); const err = form.querySelector('#pg-err'); err.hidden = true;
     const parts = String(S.myAccount().name || '').trim().split(/\s+/).filter(Boolean);
@@ -4286,7 +4286,10 @@ function famGate(view) {
     const name = famErr.name || fam;
     if (!S.signedIn()) { main.innerHTML = privacyScreen(name, location.hash.replace(/^#\/?/, '')); return false; }
     if (joinSentFam === fam || famErr.join === 'pending') { main.innerHTML = pendingStep(name); return false; }
-    main.innerHTML = joinStep(name, S.myAccount().name); bindJoinStep(fam); return false;
+    // same inputs as the step on screen: keep the DOM so the typed note survives the re-render; new inputs rebuild it
+    const acct = S.myAccount().name; const key = JSON.stringify([fam, name, acct]);
+    const shown = main.querySelector('#pg-join'); if (shown && shown.dataset.key === key) return false;
+    main.innerHTML = joinStep(name, acct); bindJoinStep(fam, key); return false;
   }
   if (famErr.fam === fam) { main.innerHTML = `<h1>Dòng họ</h1><p class="sub">${esc(famErr.msg)}</p><p><a class="btn sm" href="#/${S.ALL_FAMS}/tree">Tìm / lập dòng họ</a></p>`; return false; }
   if (!S.familyMeta(fam) && !famAsk.has(fam)) {
