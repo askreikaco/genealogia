@@ -75,18 +75,26 @@ test('profile portrait opens the gallery viewer at the profile photo; keyboard t
     const { ctx, page, errors } = await openProfile(browser, PHOTOS);
     try {
       const img = page.locator('.prof img.photo');
-      await page.waitForFunction(() => document.querySelector('.prof img.photo')?.getAttribute('role') === 'button', null, { timeout: 20000 });
-      assert.equal(await img.getAttribute('aria-label'), 'Xem ảnh', 'labelled Xem ảnh');
-      assert.equal(await img.getAttribute('tabindex'), '0', 'keyboard reachable');
+      // The page re-renders while loading, so the attributes are read in the same callback that tests them.
+      const attrs = await (await page.waitForFunction(() => {
+        const el = document.querySelector('.prof img.photo');
+        const ok = el?.getAttribute('role') === 'button' && el.getAttribute('aria-label') === 'Xem ảnh' && el.getAttribute('tabindex') === '0';
+        return ok ? { label: el.getAttribute('aria-label'), tabindex: el.getAttribute('tabindex') } : null;
+      }, null, { timeout: 20000 })).jsonValue();
+      assert.equal(attrs.label, 'Xem ảnh', 'labelled Xem ảnh');
+      assert.equal(attrs.tabindex, '0', 'keyboard reachable');
       await img.click();
-      await page.waitForSelector('.galdlg[open] .gal-big', { timeout: 10000 });
-      assert.equal(await page.locator('.galdlg .gal-big').getAttribute('src'), PHOTOS[1].url, 'the viewer opens at the profile photo');
+      // The viewer's src is read in the same callback that waits for the open viewer's big photo.
+      const readSrc = () => page.waitForFunction(() => {
+        const s = document.querySelector('.galdlg[open] .gal-big')?.getAttribute('src');
+        return s ? s : null;
+      }, null, { timeout: 10000 }).then((h) => h.jsonValue());
+      assert.equal(await readSrc(), PHOTOS[1].url, 'the viewer opens at the profile photo');
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.galdlg[open]'));
       await img.focus();
       await page.keyboard.press('Enter');
-      await page.waitForSelector('.galdlg[open] .gal-big', { timeout: 10000 });
-      assert.equal(await page.locator('.galdlg .gal-big').getAttribute('src'), PHOTOS[1].url, 'Enter opens the same viewer');
+      assert.equal(await readSrc(), PHOTOS[1].url, 'Enter opens the same viewer');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
@@ -94,8 +102,16 @@ test('profile portrait opens the gallery viewer at the profile photo; keyboard t
   try {
     const { ctx, page, errors } = await openProfile(b2, []);
     try {
-      await page.waitForTimeout(800);
-      assert.equal(await page.locator('.prof img.photo[role="button"]').count(), 0, 'no button without gallery photos');
+      // Ready = the profile h1 and header photo are rendered AND the gallery request has completed (its
+      // bindPortrait runs after that). The button count is read in that same callback.
+      const ready = await (await page.waitForFunction((pid) => {
+        const done = performance.getEntriesByType('resource').some((e) => e.name.includes(`/api/persons/${pid}/photos`));
+        const h1 = document.querySelector('.prof h1');
+        const photo = document.querySelector('.prof img.photo');
+        return done && h1 && photo ? { h1: h1.textContent.trim(), buttons: document.querySelectorAll('.prof img.photo[role="button"]').length } : null;
+      }, PERSON, { timeout: 20000 })).jsonValue();
+      assert.ok(ready.h1, 'profile h1 rendered');
+      assert.equal(ready.buttons, 0, 'no button without gallery photos');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   } finally { await b2.close(); }
