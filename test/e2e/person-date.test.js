@@ -66,8 +66,11 @@ test('Ngày mất on Lịch cũ: the text and the estimated year are saved; no s
   const browser = await launch();
   try {
     const s = await open(browser, { role: 'editor', path: '#sua/K2', viewport: { width: 390, height: 844 }, scheme: 'light' });
-    await s.page.waitForSelector('input[name=dead]', { state: 'attached', timeout: 15000 });
-    await s.page.locator('input[name=dead]').check({ force: true });
+    // The form is drawn again as the family and its people arrive, so the switch is clicked by its label and read again
+    // after the click (a handle taken before the last redraw would point at a detached input).
+    await s.page.waitForFunction(() => !!document.querySelector('#fpform input[name=dead]'), null, { timeout: 15000 });
+    await s.page.locator('#fpform label.fp-switch:has(input[name=dead])').click();
+    await s.page.waitForFunction(() => document.querySelector('#fpform input[name=dead]')?.checked === true, null, { timeout: 15000 });
     await sel(s.page, 'death_cal', 'text');
     await fill(s.page, 'death_smart', 'năm Giáp Tý, tháng Chạp');
     await s.page.click('[data-pdate="death"] [data-df-year-btn]');
