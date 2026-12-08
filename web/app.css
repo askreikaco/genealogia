@@ -1180,7 +1180,10 @@ html[data-layout=phone] #pnote .pnote-ic{display:none}
 .est-why{margin-top:var(--sp-2)}
 .est-why summary{cursor:pointer;color:var(--c-text-2)}
 .est-why-line{display:block}
-.cs-detail{margin-top:var(--sp-2)}
+/* Góp ý › Hệ thống (consistency.js): one line of detail per dense row (ellipsis; the full text is the row's title); the
+   trailing ghost buttons are 48 px (tap-h) */
+.cs-one{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-act{width:var(--tap-h);height:var(--tap-h)}
 /* Governance G3 (gov-g3.js): the badge, the lock notice, the vote sheet, the Thảo luận tab */
 .g3-badge-row{margin:var(--sp-2) 0}
 .g3-badge{display:inline-block;background:var(--c-accent-soft);color:var(--c-accent);border-radius:var(--r-pill);padding:var(--sp-1) var(--sp-3);font-weight:600}

@@ -166,7 +166,8 @@ test('member: only Của tôi, no tabs; old #review link goes to #mine; Thêm D�
       const { ctx, page, errors } = await open(b, { role: 'member', hash });
       await page.waitForURL(/#(\/t\/0123abcd1234\/)gop-y\?tab=mine$/);
       await page.waitForFunction(() => /Thiếu nguồn/.test(document.getElementById('mlist2')?.innerText || ''));
-      assert.equal(await page.locator('.gopy-tabs').count(), 0, 'no tabs for a member');
+      // a member sees Của tôi, and Hệ thống when a data check has a row for them (a verify note here); no Cần duyệt
+      assert.deepStrictEqual((await page.locator('.gopy-tabs .ptab').allTextContents()).map((t) => t.trim().replace(/\s*\(\d+\)$/, '')), ['Của tôi', 'Hệ thống']);
       assert.equal((await page.textContent('#cbtitle')).trim(), 'Góp ý');
       if (hash === 'mine') {
         await page.goto(base + '/#/duong/more'); await page.waitForSelector('.mg-g');

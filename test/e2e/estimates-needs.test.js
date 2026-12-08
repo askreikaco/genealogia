@@ -139,18 +139,18 @@ test('Kiểm tra dữ liệu, member: Cần bổ sung thông tin only, with the 
   const { ctx, page } = await newPage({ email: MEMBER, width: 390 });
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   try {
-    await page.goto(`${base}/#/${FAM}/consistency`);
-    await settled(page, () => { const l = document.querySelector('#nd-list'); return !!l && l.innerText.includes('Test Kế') && l.innerText.includes('Góp ý'); });
+    await page.goto(`${base}/#/${FAM}/gop-y?tab=he-thong&loai=con-thieu`);
+    await settled(page, () => { const l = document.querySelector('#syslist'); return !!l && l.innerText.includes('Test Kế') && !!l.querySelector('[data-sys=fix]'); });
     const box = await text(page);
-    assert.ok(box.includes(NEEDS.section_needs), 'the needs section');
-    assert.ok(!box.includes(NEEDS.section_review), 'no review section for a member');
+    assert.ok(box.includes('Test Kế'), 'the missing-year row');
+    assert.ok(!box.includes(CSV.tab_conflicts), 'no Mâu thuẫn for a member');
     assert.ok(!box.includes(CSV.rule_death_before_birth), 'no review issue for a member');
     // the page can repaint once after the first paint: wait for the button itself, then act on it
-    const btn = page.locator('[data-cs=suggest][data-id="' + ID.K1 + '"]');
+    const btn = page.locator('#syslist [data-sys=fix][aria-label*="Test Kế"]');
     await btn.waitFor({ state: 'visible', timeout: 20000 });
     await shot(page, 'needs-member-390-light.png');
     await btn.click();
-    await page.waitForFunction((id) => location.hash.includes('/sua/' + id), ID.K1, { timeout: 15000 });
+    await page.waitForSelector('#fpform', { timeout: 15000 }); // Sửa opens the form of that person in place
     assert.deepStrictEqual(errs, [], 'no page errors');
   } finally { await ctx.close(); }
 });
@@ -159,11 +159,12 @@ test('Kiểm tra dữ liệu, editor: Cần xem lại with the rule issues and t
   const { ctx, page } = await newPage({ email: OWNER, width: 390 });
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   try {
-    await page.goto(`${base}/#/${FAM}/consistency`);
-    await settled(page, (t) => { const c = document.querySelector('#csbox'); return !!c && c.innerText.includes(t) && c.innerText.includes('Test Kế'); }, NEEDS.rule_year_conflict);
+    await page.goto(`${base}/#/${FAM}/gop-y?tab=he-thong`);
+    await settled(page, (t) => { const c = document.querySelector('#syslist'); return !!c && c.innerText.includes(t) && c.innerText.includes('Test Kế'); }, NEEDS.rule_year_conflict);
     const box = await text(page);
-    for (const k of ['rule_year_conflict', 'rule_possible_duplicate', 'rule_missing_sex', 'rule_verify_note']) assert.ok(box.includes(NEEDS[k]), k);
-    assert.ok(box.includes(NEEDS.section_needs));
+    for (const k of ['rule_year_conflict', 'rule_possible_duplicate', 'rule_missing_sex']) assert.ok(box.includes(NEEDS[k]), k);
+    assert.ok(box.includes(CSV.tab_verify), 'the verify notes are one group under Cần xác minh');
+    
     assert.ok(box.includes(NEEDS.basis + ':'), 'the basis is listed under the year conflict');
     assert.ok(box.includes('Cần ghi năm sinh'), 'the verify note is shown');
     await shot(page, 'needs-editor-390-light.png');
@@ -174,7 +175,7 @@ test('Kiểm tra dữ liệu, editor: Cần xem lại with the rule issues and t
 test('no horizontal scroll at 360 px on the profile and the Kiểm tra dữ liệu page', { skip }, async () => {
   const { ctx, page } = await newPage({ email: MEMBER, width: 360 });
   try {
-    for (const p of [`/#/${FAM}/person/${ID.K1}`, `/#/${FAM}/consistency`]) {
+    for (const p of [`/#/${FAM}/person/${ID.K1}`, `/#/${FAM}/gop-y?tab=he-thong`]) {
       await page.goto(base + p);
       await page.waitForTimeout(800);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
