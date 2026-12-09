@@ -23,22 +23,33 @@ test('profile header: the Hán name sits under the name, smaller; none when the 
   const browser = await launch();
   try {
     const s = await open(browser, { role: 'guest', path: '#/duong/person/K2', persons: withHan });
-    await s.page.waitForSelector('.prof h1', { timeout: 8000 });
-    const han = s.page.locator('.prof .nhan-h');
-    assert.equal(await han.count(), 1);
-    assert.equal((await han.innerText()).trim(), '阮文甲');
-    const h1 = await s.page.locator('.prof h1').boundingBox();
-    const hb = await han.boundingBox();
-    assert.ok(hb.y >= h1.y + h1.height - 1, 'under the name');
-    const sizes = await s.page.evaluate(() => [getComputedStyle(document.querySelector('.prof h1')).fontSize, getComputedStyle(document.querySelector('.prof .nhan-h')).fontSize]);
-    assert.ok(parseFloat(sizes[1]) < parseFloat(sizes[0]), `smaller: ${sizes}`);
+    await s.page.waitForFunction(() => document.querySelector('.prof h1'), null, { timeout: 8000 });
+    // One evaluate reads every value in the same frame: a re-render between separate reads would detach the element.
+    const m = await s.page.evaluate(() => {
+      const h1 = document.querySelector('.prof h1');
+      const han = document.querySelector('.prof .nhan-h');
+      const rect = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { y: b.y, height: b.height }; };
+      return {
+        count: document.querySelectorAll('.prof .nhan-h').length,
+        text: han ? han.innerText : null,
+        h1Rect: rect(h1), hanRect: rect(han),
+        h1Font: h1 ? getComputedStyle(h1).fontSize : null,
+        hanFont: han ? getComputedStyle(han).fontSize : null,
+      };
+    });
+    assert.equal(m.count, 1);
+    assert.equal((m.text || '').trim(), '阮文甲');
+    assert.ok(m.hanRect && m.h1Rect, 'name and Hán line both rendered');
+    assert.ok(m.hanRect.y >= m.h1Rect.y + m.h1Rect.height - 1, 'under the name');
+    assert.ok(parseFloat(m.hanFont) < parseFloat(m.h1Font), `smaller: ${[m.h1Font, m.hanFont]}`);
     await shot(s.page, 'han-profile.png');
     assert.deepEqual(s.log.errors, []);
     await s.ctx.close();
 
     const t = await open(browser, { role: 'guest', path: '#/duong/person/K1', persons: withHan });
-    await t.page.waitForSelector('.prof h1', { timeout: 8000 });
-    assert.equal(await t.page.locator('.prof .nhan-h').count(), 0, 'no Hán line without a Hán name');
+    await t.page.waitForFunction(() => document.querySelector('.prof h1'), null, { timeout: 8000 });
+    const none = await t.page.evaluate(() => document.querySelectorAll('.prof .nhan-h').length);
+    assert.equal(none, 0, 'no Hán line without a Hán name');
     await t.ctx.close();
   } finally { await browser.close(); }
 });

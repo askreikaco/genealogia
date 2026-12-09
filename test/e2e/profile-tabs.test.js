@@ -113,23 +113,41 @@ test('Ông bà rows are the same person row as Quan hệ (calm row, tile, sex ma
       });
       await page.evaluate(() => indexedDB.databases?.().then((ds) => Promise.all(ds.map((d) => new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; })))));
       await page.goto(base + '/#/duong/person/K1'); await page.reload();
-      await page.waitForSelector('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm', { timeout: 8000 });
+      // one read, taken in one callback that also waits for the ready state: the page re-renders on load (#280), so every
+      // value comes from the same DOM pass and a locator or boundingBox() is never read from a node a later render replaced
+      const snap = await page.waitForFunction(() => {
+        const grp = (t) => [...document.querySelectorAll('section.relsec h3.relgrp')].find((h) => h.textContent.trim() === t);
+        const rowsOf = (t) => { const r = grp(t)?.nextElementSibling; return r && r.classList.contains('relrows') ? [...r.querySelectorAll(':scope > a.calm')] : []; };
+        const drawn = (row) => { const c = row.querySelector('.crest-sq'); return !!c && c.getClientRects().length > 0; };
+        const anc = rowsOf('Ông bà')[0]; const rel = rowsOf('Cha mẹ')[0];
+        const sec = document.querySelector('section[aria-label="Tổ tiên"]');
+        if (!anc || !rel || !drawn(anc) || !drawn(rel) || !sec || sec.querySelectorAll('.tn .tnm b').length !== 3) return null;
+        const shape = (el) => [...el.children].map((c) => c.tagName + '.' + (c.getAttribute('class') || '')).join(' ');
+        return {
+          after: document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label') ?? null,
+          names: [...sec.querySelectorAll('.tn .tnm b')].map((n) => n.textContent.trim()),
+          ancestorLinks: sec.querySelectorAll('.tn a.tnm').length,
+          ancCls: anc.getAttribute('class'), relCls: rel.getAttribute('class'),
+          ancShape: shape(anc), relShape: shape(rel),
+          sexMarks: grp('Ông bà').nextElementSibling.querySelectorAll('.sx').length,
+          ancW: anc.querySelector('.crest-sq').getBoundingClientRect().width,
+          relW: rel.querySelector('.crest-sq').getBoundingClientRect().width,
+          href: anc.getAttribute('href'),
+        };
+      }, null, { timeout: 8000 }).then((h) => h.jsonValue());
       // Tổ tiên (restored card): the ancestors of K1 (Cha PA, then the root PR), right after Quan hệ; each is a link
-      assert.equal(await page.evaluate(() => document.querySelector('section.relsec')?.nextElementSibling?.getAttribute('aria-label')), 'Tổ tiên', 'Tổ tiên after Quan hệ');
+      assert.equal(snap.after, 'Tổ tiên', 'Tổ tiên after Quan hệ');
       const plain = (t) => t.replace(/^(Ông|Bà)( \d+)? · /, '');
-      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] .tn .tnm b', (ns) => ns.map((n) => n.textContent.trim())).then((a) => a.map(plain)), ['Dương Văn Một', 'Dương Văn Cha', 'Ông Tổ'], 'K1 (the person), then the ancestors PA, PR');
-      assert.deepEqual(await page.$$eval('section[aria-label="Tổ tiên"] .tn a.tnm', (as) => as.length), 2, 'the two ancestor rows are links; the person row is not');
+      assert.deepEqual(snap.names.map(plain), ['Dương Văn Một', 'Dương Văn Cha', 'Ông Tổ'], 'K1 (the person), then the ancestors PA, PR');
+      assert.equal(snap.ancestorLinks, 2, 'the two ancestor rows are links; the person row is not');
       const anc = page.locator('section.relsec h3.relgrp:text-is("Ông bà") + .relrows > a.calm').first();
-      const rel = page.locator('section.relsec h3.relgrp:text-is("Cha mẹ") + .relrows > a.calm').first();
-      assert.equal(await anc.getAttribute('class'), await rel.getAttribute('class'), 'same row classes as Quan hệ');
-      const shape = (l) => l.evaluate((el) => [...el.children].map((c) => c.tagName + '.' + (c.getAttribute('class') || '')).join(' '));
-      assert.equal(await shape(anc), await shape(rel), 'same inner structure');
-      assert.ok(await page.locator('section.relsec h3.relgrp:text-is("Ông bà") + .relrows .sx').count() > 0, 'sex mark present');
-      const tA = await anc.locator('.crest-sq').boundingBox(); const tR = await rel.locator('.crest-sq').boundingBox();
-      assert.equal(Math.round(tA.width), Math.round(tR.width), 'same tile size');
+      assert.equal(snap.ancCls, snap.relCls, 'same row classes as Quan hệ');
+      assert.equal(snap.ancShape, snap.relShape, 'same inner structure');
+      assert.ok(snap.sexMarks > 0, 'sex mark present');
+      assert.equal(Math.round(snap.ancW), Math.round(snap.relW), 'same tile size');
       if (SHOT_DIR) await page.screenshot({ path: path.join(SHOT_DIR, `ancestors-${scheme}-390.png`), fullPage: true });
       if (scheme === 'dark') {
-        const href = await anc.getAttribute('href');
+        const href = snap.href;
         await anc.click();
         await page.waitForFunction((h) => location.hash === h, href, { timeout: 5000 });
       }

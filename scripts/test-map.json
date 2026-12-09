@@ -42,7 +42,9 @@
       ],
       "e2e": [
         "test/e2e/signout-wipe.test.js",
-        "test/e2e/form-nav.test.js"
+        "test/e2e/form-nav.test.js",
+        "test/e2e/encrypted-store-2.test.js",
+        "test/e2e/store-write-error.test.js"
       ]
     },
     "family-slug": {

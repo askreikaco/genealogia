@@ -140,9 +140,12 @@ test('automatic events: the child and the grandchild born show on the parent lin
   try {
     await profile(page, DEAD_PARENT);
     await lifeTab(page);
+    // the child and the grandchild come with the family pull, after the first paint: wait for the rows, then count them
     const fam = page.locator('.tl2 li.rel', { hasText: 'Con Dương Thị Mất ra đời' });
+    const grand = page.locator('.tl2 li.rel', { hasText: 'Cháu Nguyễn Văn Cháu ra đời · con của Dương Thị Mất' });
+    await fam.first().waitFor(); await grand.first().waitFor();
     assert.equal(await fam.count(), 1, 'child born is an automatic event');
-    assert.equal(await page.locator('.tl2 li.rel', { hasText: 'Cháu Nguyễn Văn Cháu ra đời · con của Dương Thị Mất' }).count(), 1, 'grandchild born');
+    assert.equal(await grand.count(), 1, 'grandchild born');
     assert.equal(await page.locator('.tl2 li.rel', { hasText: 'Ra đời' }).first().isVisible(), true, 'own birth anchor');
     const before = await page.textContent('.tl-count');
     await page.click('[data-fp]');

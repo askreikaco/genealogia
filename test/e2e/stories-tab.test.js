@@ -217,11 +217,38 @@ test('a guest sees the owner\'s story without the living tagged person (the tag 
   try {
     await goProfile(page, FATHER, '?tab=story');
     await page.waitForSelector(`article.stry:has-text("${TITLE_NEW}")`, { timeout: 15000 });
-    const text = await page.locator(`article.stry:has-text("${TITLE_NEW}")`).innerText();
+    // the tagged names arrive with the near-people fetch, a moment after the card: wait for the name, read it in the same step
+    const text = await page.waitForFunction((t) => { const a = [...document.querySelectorAll('article.stry')].find((x) => x.innerText.includes(t)); return a && a.innerText.includes('Dương Thị Mất') ? a.innerText : false; }, TITLE_NEW, { timeout: 15000 }).then((h) => h.jsonValue());
     assert.doesNotMatch(text, /Dương Thị Con/, 'a living person is not named to a guest');
     assert.match(text, /Dương Thị Mất/, 'the deceased tagged person is named');
     assert.deepEqual(errs, []);
   } finally { await ctx.close(); }
+});
+
+// The near-people request (the tagged names) is held until the story card has drawn, and the encrypted device write of
+// the tagged person is held for good (until the end of the test). The name must still appear once the response is in:
+// the screen must not wait on the device write.
+test('a tagged name shows when the people arrive, without waiting for the encrypted device write', { skip }, async () => {
+  const { ctx, page, errs } = await newPage(390, null);
+  let release; const held = new Promise((r) => { release = r; });
+  try {
+    await page.addInitScript((name) => {
+      let open; const gate = new Promise((r) => { open = r; }); window.__openWrite = open;
+      const enc = crypto.subtle.encrypt.bind(crypto.subtle);
+      crypto.subtle.encrypt = async (alg, key, data) => {
+        if (new TextDecoder().decode(data).includes(name)) await gate;
+        return enc(alg, key, data);
+      };
+    }, 'Dương Thị Mất');
+    await page.route(/\/api\/persons\?[^#]*ids=[^&]*,/, async (route) => { await held; await route.continue(); });
+    await page.goto(`${base}/#/${SLUG}/person/${FATHER}?tab=story`);
+    await page.waitForSelector(`article.stry:has-text("${TITLE_NEW}")`);
+    const near = page.waitForResponse((r) => /\/api\/persons\?[^#]*ids=[^&]*,/.test(r.url()));
+    release();
+    await near;
+    await page.waitForFunction((t) => { const a = [...document.querySelectorAll('article.stry')].find((x) => x.innerText.includes(t)); return !!a && a.innerText.includes('Dương Thị Mất'); }, TITLE_NEW);
+    assert.deepEqual(errs, []);
+  } finally { await page.evaluate(() => window.__openWrite && window.__openWrite()).catch(() => {}); await ctx.close(); }
 });
 
 // The toolbar of the Câu chuyện tab (the shared list bar, as on Dòng đời): search narrows the list live, the filter

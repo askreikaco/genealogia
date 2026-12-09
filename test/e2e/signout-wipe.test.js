@@ -26,6 +26,10 @@ const ACCT = 'g-test';
 const DBN = 'giapha-' + ACCT;
 // the encrypted store's database: reika-data:giapha-sec:<sha256(account key)>
 const SECDBN = 'reika-data:giapha-sec:' + require('crypto').createHash('sha256').update(ACCT).digest('hex');
+// the local cache (people, cursors, device data): reika-data:giapha-cache:<sha256(account key)>
+const CACHEDBN = 'reika-data:giapha-cache:' + require('crypto').createHash('sha256').update(ACCT).digest('hex');
+// the account's databases (the encrypted stores; the old plain one is only read by the one-time move)
+const acctDbs = async (page) => (await dbs(page)).filter((n) => n === SECDBN || n === CACHEDBN);
 // state: { signedIn, revoked, offline, persons, log }
 function mock(page, st) {
   st.log = { signout: 0, ops: [], persons: 0, calPost: 0 };
@@ -86,7 +90,7 @@ const rawHits = (page, needle) => page.evaluate(async (needle) => {
     return 0;
   };
   let found = 0, rows = 0;
-  for (const n of (await indexedDB.databases()).map((d) => d.name).filter((x) => x.startsWith('reika-data:giapha-sec:'))) {
+  for (const n of (await indexedDB.databases()).map((d) => d.name).filter((x) => x.startsWith('reika-data:giapha-'))) {
     const db = await new Promise((ok, bad) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
     for (const s of [...db.objectStoreNames].filter((x) => x !== 'meta')) {
       const list = await new Promise((ok, bad) => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); });
@@ -107,7 +111,7 @@ test('sign-out wipes the account: its IndexedDB, its localStorage keys and the n
   try {
     const st = { signedIn: true };
     const { ctx, page, errors } = await openApp(browser, st);
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)), 'the account database is open');
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length === 2), 'the account databases are open');
     await page.waitForSelector('main #logout');
     await page.evaluate(async (acct) => {
       localStorage.setItem('gp_dev_' + acct + '_prefs', '{}'); localStorage.setItem('calurl:duong', 'https://x/cal/t.ics');
@@ -119,8 +123,7 @@ test('sign-out wipes the account: its IndexedDB, its localStorage keys and the n
     await Promise.all([page.waitForEvent('load'), page.click('[data-rds-confirm]')]);
     assert.equal(st.log.signout, 1);
     await ready(page);
-    assert.ok(!(await dbs(page)).includes(DBN), 'the account database is deleted');
-    assert.ok(!(await dbs(page)).includes(SECDBN), 'the encrypted store is deleted');
+    assert.deepEqual(await acctDbs(page), [], 'the encrypted stores are deleted');
     const left = await keys(page);
     for (const k of ['gp_acct', 'calurl:duong', `gp_dev_${ACCT}_prefs`]) assert.ok(!left.includes(k), `${k} is removed`);
     const meNow = await page.evaluate(() => JSON.parse(localStorage.getItem('gp_me') || '{}'));
@@ -153,7 +156,7 @@ test('unsent work holds the sign-out: the sheet; Huỷ keeps it, Tải về down
       await page.click('#pendsh footer button:has-text("Huỷ")');
       await page.waitForSelector('dialog#pendsh', { state: 'detached' });
       assert.equal(st.log.signout, 0, 'Huỷ keeps the session');
-      assert.ok((await dbs(page)).includes(DBN), 'Huỷ keeps the data');
+      assert.ok((await acctDbs(page)).length === 2, 'Huỷ keeps the data');
       if (w === 1280) {
         await page.click('main #logout');
         await page.waitForSelector('dialog#pendsh[open]');
@@ -172,7 +175,7 @@ test('unsent work holds the sign-out: the sheet; Huỷ keeps it, Tải về down
         await assert.rejects(decryptFile(raw, 'wrong-pass-1'), 'a wrong passphrase does not open the file');
         assert.equal(st.log.signout, 1, 'signed out after the download');
         await ready(page);
-        assert.ok(!(await dbs(page)).includes(DBN), 'and wiped');
+        assert.deepEqual(await acctDbs(page), [], 'and wiped');
       }
       await ctx.close();
     }
@@ -193,7 +196,7 @@ test('Gửi ngay sends the outbox, then signs out and wipes', { skip }, async ()
     await Promise.all([page.waitForEvent('load'), page.click('#pendsh [data-pw="sync"]')]);
     assert.equal(st.log.ops.length, 1, 'the change was sent'); assert.equal(st.log.signout, 1);
     await ready(page);
-    assert.ok(!(await dbs(page)).includes(DBN));
+    assert.deepEqual(await acctDbs(page), []);
     await ctx.close();
   } finally { await browser.close(); }
 });
@@ -205,11 +208,11 @@ test('a remote revoke wipes the account on the next start, with no question', { 
     const { ctx, page } = await openApp(browser, st);
     await page.waitForSelector('main #logout');
     await store(page, (S) => S.edit('K3', { note: 'mất' }, 'duong'));
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)));
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length > 0));
     st.signedIn = false; st.revoked = true;
     await page.reload();
     await ready(page);
-    assert.ok(await waitFor(async () => !(await dbs(page)).includes(DBN)), 'revoked: wiped although a change was unsent');
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length === 0), 'revoked: wiped although a change was unsent');
     assert.equal(await page.locator('dialog#pendsh').count(), 0, 'no sheet');
     assert.ok(!(await keys(page)).includes('gp_acct'));
     await ctx.close();
@@ -223,13 +226,13 @@ test('an expired session with unsent work asks first (Để sau keeps it)', { sk
     const { ctx, page } = await openApp(browser, st);
     await page.waitForSelector('main #logout');
     await store(page, (S) => S.edit('K3', { note: 'hết phiên' }, 'duong'));
-    assert.ok(await waitFor(async () => (await dbs(page)).includes(DBN)));
+    assert.ok(await waitFor(async () => (await acctDbs(page)).length > 0));
     st.signedIn = false;
     await page.reload();
     await page.waitForSelector('dialog#pendsh[open]', { timeout: 10000 });
     assert.equal(await page.textContent('#pendsh h2'), 'Phiên đăng nhập đã hết');
     await page.click('#pendsh footer button:has-text("Để sau")');
-    assert.ok((await dbs(page)).includes(DBN), 'kept');
+    assert.ok((await acctDbs(page)).length > 0, 'kept');
     assert.equal(await page.evaluate(() => localStorage.getItem('gp_gone')), ACCT, 'asked again on the next start');
     await ctx.close();
   } finally { await browser.close(); }
@@ -302,6 +305,7 @@ test('changes and drafts from before the encrypted store move into it, once', { 
     // the old layout: an outbox op in the account's IndexedDB, and a draft in its device store
     await page.evaluate((name) => new Promise((ok, bad) => {
       const r = indexedDB.open(name, 2); r.onerror = () => bad(r.error);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('persons', { keyPath: 'id' }); d.createObjectStore('outbox', { keyPath: 'op_id' }); d.createObjectStore('meta'); d.createObjectStore('device'); };
       r.onsuccess = () => {
         const d = r.result; const t = d.transaction(['outbox', 'device'], 'readwrite');
         t.objectStore('outbox').put({ op_id: 'mig-1', id: 'K7', fields: { note: 'cũ' }, ts: Date.now(), family: 'duong' });

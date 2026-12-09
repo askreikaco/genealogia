@@ -3,6 +3,7 @@
 // Shared pieces: toolbar + addBtn, .li rows, danger components (dangerButton, dangerZone, confirmDanger).
 // Pure helpers live in lich-merge.js.
 import { esc } from './model.js';
+import * as S from './store.js'; // news drafts live in the encrypted store (newsDraft*)
 import { toast, toolbar, addBtn, calmRow, tag, card, section } from './ui.js';
 import { icsCalendar, icsDay, icsText, saveIcs } from './ics.js';
 import { ico, choiceRow } from './choice.js';
@@ -138,10 +139,9 @@ export async function feedPage(main, { fam, hf, getPrefs, setPrefs, isMember }) 
 
 // ---- personal calendar feed (server/news-cal.js). The link carries a token: it is kept in this page's memory only
 // (never in storage) and the server keeps just a hash of it, so a reload shows "Tạo link mới". Links an older version
-// stored (calurl:<fam>) are removed when this module loads. One block serves the Lịch card and the RSVP prompt.
+// stored (calurl:<fam>) are removed by the store at start. One block serves the Lịch card and the RSVP prompt.
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 const calLinks = new Map(); // family -> the feed link made in this page load
-try { for (const k of Object.keys(localStorage)) if (k.startsWith('calurl:')) localStorage.removeItem(k); } catch { /* private mode */ }
 const webcal = (u) => u.replace(/^https:/, 'webcal:');
 const gcal = (u) => `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal(u))}`;
 const offKey = (fam) => `calprompt-off:${fam}`;
@@ -308,18 +308,17 @@ export async function editorPage(main, { fam, hf, id = '', kind = 'notice' }) {
     </form>
     ${id ? dangerZone(dangerButton('Xóa tin này', 'id="tdel"'), { note: 'Tin sẽ không còn hiện với mọi người.' }) : ''}`;
   const sync = () => { main.querySelector('#gfields').hidden = main.querySelector('[name=kind]:checked').value !== 'gathering'; };
-  // Unsent draft (this device only, try/catch): a background refresh that redraws the page keeps what was typed.
+  // Unsent draft (the account's encrypted store): a background refresh that redraws the page keeps what was typed.
   const draftKey = `tin-draft:${fam}:${id || 'new'}`;
   const form = main.querySelector('#tinf');
-  try {
-    const saved = JSON.parse(localStorage.getItem(draftKey) || 'null');
-    if (saved) form.querySelectorAll('[name]').forEach((el) => {
-      if (el.type === 'radio') el.checked = saved[el.name] === el.value;
-      else if (el.type === 'checkbox') el.checked = saved[el.name] === el.value;
-      else if (saved[el.name] !== undefined) el.value = saved[el.name];
-    });
-  } catch { /* no draft */ }
-  const saveDraft = () => { try { localStorage.setItem(draftKey, JSON.stringify(Object.fromEntries(new FormData(form).entries()))); } catch { /* private mode */ } };
+  let typed = false; // what was typed before the draft is read wins over it
+  const applyDraft = (saved) => form.querySelectorAll('[name]').forEach((el) => {
+    if (el.type === 'radio') el.checked = saved[el.name] === el.value;
+    else if (el.type === 'checkbox') el.checked = saved[el.name] === el.value;
+    else if (saved[el.name] !== undefined) el.value = saved[el.name];
+  });
+  S.newsDraftGet(draftKey).then((saved) => { if (saved && !typed && form.isConnected) { applyDraft(saved); sync(); } }).catch(() => { /* no draft */ });
+  const saveDraft = () => { typed = true; S.newsDraftSave(draftKey, Object.fromEntries(new FormData(form).entries())).catch(() => { /* not kept */ }); };
   form.addEventListener('input', saveDraft); form.addEventListener('change', saveDraft);
   main.querySelectorAll('[name=kind]').forEach((r) => r.addEventListener('change', sync)); sync();
   main.querySelector('#tcancel').onclick = () => { location.hash = p ? hf('tin/' + p.id) : hf('tin'); };
@@ -330,7 +329,7 @@ export async function editorPage(main, { fam, hf, id = '', kind = 'notice' }) {
     try {
       const j = p ? await api('POST', `/api/posts/${encodeURIComponent(id)}/update?${q(fam)}`, body) : await api('POST', `/api/posts?${q(fam)}`, body);
       bust(fam);
-      try { localStorage.removeItem(draftKey); } catch { /* none */ }
+      S.newsDraftDelete(draftKey).catch(() => { /* none */ });
       toast(j.status === 'held' || j.held ? 'Đã gửi. Tin chờ chủ họ hoặc người quản lý duyệt.' : 'Đã lưu.');
       location.hash = hf('tin/' + (j.id || id));
     } catch (er) { main.querySelector('#terr').textContent = er.message; }

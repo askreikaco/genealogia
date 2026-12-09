@@ -3682,6 +3682,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').the
 else UPD.check('open');
 document.addEventListener('click', (e) => { if (e.target.closest('#chkupd')) UPD.check('manual').then((r) => { if (r.ok && !r.newer) toast('Đã là bản mới nhất'); else if (!r.ok) toast('Chưa kiểm tra được. Thử lại khi có mạng.'); }); });
 // A person page on a cold device fetches that person and their relatives first (store.init focus).
+// Restore an encrypted export (sign-out "Tải về" file) into the signed-in account. No UI yet: console only.
+window.giaphaImport = (file, passphrase) => S.importEncrypted(file, passphrase);
 S.init({ focus: () => { const r = route(); return (r.view === 'person' || r.view === 'sua') && r.arg && r.fam !== S.ALL_FAMS ? { fam: r.fam, id: r.arg } : null; } })
   .then(() => { const r = S.lastAccountSync(); if (r?.first && r.matched) toast(`Đã đồng bộ ${r.matched} góp ý`); });
 

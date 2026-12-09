@@ -1,13 +1,12 @@
 import { familyLabelOf } from './famlabel.js';
 import { SURNAME_HAN } from './surnames-vi.js';
-import { saveFedReceipt, FED_SENT_KEY } from './fed-suggest.js';
 import { FED_SUGGEST_VI } from './fed-suggest-vi.js';
-import { createStore as createSecStore } from '../vendor/reika-ds-data/index.js'; // @reika-ds/data 0.5.0: encrypted unsent changes and drafts
+import { createStore as createSecStore, decryptExport } from '../vendor/reika-ds-data/index.js'; // @reika-ds/data 0.5.0: all local data (encrypted)
 import { pledgedFlag, retryOn428 } from './pledge.js'; // G1: a góp ý says whether this device has agreed to the pledge; a 428 asks once and retries
 // Client-first data: everything lives in IndexedDB; edits go to an outbox and sync when online.
 // Multi-family: every person is tagged with its family (p.fam). The current family (curFam) decides what the
 // app shows; sync pulls every family the device follows (plus the ones this account belongs to), each with its own cursor.
-// Device data (store "device"): receipts for the contributions this device sent, and preferences
+// Device data (store "device" in the encrypted store): receipts for the contributions this device sent, and preferences
 // (follows, followed families, theme, filters). Signing in syncs preferences and claims receipts.
 // Accounts: every signed-in account has its own database ('giapha-<key>'), so drafts, unsent changes, receipts,
 // preferences and cached people never mix between accounts. Signed out, the device uses 'giapha'.
@@ -71,21 +70,16 @@ function idb(name = acctDb()) {
     r.onerror = () => { if (!settled) { settled = true; bad(r.error); } };
   });
 }
-const tx = (store, mode, fn) => new Promise((ok, bad) => {
-  const t = db.transaction(store, mode); const s = t.objectStore(store); const res = fn(s);
-  // A request resolves to its stored value (undefined when absent); a write resolves to what fn returned.
-  t.oncomplete = () => ok(res instanceof IDBRequest ? res.result : res); t.onerror = () => bad(t.error);
-});
-const all = (store) => new Promise((ok, bad) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
 
 // Device store with a localStorage fallback for browsers without IndexedDB (private windows, blocked storage).
-const devGet = (k) => {
-  if (!db) { try { return Promise.resolve(JSON.parse(localStorage.getItem(lsKey(k)))); } catch { return Promise.resolve(undefined); } }
-  return new Promise((ok, bad) => { const r = db.transaction('device').objectStore('device').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+// Device data lives in the open account's encrypted store (collection 'device'; records {id, v}).
+const devGet = async (k) => {
+  if (!db) { try { return JSON.parse(localStorage.getItem(lsKey(k))); } catch { return undefined; } }
+  return (await db.get('device', k))?.v;
 };
-const devPut = (k, v) => {
-  if (!db) { try { localStorage.setItem(lsKey(k), JSON.stringify(v)); } catch {} return Promise.resolve(); }
-  return tx('device', 'readwrite', (s) => s.put(v, k));
+const devPut = async (k, v) => {
+  if (!db) { try { localStorage.setItem(lsKey(k), JSON.stringify(v)); } catch {} return; }
+  await kvPut('device', k, v);
 };
 
 function emit() { for (const f of subs) f(); }
@@ -110,10 +104,21 @@ export const signedIn = () => !!(me.email || me.editor);
 export const myAccount = () => ({ ...me });
 export const myPersonId = () => (me.status === 'active' ? me.person_id : null);
 export const editorName = () => me.name || me.editor;
+// What the page needs before the encrypted stores open (the boot draws the account's shell from it). No name, no email.
+const BOOT_ME = ['acct', 'role', 'status', 'roles', 'google', 'accounts', 'revoked'];
+const bootMe = (m) => Object.fromEntries(BOOT_ME.filter((k) => m && m[k] !== undefined).map((k) => [k, m[k]]));
+// The full /api/me copy lives in the account's cache store (device 'me'): name and email never sit in localStorage.
+let dbAcct = null; // the account the open cache store belongs to
+let legacyMe = null; // an older gp_me's full copy (name, email): moved into the cache once the store opens
+function persistMe() {
+  if (!db || !me.acct || dbAcct !== me.acct) return;
+  kvPut('device', 'me', { ...me }).catch(() => {});
+}
 export async function refreshMe() {
   try {
     me = { ...me, ...(await (await fetch('/api/me', { cache: 'no-store' })).json()) };
-    try { if (me.acct) localStorage.setItem('gp_acct', me.acct); else localStorage.removeItem('gp_acct'); localStorage.setItem('gp_me', JSON.stringify(me)); } catch {}
+    try { if (me.acct) localStorage.setItem('gp_acct', me.acct); else localStorage.removeItem('gp_acct'); localStorage.setItem('gp_me', JSON.stringify(bootMe(me))); } catch {}
+    persistMe();
   } catch {}
   return me;
 }
@@ -326,24 +331,30 @@ export const list = () => {
   return [...people.values()].filter((p) => !p.deleted && p.data && (sc ? sc.has(p.fam || DEFAULT_FAM) : (p.fam || DEFAULT_FAM) === curFam));
 };
 
-// ---------- encrypted store (@reika-ds/data 0.5.0): unsent changes and drafts, one store per account ----------
-// Collections: 'queue' (unsent person and life-event ops; a record is {id: op_id, body: op}) and 'drafts'.
-// 'outbox' is a reserved name in the package, so the outbox lives in 'queue'. The store's own outbox is the send queue:
-// sync reads its 'queue' puts and acks them once the server has taken them. Local-only writes (drafts) are acked at once,
-// so they never look unsent to the store. Still in the plain IndexedDB cache (moves on 12-02): people, cursors, branches.
-const SEC_NAME = 'giapha-sec', SEC_VER = 1, SEC_COLS = ['queue', 'drafts'];
-const EXTRA_ID = '__extras'; // export only: the device items that are not in the store (suggestions, receipts, news drafts)
-const secs = new Map(); // account key ('guest' when signed out) -> store
+// ---------- encrypted store (@reika-ds/data 0.5.0): all local data, one store per account ----------
+// Two encrypted stores per account. 'giapha-sec': collections 'queue' (unsent person and life-event ops; a record is
+// {id: op_id, body: op}), 'drafts' and 'news' (news drafts, {id, v}); it is the export on sign-out. 'giapha-cache': 'persons' (the people cache),
+// 'cache' (sync cursors, branch rows, family details) and 'device' (preferences, receipts, queued suggestions, life-event
+// caches, federation receipts); records {id, v} or a person row. 'outbox' and 'meta' are reserved names in the package. The sec store's own
+// outbox is the send queue: sync reads its 'queue' puts and acks them once the server has taken them. Every other write
+// is local-only and is acked at once, so it never looks unsent. Server pulls use applyRemote (no outbox entry).
+// Nothing personal is left in the plain IndexedDB: it is only read by the one-time move.
+const SEC_NAME = 'giapha-sec', SEC_VER = 2, SEC_COLS = ['queue', 'drafts', 'news'];   // unsent work and news drafts: exported on sign-out
+const CACHE_NAME = 'giapha-cache', CACHE_VER = 1, CACHE_COLS = ['persons', 'cache', 'device']; // local cache: never exported
+const EXTRA_ID = '__extras'; // export only: the device items that are not in the store (suggestions, receipts)
+const stores = new Map(); // store name | account key ('guest' when signed out) -> store
 const secKey = (key) => key || 'guest';
-function secFor(key = me.acct) {
-  const k = secKey(key);
-  if (!secs.has(k)) {
-    const p = createSecStore({ name: SEC_NAME, userId: k, schemaVersion: SEC_VER, collections: SEC_COLS });
-    secs.set(k, p); p.catch(() => secs.delete(k));
+function openStore(name, ver, cols, key) {
+  const id = name + '|' + secKey(key);
+  if (!stores.has(id)) {
+    const p = createSecStore({ name, userId: secKey(key), schemaVersion: ver, collections: cols });
+    stores.set(id, p); p.catch(() => stores.delete(id));
   }
-  return secs.get(k);
+  return stores.get(id);
 }
-const secDrop = (key) => secs.delete(secKey(key));
+const secFor = (key = me.acct) => openStore(SEC_NAME, SEC_VER, SEC_COLS, key);
+const cacheFor = (key = me.acct) => openStore(CACHE_NAME, CACHE_VER, CACHE_COLS, key);
+const secDrop = (key) => { stores.delete(SEC_NAME + '|' + secKey(key)); stores.delete(CACHE_NAME + '|' + secKey(key)); };
 // Acks the store-outbox ops that match pred (ackOutbox takes op ids; a store op's id is o.id).
 async function secAck(s, pred) {
   const ids = (await s.outbox()).filter(pred).map((o) => o.id);
@@ -368,7 +379,8 @@ async function ackQueue(ids, key = me.acct) {
   for (const id of want) if (await s.get('queue', id)) await s.delete('queue', id);
   await secAck(s, (o) => o.coll === 'queue' && want.has(o.record.id));
 }
-const secAckLocal = (s) => secAck(s, (o) => o.coll === 'drafts');
+// Local-only writes are acked at once, so they never count as unsent.
+const secAckLocal = (s) => secAck(s, (o) => o.coll !== 'queue');
 async function draftPut(key, v) { const s = await secFor(); await s.put('drafts', { ...v, id: key }); await secAckLocal(s); }
 async function draftDel(key) { const s = await secFor(); await s.delete('drafts', key); await secAckLocal(s); }
 async function draftRead(key) {
@@ -378,15 +390,28 @@ async function draftRead(key) {
   return v;
 }
 async function draftKeys() { return (await (await secFor()).list('drafts')).map((r) => r.id).filter((id) => id !== EXTRA_ID); }
-// Sign-out and revoke: the store is wiped (signOut force) or wiped at once (onRevoked). The instance is dropped after.
+// The open account's local cache (cacheFor): records {id, v} for kv data, {id, ...row} for people.
+const kvGet = async (coll, k) => (await db.get(coll, k))?.v;
+const kvPut = async (coll, k, v) => { await db.put(coll, { id: k, v }); await secAckLocal(db); };
+const kvDel = async (coll, k) => { await db.delete(coll, k); await secAckLocal(db); };
+const rowPut = async (row) => { await db.put('persons', { ...row, id: String(row.id) }); await secAckLocal(db); };
+const rowDel = async (id) => { await db.delete('persons', String(id)); await secAckLocal(db); };
+// Server pulls: no outbox entry; the newest copy wins (updatedAt is the pull time).
+const rowsApply = (rows) => db.applyRemote('persons', rows.map((r) => ({ ...r, id: String(r.id), updatedAt: Date.now() })));
+async function personRows() { return (await db.list('persons')).map(({ updatedAt, ...p }) => ({ ...p, fam: p.fam || DEFAULT_FAM })); }
+// Sign-out and revoke: the stores are wiped (signOut force / wipe) and dropped. The instances are not used after.
 async function secSignOut(key) {
   const s = await secFor(key).catch(() => null);
   if (s) await s.signOut({ force: true }).catch((e) => console.warn('secure store not wiped', e));
+  const c = await cacheFor(key).catch(() => null);
+  if (c) await c.wipe().catch((e) => console.warn('local cache not wiped', e));
   secDrop(key);
 }
 async function secRevoke(key) {
   const s = await secFor(key).catch(() => null);
   if (s) await s.onRevoked().catch((e) => console.warn('secure store not revoked', e));
+  const c = await cacheFor(key).catch(() => null);
+  if (c) await c.wipe().catch((e) => console.warn('local cache not wiped', e));
   secDrop(key);
 }
 // Boot: an account offline past 14 days. Blocked (unsent work) asks the owner (the expiry sheet); an empty outbox is wiped.
@@ -395,11 +420,12 @@ async function expiryCheck() {
   const s = await within(secFor(), 3000, 'secure open').catch(() => null);
   if (!s) return;
   const r = await within(s.checkExpiry({ maxOfflineDays: 14 }), 3000, 'expiry check').catch(() => null);
-  if (r?.wiped) secDrop(me.acct);
+  if (r?.wiped) { const c = await cacheFor().catch(() => null); await c?.wipe().catch(() => {}); secDrop(me.acct); db = null; dbAcct = null; } // nothing unsent: the cache goes too
   if (r?.blocked) hooks.accountGone?.({ key: me.acct, pending: await pendingFor(me.acct) });
 }
-// One-time, idempotent: the account's unsent ops and drafts in the old IndexedDB move into the encrypted store, then leave it.
-// Returns how many records moved.
+// One-time, idempotent: the account's data in the old plain IndexedDB moves into the encrypted stores, then the old
+// records are cleared (so the next start finds nothing). Unsent ops and drafts go to the sign-out-exported store; the
+// people cache, cursors and device data go to the cache. Returns how many records moved.
 async function migrateAccount(key = me.acct) {
   const name = acctDb(key);
   try { if (indexedDB.databases && !(await indexedDB.databases()).some((x) => x.name === name)) return 0; } catch {}
@@ -407,52 +433,90 @@ async function migrateAccount(key = me.acct) {
   try {
     const ops = await reqP(old.transaction('outbox').objectStore('outbox').getAll());
     const dev = await entries(old, 'device');
-    const drafts = dev.filter((e) => typeof e.key === 'string' && e.key.startsWith(DRAFT_PREFIX));
-    if (!ops.length && !drafts.length) return 0;
-    const s = await secFor(key);
+    const meta = await entries(old, 'meta');
+    const persons = await reqP(old.transaction('persons').objectStore('persons').getAll());
+    const n = ops.length + dev.length + meta.length + persons.length;
+    if (!n) return 0;
+    const s = await secFor(key), c = await cacheFor(key);
     for (const op of ops) await s.put('queue', { id: op.op_id, body: op });
-    for (const d of drafts) await s.put('drafts', { ...d.value, id: d.key.slice(DRAFT_PREFIX.length) });
-    await secAckLocal(s);
+    for (const d of dev) {
+      if (typeof d.key === 'string' && d.key.startsWith(DRAFT_PREFIX)) {
+        const id = d.key.slice(DRAFT_PREFIX.length);
+        if (id) await s.put('drafts', { ...d.value, id });
+      } else await c.put('device', { id: String(d.key), v: d.value });
+    }
+    for (const m of meta) await c.put('cache', { id: String(m.key), v: m.value });
+    if (persons.length) await c.applyRemote('persons', persons.map((p) => ({ ...p, id: String(p.id), updatedAt: Date.now() })));
+    await secAckLocal(s); await secAckLocal(c);
     await new Promise((ok, bad) => {
-      const t = old.transaction(['outbox', 'device'], 'readwrite');
-      for (const op of ops) t.objectStore('outbox').delete(op.op_id);
-      for (const d of drafts) t.objectStore('device').delete(d.key);
+      const t = old.transaction(['outbox', 'device', 'meta', 'persons'], 'readwrite');
+      for (const st of ['outbox', 'device', 'meta', 'persons']) t.objectStore(st).clear();
       t.oncomplete = () => ok(); t.onerror = () => bad(t.error);
     });
-    return ops.length + drafts.length;
+    return n;
   } finally { old.close(); }
 }
 
 let running = null;
 // Reads this device's data for the open account: IndexedDB (people, cursors, family details, unsent changes) and the
 // device preferences. Local only; every step is bounded, and a failure leaves the page online-only.
+// The calendar feed link is never stored: old calurl:* keys are removed at start (once: they are gone after this).
+function dropOldCalLinks() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('calurl:')) localStorage.removeItem(k); } catch { /* private window */ }
+}
+// One-time move of the old localStorage data into the account's stores: news drafts (tin-draft:*) into the sign-out
+// store, the federation receipts (gp.fedsent) into the cache. Each key is removed after its copy; a value already in
+// the store is kept (the store is newer).
+async function migrateLocalStorage() {
+  let keys = []; try { keys = Object.keys(localStorage); } catch { return; }
+  const s = await secFor(), c = await cacheFor();
+  for (const k of keys.filter((x) => x.startsWith('tin-draft:'))) {
+    const v = lsJson(k);
+    if (v !== null && !(await s.get('news', k))) await s.put('news', { id: k, v });
+    try { localStorage.removeItem(k); } catch {}
+  }
+  await secAckLocal(s);
+  if (keys.includes(FED_LS)) {
+    const v = lsJson(FED_LS);
+    if (Array.isArray(v) && !(await c.get('device', FED_KEY))) await c.put('device', { id: FED_KEY, v: v.filter(okFed) });
+    await secAckLocal(c);
+    try { localStorage.removeItem(FED_LS); } catch {}
+  }
+}
 async function openLocal() {
-  try { db?.close(); } catch {}
-  db = null; people = new Map(); branchRows.clear(); branchFams.clear(); relMap.clear(); pulled = new Set(); denied = new Set(); famMeta = new Map(); cursors = {};
+  dropOldCalLinks();
+  db = null; dbAcct = null; people = new Map(); branchRows.clear(); branchFams.clear(); relMap.clear(); pulled = new Set(); denied = new Set(); famMeta = new Map(); cursors = {};
   try {
-    db = await within(idb(), 3000, 'IndexedDB');
+    db = await within(cacheFor(), 3000, 'secure open');
+    dbAcct = me.acct;
+    // the account's full /api/me copy: fills what the network has not given (offline boot, or a copy from an older version)
+    const saved = await within(kvGet('device', 'me'), 3000, 'secure read').catch(() => null);
+    for (const src of [saved, legacyMe]) if (src && (src.acct || null) === me.acct) for (const [k, v] of Object.entries(src)) if (me[k] == null) me[k] = v;
+    legacyMe = null;
+    persistMe();
+    await within(migrateAccount(), 3000, 'secure migrate').catch((e) => console.warn('local data not moved', e));
+    await within(migrateLocalStorage(), 3000, 'local move').catch((e) => console.warn('local data not moved', e));
     await within(adoptLegacy(), 3000, 'device adopt').catch((e) => console.warn('device data not moved', e));
-    for (const p of await within(all('persons'), 3000, 'IndexedDB read')) people.set(p.id, { ...p, fam: p.fam || DEFAULT_FAM });
-    cursors = (await within(tx('meta', 'readonly', (s) => s.get('cursors')), 3000, 'IndexedDB read')) || {};
+    for (const p of await within(personRows(), 3000, 'secure read')) people.set(p.id, p);
+    cursors = (await within(kvGet('cache', 'cursors'), 3000, 'secure read')) || {};
     // branch trees (branch-trees.js): their last rows, so a branch opens offline too
-    for (const f of (await within(tx('meta', 'readonly', (s) => s.get('branchFams')), 3000, 'IndexedDB read')) || []) {
-      const rows = (await within(tx('meta', 'readonly', (s) => s.get('branch:' + f)), 3000, 'IndexedDB read')) || [];
+    for (const f of (await within(kvGet('cache', 'branchFams'), 3000, 'secure read')) || []) {
+      const rows = (await within(kvGet('cache', 'branch:' + f), 3000, 'secure read')) || [];
       branchRows.set(f, new Map(rows.map((r) => [r.id, r]))); branchFams.add(f);
     }
-    if (cursors[DEFAULT_FAM] === undefined) cursors[DEFAULT_FAM] = Number(await within(tx('meta', 'readonly', (s) => s.get('since')), 3000, 'IndexedDB read')) || 0; // older devices
-    for (const f of Object.values((await within(tx('meta', 'readonly', (s) => s.get('fams')), 3000, 'IndexedDB read')) || {})) remember(f);
-    await within(migrateAccount(), 3000, 'secure migrate').catch((e) => console.warn('unsent data not moved', e));
+    if (cursors[DEFAULT_FAM] === undefined) cursors[DEFAULT_FAM] = Number(await within(kvGet('cache', 'since'), 3000, 'secure read')) || 0; // older devices
+    for (const f of Object.values((await within(kvGet('cache', 'fams'), 3000, 'secure read')) || {})) remember(f);
     status.pending = (await within(queueOps(), 3000, 'secure read')).length;
     await expiryCheck();
-    await within(refreshEvMirror(), 3000, 'IndexedDB read');
-  } catch (e) { console.warn('IndexedDB unavailable, online only', e); db = null; }
+    await within(refreshEvMirror(), 3000, 'secure read');
+  } catch (e) { console.warn('local store unavailable, online only', e); db = null; dbAcct = null; }
   await within(loadDevice(), 3000, 'device data').catch((e) => console.warn('device data unavailable', e));
 }
 // Family details are kept on the device too, so a warm page can open a family without waiting for the server.
 function saveFams() {
   if (!db) return;
   const o = {}; for (const f of famMeta.values()) o[f.id] = f;
-  tx('meta', 'readwrite', (s) => s.put(o, 'fams')).catch(() => {});
+  kvPut('cache', 'fams', o).catch(() => {});
 }
 // True when this device has people of the family (its cache, or a partial fetch).
 export const hasData = (ref = curFam) => { const fam = idOf(ref) || ref; if (branchFams.has(fam)) return (branchRows.get(fam)?.size || 0) > 0; for (const p of people.values()) if (!p.deleted && p.data && (p.fam || DEFAULT_FAM) === fam) return true; return false; };
@@ -469,15 +533,17 @@ async function fetchFocus(fam, id) {
     if (res.rel) relMap.set(fam, { ...res.rel, parent_child: res.rel.parent_child.map((x) => ({ ...x, fam })), couple: res.rel.couple.map((x) => ({ ...x, fam })) });
     const rows = res.items.filter((it) => !it.deleted).map((it) => ({ ...it, fam }));
     for (const row of rows) people.set(row.id, row);
-    if (db && rows.length) await tx('persons', 'readwrite', (s) => { for (const row of rows) s.put(row); });
+    emit(); // the names are in memory: draw now, the encrypted device write below must not hold the screen
+    return db && rows.length ? rowsApply(rows) : null;
   };
-  await take(await get([id]));
+  const writes = [take(await get([id]))];
   const data = people.get(id)?.data || {}; const rel = relOf(fam);
   const near = new Set([data.parent, data.other_parent, data.spouse_of]);
   for (const r of rel.parent_child) { if (r.child_id === id) near.add(r.parent_id); if (r.parent_id === id) near.add(r.child_id); }
   for (const c of rel.couple) { if (c.a_id === id) near.add(c.b_id); if (c.b_id === id) near.add(c.a_id); }
   const more = [...near].filter((x) => x && !people.has(x));
-  if (more.length) await take(await get(more.slice(0, 200)));
+  if (more.length) writes.push(take(await get(more.slice(0, 200))));
+  await Promise.all(writes.map((w) => Promise.resolve(w)));
 }
 // Work that waits for the first paint: the browser's idle time (setTimeout where requestIdleCallback is missing).
 const whenIdle = (f) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 500 }) : setTimeout(f, 0));
@@ -490,7 +556,9 @@ export async function init({ focus } = {}) {
   // The account picks the device database: the one this device used last (gp_acct), and its cached /api/me (gp_me).
   let cached = null;
   try { me.acct = localStorage.getItem('gp_acct') || null; cached = JSON.parse(localStorage.getItem('gp_me') || 'null'); } catch { me.acct = null; }
-  if (cached && (cached.acct || null) === me.acct) me = { ...me, ...cached }; else cached = null;
+  // one-time cleanup: an older gp_me held the name and email; only the boot fields stay in localStorage from now on
+  if (cached) { try { localStorage.setItem('gp_me', JSON.stringify(bootMe(cached))); } catch {} }
+  if (cached && (cached.acct || null) === me.acct) { me = { ...me, ...bootMe(cached) }; legacyMe = cached; } else cached = null;
   const meP = within(refreshMe(), 8000, '/api/me').catch(() => {});
   if (!cached) await meP; // first visit on this device: the account is not known yet, so no database is opened before it is
   let opened = me.acct;
@@ -568,19 +636,19 @@ async function rekeyRefs() {
   const fix = (f) => (!f || f === ALL_FAMS ? f : idOf(f) || f);
   for (const p of people.values()) {
     const f2 = fix(p.fam);
-    if (f2 !== p.fam) { p.fam = f2; if (db) await tx('persons', 'readwrite', (s) => s.put(p)); }
+    if (f2 !== p.fam) { p.fam = f2; if (db) await rowPut(p); }
   }
   let moved = false;
   for (const k of Object.keys(cursors)) {
     const id = fix(k);
     if (id !== k) { cursors[id] = Math.max(cursors[id] || 0, cursors[k]); delete cursors[k]; moved = true; }
   }
-  if (moved && db) await tx('meta', 'readwrite', (s) => s.put(cursors, 'cursors'));
+  if (moved && db) await kvPut('cache', 'cursors', cursors);
   for (const [k, rows] of [...branchRows]) {
     const id = fix(k);
     if (id === k) continue;
     branchRows.set(id, rows); branchRows.delete(k); branchFams.delete(k); branchFams.add(id);
-    if (db) await tx('meta', 'readwrite', (s) => { s.delete('branch:' + k); s.put([...rows.values()], 'branch:' + id); s.put([...branchFams], 'branchFams'); });
+    if (db) { await kvDel('cache', 'branch:' + k); await kvPut('cache', 'branch:' + id, [...rows.values()]); await kvPut('cache', 'branchFams', [...branchFams]); }
   }
   if (db) for (const o of await queueOps()) {
     const f2 = fix(o.family);
@@ -656,7 +724,7 @@ async function pullFamily(fam) {
       const prev = branchRows.get(fam);
       const next = new Map(res.items.map((it) => [it.id, { ...it, fam }]));
       branchRows.set(fam, next);
-      if (db) await tx('meta', 'readwrite', (s) => { s.put([...next.values()], 'branch:' + fam); s.put([...branchFams], 'branchFams'); });
+      if (db) { await kvPut('cache', 'branch:' + fam, [...next.values()]); await kvPut('cache', 'branchFams', [...branchFams]); }
       if (sig(prev) !== sig(next)) { changeTick++; if (wasPulled) famVer.set(fam, famVersion(fam) + 1); }
       pulled.add(fam);
       return;
@@ -664,15 +732,16 @@ async function pullFamily(fam) {
     const pend = db ? new Set((await queueOps()).map((o) => o.id)) : new Set();
     if (since === 0) { // full pull: people removed from the family on the server go too
       const keep = new Set(res.items.map((i) => i.id));
-      for (const [id, p] of [...people]) if (p.fam === fam && !keep.has(id) && !pend.has(id)) { people.delete(id); changed = true; if (db) await tx('persons', 'readwrite', (s) => s.delete(id)); }
+      for (const [id, p] of [...people]) if (p.fam === fam && !keep.has(id) && !pend.has(id)) { people.delete(id); changed = true; if (db) await rowDel(id); }
     }
     const rows = [];
     for (const it of res.items) { if (pend.has(it.id)) continue; const row = { ...it, fam }; people.set(it.id, row); rows.push(row); }
     if (rows.length) changeTick++;
     if (wasPulled && rows.length) changed = true;
-    if (db) await tx('persons', 'readwrite', (s) => { for (const row of rows) s.put(row); });
+    if (rows.length) emit(); // drawn from memory first; the encrypted write may take a while
+    if (db && rows.length) await rowsApply(rows);
     cursors[fam] = res.next_since;
-    if (db) await tx('meta', 'readwrite', (s) => { s.put(cursors, 'cursors'); s.put(cursors[DEFAULT_FAM] || 0, 'since'); });
+    if (db) { await kvPut('cache', 'cursors', cursors); await kvPut('cache', 'since', cursors[DEFAULT_FAM] || 0); }
     if (res.items.length < 5000) break;
   }
   pulled.add(fam);
@@ -680,8 +749,8 @@ async function pullFamily(fam) {
 }
 async function dropFamily(fam) {
   branchRows.delete(fam); branchFams.delete(fam);
-  if (db) await tx('meta', 'readwrite', (s) => { s.delete('branch:' + fam); s.put([...branchFams], 'branchFams'); });
-  for (const [id, p] of [...people]) if (p.fam === fam) { people.delete(id); if (db) await tx('persons', 'readwrite', (s) => s.delete(id)); }
+  if (db) { await kvDel('cache', 'branch:' + fam); await kvPut('cache', 'branchFams', [...branchFams]); }
+  for (const [id, p] of [...people]) if (p.fam === fam) { people.delete(id); if (db) await rowDel(id); }
 }
 
 // Local edit: visible at once, queued for upload to the person's family.
@@ -693,7 +762,7 @@ export async function edit(id, fields, fam, reason = '') {
   const next = { ...p, data, deleted: fields._deleted ?? p.deleted };
   if (onBranch) branchRows.get(f)?.set(id, next); else people.set(id, next);
   const op = { op_id: crypto.randomUUID(), id, fields, ts: Date.now(), family: next.fam || DEFAULT_FAM, ...(reason ? { reason } : {}) }; // reason: G1, the change's Lý do / nguồn
-  if (db && !onBranch) await tx('persons', 'readwrite', (s) => s.put(next));
+  if (db && !onBranch) await rowPut(next);
   if (db) await queuePut(op);
   status.pending++; emit();
   pollReset(); sync();
@@ -759,26 +828,17 @@ const lsJson = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catc
 async function pendingData(key) {
   const out = { account: key, outbox: [], queued: [], drafts: [], receipts: [], news_drafts: [], fed_receipts: [] };
   if (!key) return out;
-  if (key === me.acct) {
-    out.news_drafts = lsKeys('tin-draft:').map((k) => ({ key: k, value: lsJson(k) }));
-    out.fed_receipts = Array.isArray(lsJson(FED_KEY)) ? lsJson(FED_KEY) : [];
-  }
-  try { // unsent changes and drafts: the encrypted store (the old IndexedDB copies move in first)
+  try { // the account's stores (the old localStorage and IndexedDB copies move in first)
     await migrateAccount(key);
+    const s = await secFor(key), c = await cacheFor(key);
     out.outbox = await queueOps(key);
-    const s = await secFor(key);
     out.drafts = (await s.list('drafts')).filter((r) => r.id !== EXTRA_ID).map((r) => ({ key: r.id, value: draftView(r) }));
-  } catch {}
-  const name = acctDb(key);
-  try { // the rest of the device cache (moves on 12-02)
-    if (indexedDB.databases && !(await indexedDB.databases()).some((x) => x.name === name)) return out;
-    const d = await within(idb(name), 3000, 'pending read');
-    try {
-      const dev = await entries(d, 'device'); const val = (k) => dev.find((e) => e.key === k)?.value;
-      out.queued = Array.isArray(val(QKEY)) ? val(QKEY) : [];
-      const claimed = new Set(val('claimed') || []);
-      out.receipts = (val('receipts') || []).filter((r) => !claimed.has(r.id));
-    } finally { d.close(); }
+    out.news_drafts = (await s.list('news')).map((r) => ({ key: r.id, value: r.v }));
+    const dev = async (k) => (await c.get('device', k))?.v;
+    out.queued = Array.isArray(await dev(QKEY)) ? await dev(QKEY) : [];
+    const claimed = new Set((await dev('claimed')) || []);
+    out.receipts = ((await dev('receipts')) || []).filter((r) => !claimed.has(r.id));
+    out.fed_receipts = ((await dev(FED_KEY)) || []).filter(okFed);
   } catch {}
   return out;
 }
@@ -792,7 +852,7 @@ export async function exportPending(keys, passphrase) {
   for (const k of keys) {
     const d = await pendingData(k);
     const s = await secFor(k);
-    await s.put('drafts', { id: EXTRA_ID, extras: { queued: d.queued, receipts: d.receipts, news_drafts: d.news_drafts, fed_receipts: d.fed_receipts } });
+    await s.put('drafts', { id: EXTRA_ID, extras: { queued: d.queued, receipts: d.receipts, fed_receipts: d.fed_receipts } });
     await secAckLocal(s);
     let blob;
     try { blob = await s.exportEncrypted(passphrase); }
@@ -806,6 +866,42 @@ export async function exportPending(keys, passphrase) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
+// Restores an encrypted export (exportPending's file) into the signed-in account. The file names the account it was
+// made for; a file of another account is refused. A wrong passphrase throws and changes nothing. The unsent changes and
+// drafts go back into the account's store, the queued suggestions and receipts into the device data, and the news
+// drafts and the federation receipts go back as well. Returns the counts restored.
+export async function importEncrypted(file, passphrase) {
+  if (!me.acct) throw new Error('Đăng nhập trước khi nhập tệp này.');
+  if (typeof passphrase !== 'string' || !passphrase) throw new Error('Nhập mật khẩu của tệp.');
+  let j = null; try { j = JSON.parse(await file.text()); } catch {}
+  if (!j || j.kind !== 'giapha-unsynced' || !Array.isArray(j.accounts)) throw new Error('Không phải tệp đã tải về từ giapha.');
+  const mine = j.accounts.find((a) => a && a.account === me.acct);
+  if (!mine) throw new Error('Tệp này của tài khoản khác. Đăng nhập đúng tài khoản để nhập.');
+  const blob = Uint8Array.from(atob(mine.data), (c) => c.charCodeAt(0));
+  const payload = await decryptExport(blob, passphrase); // a wrong passphrase throws here, before anything is written
+  if (payload?.format !== 'reika-data-export' || payload.store !== SEC_NAME) throw new Error('Tệp không đúng định dạng.');
+  if (!db) db = await within(cacheFor(), 3000, 'secure open');
+  const s = await secFor();
+  const coll = payload.collections || {};
+  const counts = { queued: 0, drafts: 0, receipts: 0, news: 0, fed: 0 };
+  for (const r of coll.queue || []) { if (r && r.id && r.body) { await s.put('queue', { id: r.id, body: r.body }); counts.queued++; } }
+  for (const r of coll.drafts || []) {
+    if (!r || !r.id || r.id === EXTRA_ID) continue;
+    const { id, updatedAt, ...v } = r; await s.put('drafts', { ...v, id }); counts.drafts++;
+  }
+  for (const r of coll.news || []) { if (r && r.id) { await s.put('news', { id: r.id, v: r.v }); counts.news++; } }
+  await secAckLocal(s);
+  const ex = (coll.drafts || []).find((r) => r && r.id === EXTRA_ID)?.extras || {};
+  if (Array.isArray(ex.queued) && ex.queued.length) { await devPut(QKEY, [...((await devGet(QKEY)) || []), ...ex.queued]); queueCache = null; }
+  counts.receipts = await importReceipts(ex.receipts || []);
+  const have = await fedReceipts();
+  const fresh = (ex.fed_receipts || []).filter(okFed).filter((x) => !have.some((h) => h.origin_id === x.origin_id && h.receipt === x.receipt));
+  if (fresh.length) { await devPut(FED_KEY, [...have, ...fresh].slice(-100)); counts.fed = fresh.length; }
+  status.pending = (await queueOps()).length;
+  await refreshEvMirror(); emit();
+  sync();
+  return counts;
+}
 // Send what can be sent now (changes, queued suggestions, receipts to the account), then say what is still left.
 export async function syncNow(key = me.acct) {
   await sync(); await flushQueue();
@@ -817,9 +913,9 @@ export async function syncNow(key = me.acct) {
 // An account that leaves this device takes its data with it: its database, the service worker's cached non-shell
 // responses, and its keys in localStorage and sessionStorage. A sign-out or an expiry with unsent work is held until
 // the user sends it, downloads it or cancels (SignOutPending; the app's sheet asks); a remote revoke wipes at once.
-const FED_KEY = FED_SENT_KEY;
+const FED_LS = 'gp.fedsent';  // the old localStorage key of the federation receipts (moved once into the cache)
 const GONE_KEY = 'gp_gone';   // an expired account whose unsent work the user chose to keep for now
-const LS_PREFIXES = ['calurl:', 'tin-draft:'];
+const LS_PREFIXES = ['calurl:', 'tin-draft:'];   // old localStorage keys, removed with the account
 export class SignOutPending extends Error {
   constructor(keys, pending) { super('Còn dữ liệu chưa gửi.'); this.keys = keys; this.pending = pending; }
 }
@@ -838,8 +934,8 @@ async function clearDataCaches() {
 function dropKeys(key) {
   try {
     if (localStorage.getItem('gp_acct') === key) localStorage.removeItem('gp_acct');
-    if ((lsJson('gp_me') || {}).acct === key) localStorage.removeItem('gp_me');
-    for (const k of [FED_KEY, ...lsKeys('gp_dev_' + key + '_'), ...LS_PREFIXES.flatMap(lsKeys)]) localStorage.removeItem(k);
+    if ((lsJson('gp_me') || {}).acct === key) localStorage.removeItem('gp_me');   // boot fields only; the copy is in the cache
+    for (const k of [FED_LS, ...lsKeys('gp_dev_' + key + '_'), ...LS_PREFIXES.flatMap(lsKeys)]) localStorage.removeItem(k);
     if (localStorage.getItem(GONE_KEY) === key) localStorage.removeItem(GONE_KEY);
   } catch {}
   try { sessionStorage.removeItem('gp_act_as'); sessionStorage.removeItem(REF_KEY); } catch {}
@@ -847,7 +943,7 @@ function dropKeys(key) {
 export async function wipeAccount(key) {
   if (!key) return; // never the signed-out database
   await secSignOut(key);
-  if (key === me.acct || db?.name === acctDb(key)) { try { db?.close(); } catch {} db = null; }
+  if (key === me.acct) { db = null; dbAcct = null; }
   await within(new Promise((ok, bad) => {
     const r = indexedDB.deleteDatabase(acctDb(key));
     r.onsuccess = ok; r.onerror = () => bad(r.error);
@@ -895,8 +991,14 @@ async function adoptLegacy() {
     if (await reqP(legacy.transaction('device').objectStore('device').get('adopted'))) return;
     const dev = await entries(legacy, 'device');
     const ob = await reqP(legacy.transaction('outbox').objectStore('outbox').getAll());
-    await tx('device', 'readwrite', (s) => { for (const e of dev) if (e.key !== 'adopted') s.put(e.value, e.key); });
-    await tx('outbox', 'readwrite', (s) => { for (const o of ob) s.put(o); });
+    const s = await secFor();
+    for (const e of dev) {
+      if (e.key === 'adopted') continue;
+      if (typeof e.key === 'string' && e.key.startsWith(DRAFT_PREFIX)) await s.put('drafts', { ...e.value, id: e.key.slice(DRAFT_PREFIX.length) });
+      else await kvPut('device', String(e.key), e.value);
+    }
+    for (const o of ob) await s.put('queue', { id: o.op_id, body: o });
+    await secAckLocal(s);
     await new Promise((ok, bad) => {
       const t = legacy.transaction(['outbox', 'device'], 'readwrite');
       t.objectStore('outbox').clear();
@@ -982,6 +1084,21 @@ export async function approveSuggestion(id, fields) {
   if (!r.ok) throw new Error(j.error || 'Không duyệt được.');
   return j;
 }
+
+// ---------- federation receipts (the góp ý this device sent from a read-only copy): device data in the cache ----------
+const FED_KEY = 'fedsent';    // cache store, collection 'device'; the old localStorage key was FED_LS
+const okFed = (x) => !!x && typeof x.origin_id === 'string' && typeof x.receipt === 'string';
+export async function fedReceipts() { const l = await devGet(FED_KEY).catch(() => []); return Array.isArray(l) ? l.filter(okFed) : []; }
+// Keeps the receipt of one send on this device (a sign-out exports or wipes it with the account).
+export async function saveFedReceipt(originId, receipt) {
+  try { await devPut(FED_KEY, [...(await fedReceipts()), { origin_id: originId, receipt }].slice(-100)); } catch { /* not kept */ }
+}
+
+// ---------- news drafts (the news editor's unsaved form, per family and post): the sign-out store ----------
+// key = the editor's draft key (tin-draft:<fam>:<post id or new>); value = the form's fields.
+export async function newsDraftGet(key) { const r = await (await secFor()).get('news', key); return r ? r.v : null; }
+export async function newsDraftSave(key, v) { const s = await secFor(); await s.put('news', { id: key, v }); await secAckLocal(s); }
+export async function newsDraftDelete(key) { const s = await secFor(); await s.delete('news', key); await secAckLocal(s); }
 
 // ---------- drafts (this device only; bounded, never block the page) and queued suggestions (sent when online) ----------
 const DRAFT_TTL = 30 * 24 * 3600 * 1000; // a draft expires 30 days after its last save

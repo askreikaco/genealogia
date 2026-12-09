@@ -299,7 +299,9 @@ test('map: a cluster with two families is neutral; single-family clusters keep t
   try {
     const st = fresh();
     const { ctx, page, errors } = await open(b, { st, width: 1280, hash: '/tat-ca/map', map: true });
-    await page.waitForFunction(() => window.__fc && window.__fc.features.length >= 2);
+    // one wait for the ready state (sync done, the mixed cluster drawn): the first render has only single-family clusters
+    await page.waitForFunction(() => document.querySelector('#sync')?.textContent.includes('Đã đồng bộ')
+      && window.__fc && window.__fc.features.some((f) => f.properties.n === 2));
     const feats = await page.evaluate(() => window.__fc.features.map((f) => f.properties));
     const mixed = feats.filter((f) => f.n === 2); // Củ Chi: Dương Văn Cha and Nguyễn Thị Hoa
     assert.equal(mixed.length, 1);
