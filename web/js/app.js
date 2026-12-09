@@ -4293,9 +4293,15 @@ function famGate(view) {
     const name = famErr.name || fam;
     if (!S.signedIn()) { main.innerHTML = privacyScreen(name, location.hash.replace(/^#\/?/, '')); return false; }
     if (joinSentFam === fam || famErr.join === 'pending') { main.innerHTML = pendingStep(name); return false; }
-    // same inputs as the step on screen: keep the DOM so the typed note survives the re-render; new inputs rebuild it
-    const acct = S.myAccount().name; const key = JSON.stringify([fam, name, acct]);
-    const shown = main.querySelector('#pg-join'); if (shown && shown.dataset.key === key) return false;
+    // keyed on the family and on whether the account has a name (the only thing that changes the form's fields): a family name
+    // or account name that arrives later is set in place, so the form and the typed note survive; the fields' appearance rebuilds it
+    const acct = S.myAccount().name; const key = JSON.stringify([fam, !!String(acct || '').trim()]);
+    const shown = main.querySelector('#pg-join');
+    if (shown && shown.dataset.key === key) {
+      const h = main.querySelector('#pg-h'); if (h) h.textContent = name;
+      const q = shown.querySelector('.pg-state'); if (q) q.textContent = `Bạn chưa là thành viên ${name}. Gửi yêu cầu tham gia?`;
+      return false;
+    }
     main.innerHTML = joinStep(name, acct); bindJoinStep(fam, key); return false;
   }
   if (famErr.fam === fam) { main.innerHTML = `<h1>Dòng họ</h1><p class="sub">${esc(famErr.msg)}</p><p><a class="btn sm" href="#/${S.ALL_FAMS}/tree">Tìm / lập dòng họ</a></p>`; return false; }

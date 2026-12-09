@@ -166,3 +166,25 @@ test('a member switches on the book contact in Tài khoản › Dòng họ của
   assert.deepStrictEqual(errors, []);
   await ctx.close();
 });
+
+test('the join step keeps the typed note when the family name arrives after the step is shown', { skip, timeout: 120000 }, async () => {
+  // the gate fetch is held open until the note is typed, so the step is on screen with the slug as its name when it returns
+  const c = await session(`late-name-pl-${TAG}@test.local`, 'Người Muộn ' + TAG);
+  const { ctx, page, errors } = await newPage(390, 844, c);
+  let release; const held = new Promise((r) => { release = r; });
+  await page.route(/\/api\/families\/[^/]+\/gate(\?|$)/, async (route) => { await held; await route.continue(); });
+  await page.goto(`${base}/#/${SLUG}/tree`);
+  await page.waitForSelector('#pg-join', { timeout: 20000 });
+  await page.fill('.pg-join textarea[name="note"]', 'Ghi chú gõ trước khi tên họ hiện ra.');
+  release();
+  await page.waitForFunction((n) => document.querySelector('.privacy-gate h1')?.textContent.trim() === n, FAMILY_NAME, { timeout: 20000 });
+  await page.waitForTimeout(300);
+  assert.strictEqual(await page.inputValue('.pg-join textarea[name="note"]'), 'Ghi chú gõ trước khi tên họ hiện ra.', 'the typed note survives the name change');
+  await page.click('.pg-join button[type="submit"]');
+  await page.waitForSelector('text=Đã gửi, chờ ban quản trị duyệt', { timeout: 20000 });
+  const { rows } = await pool.query('select status, join_note from members where family_id = $1 and email = $2', [SLUG, `late-name-pl-${TAG}@test.local`]);
+  assert.strictEqual(rows[0]?.status, 'pending', 'the request is pending');
+  assert.strictEqual(rows[0]?.join_note, 'Ghi chú gõ trước khi tên họ hiện ra.', 'join_note is saved with the typed note');
+  assert.deepStrictEqual(errors, []);
+  await ctx.close();
+});
