@@ -1,5 +1,18 @@
 {
   "modules": {
+    "customer-id": {
+      "paths": [
+        "server/customer-id.js",
+        "server/test/customer-id.test.js",
+        "server/migrations/071_customer_id.sql",
+        "server/migrations/072_customer_id_iss.sql",
+        "server/migrations/073_customer_id_logout.sql",
+        "test/e2e/customer-id-ui.test.js"
+      ],
+      "e2e": [
+        "test/e2e/customer-id-ui.test.js"
+      ]
+    },
     "server-load": {
       "paths": [
         "server/http-cache.js",

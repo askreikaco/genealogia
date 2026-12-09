@@ -203,8 +203,12 @@ function mount(app, d) {
     // a sign-in: the session starts now, after both factors
     const p = row.payload || {};
     const sid = await A.createSession(pool, row.account_id, req);
+    const cid = p.via === 'customer_id'; // a REIKA sign-in: keep its id_token (logout) and its via tag; mfa only from the id_token's amr
+    if (cid && p.idt) await pool.query('update sessions set oidc_id_token = $2 where id = $1', [sid, p.idt]);
     await A.event(pool, row.account_id, 'signin', { via: p.via || 'google', two_step: true }, req);
-    if (!addAccount(req, res, { k: 'g', email: p.email, name: p.name, gn: p.gn || '', fn: p.fn || '', aid: row.account_id, sid, at: Date.now() })) {
+    const acc = { k: 'g', email: p.email, name: p.name, gn: p.gn || '', fn: p.fn || '', aid: row.account_id, sid, at: Date.now() };
+    if (cid) Object.assign(acc, { via: 'customer_id', mfa: p.mfa === true });
+    if (!addAccount(req, res, acc)) {
       await A.revoke(pool, [sid]);
       throw new HttpError(409, maxMsg);
     }

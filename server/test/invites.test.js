@@ -221,3 +221,25 @@ test('rate limit: peek is refused (429 with Retry-After) after its window of tri
   assert.equal(last.status, 429);
   assert.ok(Number(last.headers.get('retry-after')) > 0);
 });
+
+test('redeem asks the session\'s own emails (role-emails.js): an unverified Customer ID address does not reactivate a removed row; a Google session does', { skip }, async () => {
+  const INVITES = require('../invites');
+  const unv = mail('unverified'); const gg = mail('removed');
+  await pool.query("insert into members (email, name, role, status, family_id) values ($1, 'Đã bỏ', 'member', 'removed', $3), ($2, 'Đã bỏ', 'member', 'removed', $3)", [unv, gg, FAM]);
+  const { rows: [a] } = await pool.query("insert into accounts (name) values ('Tài khoản thử') returning id");
+  await pool.query("insert into identities (account_id, type, value_norm, verified_at, is_primary) values ($1, 'customer_id', $2, null, true)", [a.id, unv]);
+  const token = (await INVITES.createInvite(pool, { id: FAM }, { label: 'Thử role-emails', role: 'member', days: 7, maxUses: 5, actor: 'test' })).token;
+  try {
+    await assert.rejects(INVITES.redeemInvite(pool, token, { email: unv, name: 'Thử', acc: { email: unv, aid: a.id, via: 'customer_id' } }),
+      (e) => e.status === 409);
+    assert.equal((await pool.query('select status from members where family_id = $1 and email = $2', [FAM, unv])).rows[0].status, 'removed');
+    const ok = await INVITES.redeemInvite(pool, token, { email: gg, name: 'Thử', acc: { email: gg } });
+    assert.equal(ok.already, false);
+    assert.equal((await pool.query('select status from members where family_id = $1 and email = $2', [FAM, gg])).rows[0].status, 'active');
+  } finally {
+    await pool.query('delete from members where family_id = $1 and email = any($2)', [FAM, [unv, gg]]);
+    await pool.query('delete from identities where account_id = $1', [a.id]);
+    await pool.query('delete from accounts where id = $1', [a.id]);
+    await pool.query('delete from family_invites where token_hash = $1', [require('../invite-rules').hashToken(token)]);
+  }
+});

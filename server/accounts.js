@@ -8,7 +8,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SID_RE = /^[0-9a-f]{32}$/;
 const REAUTH_MS = 10 * 60e3; // sensitive changes need a sign-in within the last 10 minutes
 const VERIFY_MS = 30 * 60e3; // an email verification link lives 30 minutes
-const SIGNIN_TYPES = ['google', 'apple', 'zalo', 'facebook', 'phone']; // identities that can sign in (P1: google)
+const SIGNIN_TYPES = ['google', 'customer_id', 'apple', 'zalo', 'facebook', 'phone']; // identities that can sign in (Google, REIKA account; more later)
 
 const normEmail = (s) => String(s || '').trim().toLowerCase();
 const isEmail = (s) => EMAIL_RE.test(normEmail(s)) && normEmail(s).length <= 254;

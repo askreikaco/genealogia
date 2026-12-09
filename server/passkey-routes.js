@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } = require('@simplewebauthn/server');
 const R = require('./elder-rules');
 const A = require('./accounts');
+const { roleEmails } = require('./role-emails');
 const PR = require('./passkey-rules');
 
 const RP_NAME = 'Gia phả họ Dương';
@@ -131,10 +132,11 @@ function mount(app, d) {
       acc = { k: 'd', id: rows[0].id, name: rows[0].name || '' };
     } else {
       const email = pk.account.slice(2);
-      const { rows } = await pool.query("select name from members where email=$1 and status='active' limit 1", [email]);
-      if (!rows[0]) throw new HttpError(401, 'Tài khoản này chưa còn quyền trong dòng họ.');
       const aid = await A.byEmail(pool, email);
       if (!aid) throw new HttpError(401, 'Tài khoản này chưa còn quyền trong dòng họ.');
+      // the account's own emails (role-emails.js), the same rule as every other session
+      const { rows } = await pool.query("select name from members where email = any($1) and status='active' limit 1", [await roleEmails(pool, { email, aid })]);
+      if (!rows[0]) throw new HttpError(401, 'Tài khoản này chưa còn quyền trong dòng họ.');
       // Like a Google sign-in: a server session and a fresh sign-in time for this account.
       const sid = await A.createSession(pool, aid, req);
       await A.event(pool, aid, 'signin', { via: 'passkey' }, req);

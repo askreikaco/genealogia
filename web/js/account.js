@@ -43,6 +43,7 @@ function methodsText(a) {
   const parts = [];
   if (a.emails.length) parts.push(`${a.emails.length} email`);
   if (a.linked.some((x) => x.type === 'google')) parts.push('Google');
+  if (a.linked.some((x) => x.type === 'customer_id')) parts.push('Tài khoản REIKA');
   if (a.passkeys.length) parts.push(`${a.passkeys.length} thiết bị passkey`);
   return parts.join(' · ') || 'Chưa có cách đăng nhập';
 }
@@ -81,6 +82,9 @@ function signInPage(a) {
   const google = a.linked.filter((x) => x.type === 'google').map((g) => calmRow({ title: 'Google', trailing: 'none', dense: true,
     subtitle: esc([g.email, g.last_used_at ? 'dùng lần cuối ' + fmtDate(g.last_used_at) : ''].filter(Boolean).join(' · ')), badge: tag('Đã liên kết', 'green'),
     action: more('Tùy chọn cho Google ' + g.email, `data-idm="${esc(g.id)}"`) }));
+  const reika = a.linked.filter((x) => x.type === 'customer_id').map((g) => calmRow({ title: 'Tài khoản REIKA', trailing: 'none', dense: true,
+    subtitle: esc([g.email, g.last_used_at ? 'dùng lần cuối ' + fmtDate(g.last_used_at) : ''].filter(Boolean).join(' · ')), badge: tag('Đã liên kết', 'green'),
+    action: more('Tùy chọn cho Tài khoản REIKA ' + g.email, `data-idm="${esc(g.id)}"`) }));
   const passkeys = a.passkeys.map((p) => calmRow({ title: p.label, trailing: 'none', dense: true,
     subtitle: esc(['Tạo ' + fmtDate(p.created_at), p.last_used_at ? 'dùng lần cuối ' + fmtDate(p.last_used_at) : 'chưa dùng'].join(' · ')),
     action: more('Tùy chọn cho passkey ' + p.label, `data-pk-id="${esc(p.id)}"`) }));
@@ -89,7 +93,7 @@ function signInPage(a) {
     + '<div class="acc-form-slot" data-slot="email"></div>'
     + sub('Số điện thoại', [soon('Thêm số điện thoại', 'Đăng nhập bằng mã gửi qua tin nhắn')])
     + sub('Passkey', [...passkeys, addRow('Thêm passkey', 'data-add-passkey')], 'Đăng nhập bằng vân tay / khuôn mặt trên điện thoại, không cần mật khẩu.')
-    + sub('Tài khoản liên kết', [...google, addRow(google.length ? 'Liên kết thêm tài khoản Google' : 'Liên kết Google', 'data-link="google"'), soon('Apple'), soon('Zalo'), soon('Facebook')])
+    + sub('Tài khoản liên kết', [...reika, ...google, addRow(google.length ? 'Liên kết thêm tài khoản Google' : 'Liên kết Google', 'data-link="google"'), soon('Apple'), soon('Zalo'), soon('Facebook')])
     + '</section>';
 }
 function devicesPage(a) {
@@ -206,7 +210,15 @@ const SUB = { 'dang-nhap': signInPage, 'thiet-bi': devicesPage, 'dong-ho': famil
 function page(a, which) { return `<div class="acc-root">${(SUB[which] || mainPage)(a)}</div>`; }
 function signedOut() {
   return '<div class="acc-root"><h1>Tài khoản</h1><section class="mg acc-out"><p class="sub">Đăng nhập để xem và đổi email, cách đăng nhập và thiết bị của bạn.</p>'
-    + '<button type="button" class="btn" data-acct="in">Đăng nhập</button></section></div>';
+    + '<button type="button" class="btn" data-acct="in">Đăng nhập</button>'
+    + '<p data-oidc hidden><a class="btn oidc" href="/auth/oidc/start?next=tai-khoan">' + ICON('user') + '<span>Đăng nhập bằng tài khoản REIKA</span></a></p></section></div>';
+}
+// Shows the REIKA sign-in button only when the server has Customer ID on (/api/auth/providers).
+function showOidc(main) {
+  fetch('/api/auth/providers', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+    const p = main.querySelector('[data-oidc]'); const b = main.querySelector('.acc-out [data-acct="in"]');
+    if (j.customer_id && p) { p.hidden = false; if (b) b.className = 'btn ter'; } // one primary button: the REIKA one
+  }).catch(() => {});
 }
 
 // Runs a change; a stale sign-in asks for a fresh one first. Then the page is drawn again.
@@ -247,7 +259,7 @@ let cur = null; let curSub = '';
 async function draw(main) {
   let a;
   try { a = await api('/api/account'); } catch (e) {
-    main.innerHTML = e.status === 401 ? signedOut() : `<div class="acc-root"><h1>Tài khoản</h1><p class="sub pad">${esc(e.message)}</p></div>`; cur = null; titleFromPage(main); return;
+    main.innerHTML = e.status === 401 ? signedOut() : `<div class="acc-root"><h1>Tài khoản</h1><p class="sub pad">${esc(e.message)}</p></div>`; cur = null; titleFromPage(main); if (e.status === 401) showOidc(main); return;
   }
   cur = a;
   main.innerHTML = page(a, curSub);
@@ -318,7 +330,8 @@ export async function accountPage(main, { qs, sub: which = '', icon, signOut } =
     const idm = t('[data-idm]');
     if (idm) {
       const x = a.linked.find((y) => y.id === idm.dataset.idm); if (!x) return;
-      return popMenu(idm, [dangerItem('Gỡ liên kết', () => confirmDanger({ title: 'Gỡ liên kết Google?', lose: `Bạn sẽ không đăng nhập bằng Google ${x.email} được nữa.`, confirm: 'Gỡ liên kết', onConfirm: () => run(main, () => api(`/api/account/identities/${x.id}`, { method: 'DELETE', body: {} }), 'Đã gỡ liên kết.') }))], '', { title: 'Google · ' + x.email });
+      const label = x.type === 'customer_id' ? 'Tài khoản REIKA' : 'Google';
+      return popMenu(idm, [dangerItem('Gỡ liên kết', () => confirmDanger({ title: `Gỡ liên kết ${label}?`, lose: `Bạn sẽ không đăng nhập bằng ${label} ${x.email} được nữa.`, confirm: 'Gỡ liên kết', onConfirm: () => run(main, () => api(`/api/account/identities/${x.id}`, { method: 'DELETE', body: {} }), 'Đã gỡ liên kết.') }))], '', { title: label + ' · ' + x.email });
     }
     if (t('[data-totp-on]')) return run(main, async () => { setup = await api('/api/account/totp/setup', { method: 'POST', body: {} }); }, '');
     if (t('[data-totp-cancel]')) { setup = null; return draw(main); }

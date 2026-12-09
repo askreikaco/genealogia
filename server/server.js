@@ -18,6 +18,7 @@ const INV = require('./invite-rules'); // per-person invite links (migration 065
 const INVITES = require('./invites');
 const QR = require('qrcode');
 const ACC = require('./accounts');
+const RE = require('./role-emails');
 const mountElder = require('./elder-routes').mount;
 const T = require('./mail-templates');
 const GD = require('./gio-digest');
@@ -105,7 +106,9 @@ function readSessionAll(req) {
     else if (x?.k === 'g' && EMAIL_RE.test(String(x.email || '')) && !accs.some((y) => y.email === x.email)) {
       accs.push({ k: 'g', email: String(x.email).toLowerCase(), name: String(x.name || '').slice(0, 120), gn: String(x.gn || '').slice(0, 80), fn: String(x.fn || '').slice(0, 80),
         // account id, server session id and the time of the last sign-in (re-auth window); absent on older cookies
-        ...(ACC.UUID_RE.test(String(x.aid || '')) && ACC.SID_RE.test(String(x.sid || '')) ? { aid: String(x.aid), sid: String(x.sid), at: Number(x.at) || 0 } : {}) });
+        ...(ACC.UUID_RE.test(String(x.aid || '')) && ACC.SID_RE.test(String(x.sid || '')) ? { aid: String(x.aid), sid: String(x.sid), at: Number(x.at) || 0,
+          // a REIKA (Customer ID) sign-in: its provider and whether the token had a second factor (customer-id.js)
+          ...(x.via === 'customer_id' ? { via: 'customer_id', mfa: x.mfa === true, au: Number(x.au) || 0 } : {}) } : {}) });
     }
   }
   if (!accs.length) return null;
@@ -123,7 +126,7 @@ function readSession(req) {
   if (!s) return null;
   const acc = s.accs[s.a];
   if (acc.k === 'd') return { name: acc.name, dev: acc.id, exp: s.exp };
-  return acc.k === 'c' ? { name: acc.name, exp: s.exp } : { name: acc.name, email: acc.email, gn: acc.gn, fn: acc.fn, aid: acc.aid, sid: acc.sid, at: acc.at, exp: s.exp };
+  return acc.k === 'c' ? { name: acc.name, exp: s.exp } : { name: acc.name, email: acc.email, gn: acc.gn, fn: acc.fn, aid: acc.aid, sid: acc.sid, at: acc.at, via: acc.via, mfa: acc.mfa, au: acc.au, exp: s.exp };
 }
 function writeSession(res, s) {
   const body = Buffer.from(JSON.stringify({ accs: s.accs, a: s.a, exp: Date.now() + 30 * 86400e3 })).toString('base64url');
@@ -169,7 +172,7 @@ const codeFamily = (name) => { const e = EDITORS.find((x) => x.name === name); r
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 // Route wrapper: HttpError -> its status and message; anything else -> the error handler.
 const H = (fn) => async (req, res, next) => {
-  try { await fn(req, res); } catch (e) { if (e instanceof HttpError) return res.status(e.status).json({ error: e.message, ...(e.reauth ? { reauth: true } : {}) }); next(e); }
+  try { await fn(req, res); } catch (e) { if (e instanceof HttpError) return res.status(e.status).json({ error: e.message, ...(e.reauth ? { reauth: true } : {}), ...(e.step || {}) }); next(e); }
 };
 // Family by id or slug. Only lower-case letters, digits and dashes are accepted.
 // Also by the permanent id: the full uid (uuid), or its first 12 hex characters (the short form in /#/t/<short>), when that
@@ -234,6 +237,7 @@ async function who(req, famId = DEFAULT_FAMILY) {
   const w = await whoFor(readSession(req), famId);
   req.whoCache[famId] = w; req.who = w; return w;
 }
+const roleEmails = (acc) => RE.roleEmails(pool, acc); // role-emails.js: the one rule for member rows
 // The role of a session in one family, for a cookie session (readSession shape) or an AI token's identity ({ name, email? }).
 // No email = editor code (admin everywhere). Used by who() and by the AI connections (ai-tools.js), so both apply one rule.
 async function whoFor(s, famId = DEFAULT_FAMILY) {
@@ -247,7 +251,7 @@ async function whoFor(s, famId = DEFAULT_FAMILY) {
     w = own ? { role: 'admin', status: 'active', person_id: null, email: null, name: s.name, editor: s.name, code: true, memberId: null, family: famId }
       : { role: 'guest', status: null, person_id: null, email: null, name: s.name, editor: null, code: false, memberId: null, family: famId };
   } else if (s) {
-    const emails = s.aid ? [...new Set([s.email, ...await ACC.emailsOf(pool, s.aid)])] : [s.email];
+    const emails = await roleEmails(s);
     const { rows } = await pool.query(`select id, role, status, person_id, name, email from members where family_id = $2 and (email = any($1) or ($3::uuid is not null and account_id = $3::uuid))
       order by (status = 'active') desc, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], role), (email = $4) desc limit 1`, [emails, famId, s.aid || null, s.email]);
     const m = rows[0]; const active = !!m && m.status === 'active';
@@ -274,7 +278,7 @@ async function rolesByFamily(req) {
     const own = s && !s.dev && s.name ? codeFamily(s.name) : null;
     return own ? { [own]: 'admin' } : {};
   }
-  const emails = s.aid ? [...new Set([s.email, ...await ACC.emailsOf(pool, s.aid)])] : [s.email];
+  const emails = await roleEmails(s);
   const { rows } = await pool.query("select family_id, role from members where status='active' and (email = any($1) or ($2::uuid is not null and account_id = $2::uuid))", [emails, s.aid || null]);
   const out = {}; // the highest role per family when several emails of the account are members
   for (const r of rows) if (!out[r.family_id] || ROLE_RANK[r.role] > ROLE_RANK[out[r.family_id]]) out[r.family_id] = r.role;
@@ -289,13 +293,38 @@ async function accountUnpledged(req) {
   const { rows } = await pool.query('select pledged_at from accounts where id = $1', [s.aid]);
   return !!rows[0] && !rows[0].pledged_at;
 }
-function need(min) {
+// Admin writes from a REIKA (Customer ID) session need a second factor: the token's amr has 'mfa', or the giapha code
+// step passed at sign-in (session.mfa). One check for every admin write: need() and requireRole() both call it.
+async function reikaStepUp(req, w) {
+  const s = readSession(req);
+  if (!s || s.via !== 'customer_id' || s.mfa || ROLE_RANK[w.role] < ROLE_RANK.admin) return;
+  // the giapha code does not count here: only the REIKA sign-in (its id_token amr) does
+  if (await TWO.enabledFor(pool, s.aid)) throw new HttpError(403, 'Đăng nhập bằng tài khoản REIKA có xác thực 2 bước để sửa gia phả. Mã xác thực của giapha không thay thế được.');
+  throw new HttpError(403, 'Cần bật xác thực 2 bước (Tài khoản › Bảo mật) để quản trị gia phả.');
+}
+// Sensitive admin actions (role change, member removal, purge, own-data export) of a REIKA (Customer ID) session need a
+// fresh sign-in (auth_time within STEP_UP_S) whose id_token has 'mfa'. Otherwise 401 with step_up and the start URL; the
+// page sends the person there and back. Other sign-ins are not affected. The one check for all of them.
+const STEP_UP_S = 300;
+const STEP_UP_URL = '/auth/oidc/start?step_up=1';
+function stepUp(req) {
+  const s = readSession(req);
+  if (!s || s.via !== 'customer_id') return;
+  const fresh = s.au > 0 && Date.now() / 1000 - s.au <= STEP_UP_S;
+  if (fresh && s.mfa) return;
+  const e = new HttpError(401, 'Cần đăng nhập lại bằng tài khoản REIKA để thực hiện việc này.');
+  e.step = { step_up: true, url: STEP_UP_URL };
+  throw e;
+}
+function need(min, opts = {}) {
   return async (req, res, next) => {
     try {
       const f = await famOf(req);
       if (f.read_only && req.method !== 'GET' && req.method !== 'HEAD') return res.status(409).json({ error: FED.READ_ONLY_MSG }); // F1b: a copy is read-only
       const w = await who(req, f.id);
       if (ROLE_RANK[w.role] >= ROLE_RANK[min]) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') { try { await reikaStepUp(req, w); } catch (e) { return res.status(e.status).json({ error: e.message }); } }
+        if (opts.sensitive) { try { stepUp(req); } catch (e) { return res.status(e.status).json({ error: e.message, ...e.step }); } }
         if (req.method !== 'GET' && req.method !== 'HEAD' && await accountUnpledged(req)) return res.status(428).json({ error: PLEDGE_MSG });
         return next();
       }
@@ -308,7 +337,7 @@ function need(min) {
 async function requireRole(req, famId, min) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && (await pool.query('select read_only from families where id = $1', [famId])).rows[0]?.read_only) throw new HttpError(409, FED.READ_ONLY_MSG); // F1b
   const w = await who(req, famId);
-  if (ROLE_RANK[w.role] >= ROLE_RANK[min]) return w;
+  if (ROLE_RANK[w.role] >= ROLE_RANK[min]) { if (req.method !== 'GET' && req.method !== 'HEAD') await reikaStepUp(req, w); return w; }
   if (w.email || w.code) throw new HttpError(403, 'Tài khoản này chưa có quyền cho việc này.');
   throw new HttpError(401, 'Cần đăng nhập để sửa.');
 }
@@ -390,6 +419,9 @@ app.get('/api/auth/google/callback', async (req, res) => {
     res.redirect(to);
   } catch (e) { console.error('google login', e.message); fail('Chưa đăng nhập Google được.'); }
 });
+// Customer ID (REIKA accounts, OIDC + PKCE): /auth/oidc/start and /callback, off unless its four env names are set (customer-id.js)
+const CID = require('./customer-id');
+CID.mount(app, { pool, addAccount });
 
 // Account page modes of the Google callback. reauth: the Google account must belong to the signed-in account; the
 // session's sign-in time is renewed (10-minute window for sensitive changes). link: adds this Google account to the
@@ -422,8 +454,10 @@ let accountApi = null; // set by the account routes below
 // Sign out everything on this device (every account). Per account: /api/accounts/signout. Their server sessions end too.
 app.post('/api/logout', async (req, res) => {
   const s = readSessionAll(req);
-  if (s) await ACC.revoke(pool, s.accs.map((x) => x.sid).filter(Boolean)).catch(() => {});
-  clearSession(res); res.json({ ok: true });
+  const sids = s ? s.accs.map((x) => x.sid).filter(Boolean) : [];
+  const end = await CID.endSessionUrl(pool, sids).catch(() => null); // a REIKA account: the provider's sign-out too
+  if (s) await ACC.revoke(pool, sids).catch(() => {});
+  clearSession(res); res.json(end ? { ok: true, end_session_url: end } : { ok: true });
 });
 app.get('/api/me', async (req, res, next) => {
   try {
@@ -451,7 +485,7 @@ const accountsView = async (s) => {
     } else if (acc.k === 'c') { // editor code: admin in every family, as before
       memberships = fams.rows.map((f) => ({ role: 'admin', family: { id: f.id, slug: f.slug, name: f.name, han: f.han || '' } }));
     } else {
-      const emails = acc.aid ? [...new Set([acc.email, ...await ACC.emailsOf(pool, acc.aid)])] : [acc.email];
+      const emails = await roleEmails(acc);
       const { rows } = await pool.query(`select distinct on (f.name, f.id) m.role, f.id, f.slug, f.name, f.han from members m join families f on f.id = m.family_id
         where (m.email = any($1) or ($2::uuid is not null and m.account_id = $2::uuid)) and m.status = 'active'
         order by f.name, f.id, array_position(array['owner', 'admin', 'curator', 'editor', 'member'], m.role)`, [emails, acc.aid || null]);
@@ -483,7 +517,7 @@ async function landingFamily(acc, want) {
     const { rows } = await pool.query('select id, visibility from families where slug = $1', [slug]);
     const f = rows[0]; if (!f) return false;
     if (f.visibility !== 'private' || acc.k === 'c') return true;
-    const { rows: m } = await pool.query("select 1 from members where family_id = $1 and email = $2 and status = 'active'", [f.id, acc.email]);
+    const { rows: m } = await pool.query("select 1 from members where family_id = $1 and email = any($2) and status = 'active'", [f.id, await roleEmails(acc)]);
     return m.length > 0;
   };
   if (want === 'tat-ca') return 'tat-ca';
@@ -493,7 +527,7 @@ async function landingFamily(acc, want) {
     const def = rows[0]?.prefs?.default_family;
     if (def === 'all' || def === 'tat-ca') return 'tat-ca';
     if (typeof def === 'string' && /^[a-z0-9-]{1,60}$/.test(def) && await canSee(def)) return def;
-    const { rows: mine } = await pool.query("select f.slug from members m join families f on f.id = m.family_id where m.email = $1 and m.status = 'active' order by f.name limit 1", [acc.email]);
+    const { rows: mine } = await pool.query("select f.slug from members m join families f on f.id = m.family_id where m.email = any($1) and m.status = 'active' order by f.name limit 1", [await roleEmails(acc)]);
     if (mine[0]) return mine[0].slug;
   }
   return DEFAULT_FAMILY;
@@ -513,26 +547,29 @@ app.post('/api/accounts/signout', sameSite, H(async (req, res) => {
   const s = readSessionAll(req);
   if (!s) return res.json({ ok: true, active: null, accounts: 0 });
   const b = req.body || {};
-  let accs;
-  if (b.all === true) { accs = []; await ACC.revoke(pool, s.accs.map((x) => x.sid).filter(Boolean)); }
+  let accs; let end = null; // end: the provider's sign-out URL when a REIKA account leaves (customer-id.js)
+  if (b.all === true) { accs = []; const sids = s.accs.map((x) => x.sid).filter(Boolean); end = await CID.endSessionUrl(pool, sids).catch(() => null); await ACC.revoke(pool, sids); }
   else {
     const idx = pickAccount(s, b);
     if (idx < 0) throw new HttpError(404, 'Tài khoản này không có trên thiết bị này.');
-    if (s.accs[idx].sid) await ACC.revoke(pool, [s.accs[idx].sid]); // this device's session of that account ends
+    if (s.accs[idx].sid) { end = await CID.endSessionUrl(pool, [s.accs[idx].sid]).catch(() => null); await ACC.revoke(pool, [s.accs[idx].sid]); } // this device's session of that account ends
     accs = s.accs.filter((_, i) => i !== idx);
-    if (!accs.length) { clearSession(res); return res.json({ ok: true, active: null, accounts: 0 }); }
+    if (!accs.length) { clearSession(res); return res.json({ ok: true, active: null, accounts: 0, ...(end ? { end_session_url: end } : {}) }); }
     const keep = s.accs[s.a];
     const a = Math.max(0, accs.findIndex((x) => sameAcc(x, keep)));
     writeSession(res, { accs, a });
     res.set('Cache-Control', 'no-store');
-    return res.json({ ok: true, active: acctKey(accs[a]), accounts: accs.length });
+    return res.json({ ok: true, active: acctKey(accs[a]), accounts: accs.length, ...(end ? { end_session_url: end } : {}) });
   }
   clearSession(res);
   res.set('Cache-Control', 'no-store');
-  res.json({ ok: true, active: null, accounts: 0 });
+  res.json({ ok: true, active: null, accounts: 0, ...(end ? { end_session_url: end } : {}) });
 }));
 // Elder access: device sign-in by code, managers, devices, sign-in cards (elder-routes.js).
 mountElder(app, { pool, who, readSessionAll, addAccount, sameSite, H, HttpError, famOf, mail });
+// Sensitive paths owned by other modules (trash purge, own-data export): the same step-up check, before their routes mount.
+app.post('/api/trash/:id/purge', (req, res, next) => { try { stepUp(req); next(); } catch (e) { res.status(e.status).json({ error: e.message, ...e.step }); } });
+app.get('/api/me/data-export', (req, res, next) => { try { stepUp(req); next(); } catch (e) { res.status(e.status).json({ error: e.message, ...e.step }); } });
 require('./passkey-routes').mount(app, { pool, who, addAccount, readSessionAll, sameSite, H, HttpError, famOf, notify: (...a) => accountApi.notify(...a) });
 // Account page API (#tai-khoan): profile, emails, linked Google, devices, security activity (account-routes.js).
 accountApi = require('./account-routes').mount(app, { pool, readSessionAll, writeSession, sameSite, H, HttpError, mail, T });
@@ -1583,12 +1620,12 @@ async function doInvite(w, f, email, role = 'member') {
   if (ex) await pool.query("update members set status='active', role=$2, approved_by=$3, approved_at=now() where id=$1 and family_id=$4", [ex.id, role, actorName(w), f.id]);
   else await pool.query("insert into members (email, role, status, approved_by, approved_at, family_id) values ($1,$2,'active',$3,now(),$4)", [email, role, actorName(w), f.id]);
 }
-app.post('/api/members/:id/role', need('admin'), H(async (req, res) => {
+app.post('/api/members/:id/role', need('admin', { sensitive: true }), H(async (req, res) => {
   const f = await famOf(req); const w = await who(req, f.id);
   await doRoleChange(w, f, memberId(req), req.body?.role);
   res.json({ ok: true });
 }));
-app.post('/api/members/:id/remove', need('admin'), H(async (req, res) => {
+app.post('/api/members/:id/remove', need('admin', { sensitive: true }), H(async (req, res) => {
   const f = await famOf(req); const w = await who(req, f.id);
   await doRemove(w, f, memberId(req));
   res.json({ ok: true });
@@ -1658,7 +1695,7 @@ app.post('/api/invites/redeem', H(inviteErr(async (req, res) => {
   if (inviteLimited(inviteRedeem, req, res)) return;
   const s = readSession(req);
   if (!s || !s.email || s.dev) throw new HttpError(401, 'Đăng nhập bằng Google để nhận lời mời.');
-  const out = await INVITES.redeemInvite(pool, req.body?.token, { email: s.email, name: s.name, now: Date.now() });
+  const out = await INVITES.redeemInvite(pool, req.body?.token, { email: s.email, name: s.name, now: Date.now(), acc: s });
   if (!out.already) await inviteAudit(req, 'family_invite_accept', { family: out.slug, label: out.label, role: out.role });
   res.set('Cache-Control', 'no-store');
   res.json(out);

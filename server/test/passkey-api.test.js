@@ -249,3 +249,39 @@ test('migration 027: a passkey saved without account_id gets its account from th
   const { rows } = await pool.query('select account_id from passkeys where cred_id = $1', [legacy]);
   assert.equal(rows[0].account_id, ac.account_id);
 });
+
+test('passkey sign-in asks the account\'s own emails (role-emails.js): a verified alias that is a member signs in; an account with no membership does not', { skip }, async () => {
+  // Two accounts with their own passkey (the same key pair, other credential ids). A: its passkey email is no member row,
+  // its verified alias is one. B: no membership at all. Restored / removed at the end.
+  const CRED2 = Buffer.from('a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0', 'hex');
+  const CRED3 = Buffer.from('c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0', 'hex');
+  const alias = `alias.${TAG}@example.test`; const passEmail = `pkacct.${TAG}@example.test`; const noneEmail = `nomem.${TAG}@example.test`;
+  const mkAccount = async (emails) => {
+    const { rows: [a] } = await pool.query("insert into accounts (name) values ('Tài khoản thử') returning id");
+    for (const e of emails) await pool.query("insert into identities (account_id, type, value_norm, verified_at, is_primary) values ($1,'email',$2,now(),false)", [a.id, e]);
+    return a.id;
+  };
+  try {
+    const accA = await mkAccount([passEmail, alias]);
+    const accB = await mkAccount([noneEmail]);
+    await pool.query("insert into members (email, name, role, status, family_id) values ($1,'Bí danh','member','active',$2)", [alias, FAM]);
+    await pool.query("insert into passkeys (cred_id, public_key, account, family_id, label) select $1, public_key, $2, family_id, '' from passkeys where cred_id = $3 limit 1",
+      [b64u(CRED2), 'g:' + passEmail, b64u(CRED0)]);
+    await pool.query("insert into passkeys (cred_id, public_key, account, family_id, label) select $1, public_key, $2, family_id, '' from passkeys where cred_id = $3 limit 1",
+      [b64u(CRED3), 'g:' + noneEmail, b64u(CRED0)]);
+    const signInWith = async (cred) => {
+      const o = await call('POST', '/api/passkey/login/options', {});
+      return call('POST', '/api/passkey/login/verify', { ch: o.json.ch, response: authenticator('127.0.0.1', base, cred).assert(o.json.options) });
+    };
+    const viaAlias = await signInWith(CRED2);
+    assert.equal(viaAlias.status, 200, JSON.stringify(viaAlias.json));
+    const none = await signInWith(CRED3);
+    assert.equal(none.status, 401);
+    assert.ok(accA && accB);
+  } finally {
+    await pool.query('delete from passkeys where cred_id = any($1)', [[b64u(CRED2), b64u(CRED3)]]);
+    await pool.query('delete from members where email = $1 and family_id = $2', [alias, FAM]);
+    await pool.query('delete from identities where value_norm = any($1)', [[passEmail, alias, noneEmail]]);
+    await pool.query("delete from accounts where name = 'Tài khoản thử' and id not in (select account_id from identities)");
+  }
+});

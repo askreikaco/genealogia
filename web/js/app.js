@@ -2575,12 +2575,15 @@ elder.handleHash();
 function loginDialog() {
   const dl = dialog(`<h2>Đăng nhập để sửa</h2><p class="sub">Xem thì không cần đăng nhập. Mã sửa do người quản lý gia phả cấp.</p>
    <label class="fld">Mã sửa<input name="code" type="password" autocomplete="current-password" required id="code"></label>
-   <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn">Đăng nhập</button></div>
+   <div class="row end"><button type="button" class="btn gh" data-cancel>Hủy</button><button class="btn" data-code-submit>Đăng nhập</button></div>
    <div class="pk-login" hidden><button type="button" class="btn" data-pk-login>Đăng nhập bằng passkey</button><p class="sub">Đăng nhập bằng vân tay / khuôn mặt trên điện thoại, không cần mật khẩu.</p><p class="err" role="alert"></p></div>
    <p><button type="button" class="btn ter" data-elder>Cách khác</button></p>
+   <p class="oidcsep" hidden><a class="btn oidc" href="/auth/oidc/start${hashNext() ? '?next=' + encodeURIComponent(hashNext()) : ''}">${cic('user', 16)}<span>Đăng nhập bằng tài khoản REIKA</span></a></p>
    <p class="gsep" hidden><a class="btn ter" href="${googleUrl(hashNext())}">Đăng nhập bằng Google</a></p>`, async (f) => { await S.login(f.get('code')); });
   elder.wireLogin(dl);
   fetch('/api/me').then((r) => r.json()).then((j) => { if (j.google) document.querySelectorAll('.gsep').forEach((e) => { e.hidden = false; }); }).catch(() => {});
+  // one primary button per screen: with the REIKA button on, the passkey button drops to the tertiary style
+  fetch('/api/auth/providers', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j.customer_id) { document.querySelectorAll('.oidcsep').forEach((e) => { e.hidden = false; }); document.querySelectorAll('[data-pk-login]').forEach((b) => { b.className = 'btn ter'; }); document.querySelectorAll('[data-code-submit]').forEach((b) => { b.className = 'btn gh'; }); } }).catch(() => {});
 }
 const F = [['name', 'Họ tên'], ['name_han', 'Tên chữ Hán'], ['thu', 'Thứ (2, 3… hoặc Út)'], ['sex', 'Giới tính', [['m', 'Nam'], ['f', 'Nữ']]], ['gen', 'Đời'], ['spouse', 'Vợ / chồng'], ['other_parent', 'Mẹ / cha (vợ hoặc chồng của cha mẹ)'], ['married', 'Năm cưới'],
   ['born', 'Năm sinh'], ['birth_date', 'Ngày sinh (dd/mm/yyyy)'], ['birth_lunar', 'Ngày sinh âm lịch (dd/mm)'], ['died', 'Năm mất'], ['death_lunar', 'Ngày mất (ÂL, ví dụ 2/8)'], ['gio_lunar', 'Ngày giỗ (ÂL, nếu khác ngày mất)'], ['living', 'Tình trạng', [['', 'Chưa rõ'], ['living', 'Đang sống'], ['dead', 'Đã khuất']]],
@@ -2725,7 +2728,7 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
         if (wrap.hidden) { wrap.hidden = false; busy(false); inp.focus(); return; } // the first press asks for the passphrase
         await S.exportPending(keys, inp.value); // encrypted; at least 8 characters (store.js refuses less)
         if (expired) { for (const k of keys) await S.wipeAccount(k); d.close(); toast('Đã tải về và xoá dữ liệu cũ khỏi máy'); return; }
-        await S.signOutAccounts(which, { force: true }); location.reload(); return;
+        const j = await S.signOutAccounts(which, { force: true }); if (j?.end_session_url) { location.assign(j.end_session_url); return; } location.reload(); return;
       }
       const left = await S.syncNow(); // Gửi ngay: what is still left (drafts only live on this device)
       if (S.hasPending(left)) { d.close(); pendingSheet({ keys, pending: left, which, err: `Chưa gửi được hết: còn ${pendingText(left)}. Bản nháp chỉ có trên máy này, hãy tải về để giữ.` }); return; }
@@ -2737,7 +2740,7 @@ function pendingSheet({ keys, pending, which, expired = false, err = '' }) {
 S.hooks.accountGone = ({ key, pending }) => pendingSheet({ keys: [key], pending, expired: true });
 // Signs out (the store refuses while unsent work is left: the sheet then asks) and reloads, so no account's data stays open.
 async function signOutNow(which) {
-  try { await flushDraft(); await S.signOutAccounts(which); location.reload(); }
+  try { await flushDraft(); const j = await S.signOutAccounts(which); if (j?.end_session_url) { location.assign(j.end_session_url); return; } location.reload(); }
   catch (e) { if (e instanceof S.SignOutPending) pendingSheet({ keys: e.keys, pending: e.pending, which }); else alert(e.message); }
 }
 // Sign out of one account (default: the active one). The others stay signed in.
@@ -4328,5 +4331,6 @@ document.addEventListener('click', (e) => {
   else if (un) { S.unfollowFamily(un.dataset.famUnfollow); render(); }
 });
 
+S.resumeStepUp(); // a step-up sign-in comes back here once (store.js)
 SUC.init({ render, S, dialog, confirm: confirmDialog, googleUrl, hashNext, visOpts: VIS_OPTS });
 CLM.init({ render, S, dialog, fieldLabel: (k) => (F.find((x) => x[0] === k) || [])[1] || k }); CLM.wire(); LK.wire({ render }); // a notice's objection button (links.js)

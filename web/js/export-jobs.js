@@ -1,3 +1,4 @@
+import { handleStepUp } from './store.js';
 // Exports through the background job queue (server/jobs.js): POST the job, poll its status, then download the file.
 // A server without the job routes (404/405, or any answer that is not 202 and not an error) gets today's synchronous
 // download from syncUrl instead, so the app works before and after the server change. Errors carry the server's text.
@@ -19,7 +20,10 @@ function saveBlob(blob, name) {
 
 async function syncDownload(syncUrl, filename) {
   const r = await fetch(syncUrl, { credentials: 'same-origin', cache: 'no-store' });
-  if (!r.ok) throw new Error(await errText(r, FALLBACK_MSG));
+  if (!r.ok) {
+    if (await handleStepUp(r)) return new Promise(() => {}); // step-up (store.js): the page is leaving
+    throw new Error(await errText(r, FALLBACK_MSG));
+  }
   saveBlob(await r.blob(), fileName(r, filename));
   return 'sync';
 }
@@ -32,7 +36,10 @@ export async function runExport({ jobUrl, body, syncUrl, filename, onProgress } 
     ...(body !== undefined ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
   });
   if (r.status === 404 || r.status === 405 || (r.ok && r.status !== 202)) return syncDownload(syncUrl, filename);
-  if (!r.ok) throw new Error(await errText(r, FALLBACK_MSG));
+  if (!r.ok) {
+    if (await handleStepUp(r)) return new Promise(() => {}); // step-up (store.js): the page is leaving
+    throw new Error(await errText(r, FALLBACK_MSG));
+  }
   const { job_id: id } = await r.json();
   if (!id) throw new Error(FAIL_MSG);
 
@@ -41,7 +48,10 @@ export async function runExport({ jobUrl, body, syncUrl, filename, onProgress } 
     await sleep(step < POLL_STEPS_MS.length ? POLL_STEPS_MS[step] : POLL_STEP_MAX_MS);
     if (Date.now() - started > CAP_MS) throw new Error('Xuất quá lâu, vui lòng thử lại sau.');
     const s = await fetch(`/api/jobs/${encodeURIComponent(id)}`, { credentials: 'same-origin', cache: 'no-store' });
-    if (!s.ok) throw new Error(await errText(s, FAIL_MSG));
+    if (!s.ok) {
+      if (await handleStepUp(s)) return new Promise(() => {}); // step-up (store.js): the page is leaving
+      throw new Error(await errText(s, FAIL_MSG));
+    }
     const job = await s.json();
     if (onProgress) onProgress(job.status, job.progress);
     // The server says 'error'; 'failed' is accepted too.
@@ -50,7 +60,10 @@ export async function runExport({ jobUrl, body, syncUrl, filename, onProgress } 
   }
 
   const res = await fetch(`/api/jobs/${encodeURIComponent(id)}/result`, { credentials: 'same-origin', cache: 'no-store' });
-  if (!res.ok) throw new Error(await errText(res, FAIL_MSG));
+  if (!res.ok) {
+    if (await handleStepUp(res)) return new Promise(() => {}); // step-up (store.js): the page is leaving
+    throw new Error(await errText(res, FAIL_MSG));
+  }
   saveBlob(await res.blob(), fileName(res, filename));
   return 'job';
 }

@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const express = require('express');
 const P = require('./ai-perm');
 const T = require('./ai-tools');
+const { roleEmails } = require('./role-emails');
 
 const ACCESS_TTL_S = 3600; const REFRESH_TTL_MS = 30 * 86400e3; const CODE_TTL_MS = 600e3; const AUTH_TTL_MS = 600e3;
 const MAX_CLIENTS = 500; const REG_PER_HOUR = Number(process.env.AI_REG_PER_HOUR) || 20; // per IP per hour (tests raise it)
@@ -48,8 +49,9 @@ const wrap = (fn) => async (req, res, next) => { try { await fn(req, res); } cat
 async function connectableFamilies(deps, sess) {
   const { rows } = await deps.pool.query('select id, slug, name, han, visibility from families order by name');
   if (!sess.email) return rows.map((f) => ({ ...f, role: 'admin' }));
-  const { rows: ms } = await deps.pool.query("select family_id, role from members where email = $1 and status = 'active'", [sess.email]);
-  const roles = new Map(ms.map((m) => [m.family_id, m.role]));
+  const emails = await roleEmails(deps.pool, sess); // the account's own rule (role-emails.js), not the bare session email
+  const { rows: ms } = await deps.pool.query("select family_id, role from members where email = any($1) and status = 'active' order by array_position(array['owner', 'admin', 'curator', 'editor', 'member'], role)", [emails]);
+  const roles = new Map(); for (const m of ms) if (!roles.has(m.family_id)) roles.set(m.family_id, m.role); // the highest role
   return rows.filter((f) => roles.has(f.id)).map((f) => ({ ...f, role: roles.get(f.id) }));
 }
 async function issueTokens(deps, { clientId, clientName, identity, accountKey, familyId, scopes, grantId }) {
@@ -252,4 +254,4 @@ function mountOAuth(app, deps) {
   }));
 }
 
-module.exports = { mountOAuth, okRedirect, pkceOk, redirectWith, sha };
+module.exports = { mountOAuth, connectableFamilies, okRedirect, pkceOk, redirectWith, sha };

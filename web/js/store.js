@@ -907,9 +907,28 @@ async function adoptLegacy() {
   } finally { legacy.close(); }
 }
 
+// Step-up: a REIKA (Customer ID) session's sensitive call is answered 401 {step_up, url}. The page goes to that sign-in
+// once, and the key below remembers where to come back. handleStepUp(r) is true when the page is leaving (callers stop).
+const STEP_UP_KEY = 'gp_step_up_return';
+export async function handleStepUp(r) {
+  if (r.status !== 401) return false;
+  const j = await r.clone().json().catch(() => null);
+  if (!j || !j.step_up || !j.url) return false;
+  try { sessionStorage.setItem(STEP_UP_KEY, location.href); } catch { /* private window: no return, the sign-in still works */ }
+  location.href = j.url;
+  return true;
+}
+// On every load: the step-up return key is read once, cleared, and the page goes back there once.
+export function resumeStepUp() {
+  let back = null;
+  try { back = sessionStorage.getItem(STEP_UP_KEY); sessionStorage.removeItem(STEP_UP_KEY); } catch { /* no storage */ }
+  if (back && back !== location.href) location.replace(back);
+}
+
 // Members, join requests and invites (admin+ endpoints; the join request is for a signed-in Google user).
 const jfetch = async (url, method = 'GET', body) => {
   const r = await fetch(url, { method, cache: 'no-store', headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  if (await handleStepUp(r)) return new Promise(() => {}); // the page is leaving: no error toast
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Chưa làm được: ' + r.status);
   return j;

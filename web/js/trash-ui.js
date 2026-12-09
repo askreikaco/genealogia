@@ -1,12 +1,14 @@
 // Thùng rác page (Thêm › Thùng rác), the person delete flow (impact, reason, approval) and the badges.
 // Server: server/trash.js. Every destructive control here comes from danger.js (guard test).
 import { esc } from './model.js';
+import { handleStepUp } from './store.js';
 import { toast, fmtTime, tag, emptyState, popMenu, calmAct, cic } from './ui.js';
 import { dangerButton, dangerZone, dangerLabel, dangerItem, confirmDanger, undoToast, restoreTrash } from './danger.js';
 
 const q = (fam) => `family=${encodeURIComponent(fam)}`;
-async function api(method, url, body) {
+export async function api(method, url, body) {
   const r = await fetch(url, { method, cache: 'no-store', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (await handleStepUp(r)) return new Promise(() => {}); // step-up (store.js): the page is leaving
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Chưa làm được: ' + r.status);
   return j;

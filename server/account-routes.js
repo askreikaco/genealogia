@@ -154,7 +154,7 @@ function mount(app, d) {
       await pool.query('update members set account_id = null where account_id = $1 and email = $2', [c.aid, x.value_norm]);
     }
     await A.event(pool, c.aid, x.type === 'email' ? 'email_removed' : x.type + '_unlinked', { value: x.value_norm }, req);
-    await notify(c.aid, x.type === 'email' ? `Đã gỡ email ${x.value_norm} khỏi tài khoản` : `Đã gỡ liên kết ${x.type === 'google' ? 'Google' : x.type} (${x.value_norm})`, req);
+    await notify(c.aid, x.type === 'email' ? `Đã gỡ email ${x.value_norm} khỏi tài khoản` : `Đã gỡ liên kết ${x.type === 'google' ? 'Google' : x.type === 'customer_id' ? 'Tài khoản REIKA' : x.type} (${x.value_norm})`, req);
     res.json({ ok: true });
   }));
 

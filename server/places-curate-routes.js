@@ -9,6 +9,7 @@
 'use strict';
 const R = require('./places-rules');
 const E = require('./places-enrich');
+const { roleEmails } = require('./role-emails'); // the one rule for member rows (a Customer ID session counts only its verified email)
 
 function mount(app, d) {
   const { pool, readSession, who, famOf, canRead, H, HttpError } = d;
@@ -17,7 +18,7 @@ function mount(app, d) {
     const s = readSession(req);
     if (!s) throw new HttpError(401, 'Cần đăng nhập.');
     if (!s.email) return s.name || 'mã biên tập'; // editor code: admin everywhere
-    const { rowCount } = await pool.query("select 1 from members where email=$1 and role in ('owner','admin') and status='active' limit 1", [s.email]);
+    const { rowCount } = await pool.query("select 1 from members where email = any($1) and role in ('owner','admin') and status='active' limit 1", [await roleEmails(pool, s)]);
     if (!rowCount) throw new HttpError(403, 'Chỉ Chủ họ hoặc Người quản lý duyệt địa danh.');
     return s.email;
   }
